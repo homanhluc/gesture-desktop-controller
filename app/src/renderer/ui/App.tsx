@@ -1,136 +1,108 @@
-import { useState } from 'react';
-import { createProfiles } from '../../shared/defaults';
-import type { ControlAction } from '../../shared/ipc';
-import { Desk } from './Desk';
-import { Check, Row, Segmented } from './fields';
+import { useState, type ReactNode } from 'react';
+import { SHORTCUTS, type ShortcutName } from '../../shared/config';
 import { Guide } from './Guide';
-import { Pointer } from './Pointer';
+import type { Pose } from './Hand';
+import { Settings } from './Settings';
+import { situationOf, type Situation } from './situation';
 import { Stage } from './Stage';
-import { useApp, useLive } from './store';
+import { control, useApp } from './store';
 
-const act = (action: ControlAction) => () => void window.app.control(action);
+const MARKED_MS = 1500;
 
-function useHint(): string {
-  const { state, profile, t } = useApp();
-  const { mode, status, input } = state;
-  if (input.reason && status !== 'active') return t(input.reason);
-  if (input.missingDisplays.length > 0) return t('portal.partial', { names: input.missingDisplays.join(', ') });
-  if (mode === 'test' || mode === 'calibrating') return t(`hint.${mode}`);
-  const text = t(status === 'active' && !profile.pointer.enabled ? 'hint.gestures' : `hint.${status}`, { point: t(`point.${profile.pointer.point}`) });
-  return text.startsWith('hint.') ? t(state.camera.detail ?? '') : text;
-}
-
-function Header() {
-  const { state, t } = useApp();
-  const phase = useLive((l) => l.phase, 'idle');
-  const hint = useHint();
-  const { mode, status } = state;
-  const isBusy = mode === 'on' && status === 'active' && phase !== 'idle' && phase !== 'paused';
+/** Nút điều khiển, kèm phím tắt làm đúng việc đó nếu phím đang dùng được. */
+function Command({ className = '', shortcut, onClick, children }: { className?: string; shortcut?: ShortcutName; onClick: () => void; children: ReactNode }) {
+  const { state: { shortcuts } } = useApp();
+  const keys = shortcut && shortcuts[shortcut] === 'registered' ? SHORTCUTS[shortcut] : undefined;
   return (
-    <header className={`status ${mode === 'test' || mode === 'calibrating' ? 'test' : status}`}>
-      <div aria-live="polite">
-        <h1>{isBusy ? t(`phase.${phase}`) : t(`status.${mode === 'calibrating' ? mode : status}`)}</h1>
-        <p>{hint}</p>
-      </div>
-      <nav>
-        {mode === 'off' && <button type="button" onClick={act('test')}>{t('action.test')}</button>}
-        {mode === 'off' && <button type="button" className="main" onClick={act('start')}>{t('action.start')}</button>}
-        {mode === 'on' && <button type="button" onClick={act('pause')}>{t('action.pause')}</button>}
-        {mode === 'paused' && <button type="button" className="main" onClick={act('resume')}>{t('action.resume')}</button>}
-        {mode === 'calibrating' && <button type="button" onClick={act('cancelCalibration')}>{t('calibration.later')}</button>}
-        {mode !== 'off' && <button type="button" className="stop" onClick={act('emergencyStop')}>{t('action.stop')}</button>}
-      </nav>
-    </header>
+    <button type="button" className={`command ${className}`} aria-keyshortcuts={keys?.replace('Ctrl', 'Control')} onClick={onClick}>
+      {children}
+      {keys && <kbd aria-hidden="true">{keys}</kbd>}
+    </button>
   );
 }
 
-/** Chế độ quyết định cả bảng cử chỉ lẫn con trỏ, nên nằm trên cả hai. */
-function Mode() {
-  const { state: { config, platform }, profile, t, update, updateProfile } = useApp();
-  const [isSure, setSure] = useState(false);
-  const original = createProfiles(platform.os).find((p) => p.id === profile.id);
-  const reset = () => {
-    setSure(!isSure);
-    if (isSure && original) updateProfile({ pointer: original.pointer, scroll: original.scroll, mappings: original.mappings });
-  };
+const restart = () => void window.app.control('stop').then(() => window.app.control('start'));
+
+function Commands({ kind }: { kind: Situation['kind'] }) {
+  const { state: { mode, input }, t } = useApp();
+  if (mode === 'off' && input.reason === 'portal.waiting') return <nav><Command onClick={control('stop')}>{t('action.cancel')}</Command></nav>;
+  if (mode === 'off') return <nav><Command className="main" shortcut="toggle" onClick={control('start')}>{t('action.start')}</Command></nav>;
   return (
-    <div className="mode">
-      <span>{t('quick.profile')}</span>
-      <Segmented label={t('quick.profile')} value={config.profileId} options={config.profiles.map((p) => [p.id, p.name])} onChange={(profileId) => update({ profileId })} />
-      {original && <button type="button" className={isSure ? 'sure' : ''} onClick={reset} onBlur={() => setSure(false)}>{t(isSure ? 'quick.resetSure' : 'quick.reset')}</button>}
+    <nav>
+      <Command shortcut="stop" onClick={control('stop')}>{t('action.stop')}</Command>
+      {mode === 'on' && kind === 'restart' && <Command className="main" onClick={restart}>{t('action.restart')}</Command>}
+      {mode === 'on' && kind === 'calm' && <Command className="quiet" shortcut="toggle" onClick={control('pause')}>{t('action.pause')}</Command>}
+      {mode === 'paused' && <Command className="main" shortcut="toggle" onClick={control('resume')}>{t('action.resume')}</Command>}
+      {mode === 'calibrating' && <Command className="quiet" onClick={control('cancelCalibration')}>{t('calibration.later')}</Command>}
+    </nav>
+  );
+}
+
+/** Chỉ hiện khi phím tắt chưa dùng được; dùng được rồi thì phím nằm ngay trên nút. */
+function ShortcutHelp() {
+  const { state: { shortcuts }, t } = useApp();
+  /** Lý do lần thêm vừa rồi không được. */
+  const [failure, setFailure] = useState<string | null>(null);
+  const names = (Object.keys(SHORTCUTS) as ShortcutName[]).filter((name) => shortcuts[name] !== 'registered');
+  const [first] = names;
+  if (!first) return null;
+  const status = shortcuts[first];
+  const install = () => void window.app.setupShortcuts().then(({ ok, detail }) => setFailure(ok ? null : (detail ?? '')));
+  return (
+    <div className="strip">
+      <p role="status">{status === 'needsSetup' && failure !== null ? t('shortcut.failed', { detail: failure }) : t(`shortcut.${status}`, { keys: names.map((name) => SHORTCUTS[name]).join(', ') })}</p>
+      {status === 'needsSetup' && <button type="button" onClick={install}>{t('shortcut.setup')}</button>}
     </div>
   );
 }
 
-function General() {
-  const { state, t, update } = useApp();
-  const { config, camera } = state;
+function Recording() {
+  const { state: { recording }, t } = useApp();
+  const [isMarked, setMarked] = useState(false);
+  if (!recording) return null;
+  const mark = () => {
+    void window.app.markProblem();
+    setMarked(true);
+    window.setTimeout(setMarked, MARKED_MS, false);
+  };
   return (
-    <section className="general">
-      <h2>{t('quick.general')}</h2>
-      <Row label={t('quick.hand')}><Segmented label={t('quick.hand')} value={config.hand} options={[['right', t('quick.right')], ['left', t('quick.left')], ['any', t('quick.any')]]} onChange={(hand) => update({ hand })} /></Row>
-      {camera.devices.length > 1 && (
-        <Row label={t('camera.choose')}>
-          <select aria-label={t('camera.choose')} value={config.camera.id ?? ''} onChange={(e) => update({ camera: { ...config.camera, id: e.target.value || null } })}>
-            <option value="">{t('camera.auto')}</option>
-            {camera.devices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-          </select>
-        </Row>
-      )}
-      <Row label={t('quick.language')}><Segmented label={t('quick.language')} value={config.language} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} onChange={(language) => update({ language })} /></Row>
-      <Check label={t('quick.hud')} value={config.showHud} onChange={(showHud) => update({ showHud })} />
-      <Shortcuts />
+    <div className="strip">
+      <p>{t('recording.on')}</p>
+      <button type="button" onClick={mark}>{t(isMarked ? 'action.marked' : 'action.mark')}</button>
+    </div>
+  );
+}
+
+function Panel({ onPoint }: { onPoint: (pose: Pose | null) => void }) {
+  const { t } = useApp();
+  const [tab, setTab] = useState<'guide' | 'settings'>('guide');
+  return (
+    <section className="panel">
+      <div className="tabs">
+        {(['guide', 'settings'] as const).map((name) => <button key={name} type="button" aria-pressed={name === tab} onClick={() => setTab(name)}>{t(`tab.${name}`)}</button>)}
+      </div>
+      {tab === 'guide' ? <Guide onPoint={onPoint} /> : <Settings />}
     </section>
   );
 }
 
-function Shortcuts() {
-  const { state, t } = useApp();
-  const [problem, setProblem] = useState<string | null>(null);
-  const status = state.shortcuts.stop;
-  const install = () => void window.app.setupShortcuts().then((r) => setProblem(r.ok ? null : t('shortcut.failed', { detail: r.detail ?? '' })));
-  return (
-    <>
-      {(['toggle', 'stop'] as const).map((name) => (
-        <Row key={name} label={t(`shortcut.${name}`)}><kbd className={state.shortcuts[name]}>{state.config.shortcuts[name]}</kbd></Row>
-      ))}
-      {status !== 'registered' && <p className="note">{problem ?? t(`shortcut.${status}`)}{status === 'needsSetup' && <button type="button" onClick={install}>{t('shortcut.setup')}</button>}</p>}
-    </>
-  );
-}
-
-function Notices() {
-  const { state, t } = useApp();
-  const [isMarked, setMarked] = useState(false);
-  const mark = () => {
-    void window.app.markProblem();
-    setMarked(true);
-    setTimeout(setMarked, 1500, false);
-  };
-  return (
-    <aside>
-      {state.notices.map((n) => (
-        <p key={n.id} className="notice"><span>{t(`notice.${n.code}`, { detail: n.detail ?? '' })}</span><button type="button" onClick={() => void window.app.dismissNotice(n.id)}>{t('action.dismiss')}</button></p>
-      ))}
-      {state.recording && <p className="recording"><i /><span>{t('recording.on')}</span><button type="button" onClick={mark}>{t(isMarked ? 'action.marked' : 'action.mark')}</button></p>}
-    </aside>
-  );
-}
-
 export function App() {
-  const { profile } = useApp();
+  const { state, t } = useApp();
+  const [pose, setPose] = useState<Pose | null>(null);
+  const { title, hint, kind } = situationOf(state);
   return (
-    <>
-      <div className="field">
-        <Header />
-        <div className="scene"><Stage /><Desk /></div>
-      </div>
-      <Notices />
-      <div className="paper">
-        <Mode />
-        <Guide />
-        <div className="settings">{profile.pointer.enabled && <Pointer />}<General /></div>
-      </div>
-    </>
+    <main lang={state.config.language}>
+      <section className={`desk ${kind === 'calm' && state.mode === 'on' ? state.status : kind}`}>
+        <Stage pose={pose ?? 'move'} />
+        <div className="now" aria-live="polite">
+          <h1>{t(...title)}</h1>
+          <p>{t(...hint)}</p>
+        </div>
+        <Commands kind={kind} />
+        <ShortcutHelp />
+        <Recording />
+      </section>
+      <Panel onPoint={setPose} />
+    </main>
   );
 }

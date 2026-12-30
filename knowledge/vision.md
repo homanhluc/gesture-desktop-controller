@@ -26,7 +26,7 @@ Log của app có dòng "nhịp camera" cho biết nó giữ được hay đã t
 - Tay thả lỏng bị gọi là `Open_Palm` ở 7/12 góc tay ảo.
 - 60% số khung hình thật đang giơ hai ngón không được gán nhãn `Victory`.
 
-Vì vậy engine `gesture` luôn đối chiếu lại bằng hình học. Đổi sang nhãn thuần của model là quay lại hai lỗi trên.
+Vì vậy engine `gesture` chỉ dùng hình học, nhãn chỉ được ghi lại để phân tích. Đổi sang nhãn của model là gặp lại hai lỗi trên.
 
 ## Nâng MediaPipe hoặc đổi model
 

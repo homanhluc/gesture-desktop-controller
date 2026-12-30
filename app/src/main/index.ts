@@ -1,29 +1,34 @@
+import { rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, powerMonitor, screen, shell, systemPreferences } from 'electron';
+import { app, powerMonitor, screen, systemPreferences } from 'electron';
 import { createInput, FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
-import { displayAt, layoutSignature, nearestDisplay, usable, type Display } from '../engines/pointer';
-import { activeProfile, type Config } from '../shared/config';
-import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode, OverlayView } from '../shared/ipc';
+import { layoutSignature, targetOf, type Display } from '../engines/pointer';
+import type { Config, ShortcutName } from '../shared/config';
+import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode } from '../shared/ipc';
 import { packHand } from '../shared/recording';
 import { parseConfig, serveApi, serveEngine, serveOverlay, type Handlers } from './api';
 import { restrictPermissions, serveAssets } from './assets';
-import { HIDDEN_FLAG, setAutostart } from './autostart';
 import { Controller } from './controller';
-import { readDisplays, watchDisplays } from './displays';
+import { isUnplugged, readDisplays, watchDisplays } from './displays';
 import { createLog } from './log';
 import { MetricsWindow } from './metrics';
 import { readPlatform } from './platform';
 import { openRecorder, RECORD_FLAG } from './recorder';
-import { FLAGS, Shortcuts, type ShortcutName } from './shortcuts';
-import { defaultConfig, loadConfig, saveConfig } from './store';
+import { FLAGS, Shortcuts } from './shortcuts';
+import { loadConfig, saveConfig } from './store';
 import { createTray } from './tray';
 import { EngineWindow, Overlays, UiWindow } from './windows';
 
 const USAGE_MS = 2000;
-const MAX_NOTICES = 6;
-const HUD_HOLD_STEPS = 20;
 const MAX_ENGINE_RESTARTS = 3;
 const ENGINE_RESTART_WINDOW_MS = 60_000;
+
+/** Bản cũ cho chọn khởi động cùng máy. Tuỳ chọn đó đã bỏ, nên gỡ mục đã đăng ký, không thì người dùng hết chỗ tắt. */
+function removeAutostart(): void {
+  if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: false });
+  rmSync(join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'autostart/gesture-desktop-controller.desktop'), { force: true });
+}
 
 const platform = readPlatform(app.getVersion());
 // Máy không có GPU dùng được (máy ảo, driver bị chặn) vẫn cần WebGL để đưa ảnh vào model. Cờ này bị coi là kém an toàn
@@ -44,18 +49,18 @@ function main(): void {
   let engineCrashes: readonly number[] = [];
   let lastLive: Live | null = null;
 
-  const log = createLog(join(data, 'logs'), () => config.logging);
+  const log = createLog(join(data, 'logs'));
   const warn = (message: string) => log.write('warn', message);
   const metrics = new MetricsWindow();
   const recordFolder = process.argv.find((a) => a.startsWith(RECORD_FLAG))?.slice(RECORD_FLAG.length);
   const recorder = recordFolder ? openRecorder(recordFolder, warn) : null;
   let recordedMode: ControlMode = 'off';
   const overlays = new Overlays();
-  const ui = new UiWindow(() => config.closeToTray, () => app.quit());
+  const ui = new UiWindow();
 
   const buildState = (): AppState => ({
-    config, mode: controller.mode, status: controller.status, camera: controller.camera, input: input.state, displays: [...displays], layout: layoutSignature(displays),
-    targetId: controller.targetId, shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null,
+    config, mode: controller.mode, status: controller.status, camera: controller.camera, input: input.state, displays: [...displays],
+    targetId: target()?.id ?? null, shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null,
   });
   const refresh = () => {
     const state = buildState();
@@ -67,28 +72,15 @@ function main(): void {
   };
   const notify = (code: NoticeCode, detail: string | null = null) => {
     log.write('info', `thông báo: ${code}${detail ? ` ${detail}` : ''}`);
-    notices = [...notices.filter((n) => n.code !== code), { id: ++noticeId, code, detail }].slice(-MAX_NOTICES);
+    notices = [...notices.filter((n) => n.code !== code), { id: ++noticeId, code, detail }];
     recorder?.write({ type: 'notice', code });
     refresh();
   };
 
-  /** Màn đang điều khiển, chưa rõ thì là màn đang có con trỏ. */
-  const displayInUse = (): Display | undefined => {
-    const usableDisplays = usable(displays);
-    const at = lastLive?.cursor;
-    return usableDisplays.find((d) => d.id === controller.targetId) ?? (at ? (displayAt(usableDisplays, at) ?? nearestDisplay(usableDisplays, at)) : undefined) ?? usableDisplays.find((d) => d.isPrimary);
-  };
-  /** Thanh trạng thái nằm ở màn đang điều khiển, nên chuyển màn là thấy nó nhảy theo. */
+  const target = () => targetOf(displays, config.displayId);
   const updateHud = () => {
     const isHidden = controller.mode === 'off' || controller.mode === 'calibrating';
-    if (isHidden) overlays.closeSwitch();
-    if (isHidden || !config.showHud) return overlays.showHud(null, undefined);
-    const display = displayInUse();
-    const view: Extract<OverlayView, { type: 'hud' }> = {
-      type: 'hud', language: config.language, mode: controller.mode, status: controller.status, phase: lastLive?.phase ?? 'idle', label: lastLive?.label ?? null,
-      hold: Math.round((lastLive?.hold ?? 0) * HUD_HOLD_STEPS) / HUD_HOLD_STEPS, display: displays.length > 1 ? (display?.name ?? null) : null,
-    };
-    overlays.showHud(view, display);
+    overlays.showHud(isHidden ? null : { type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null }, target());
   };
 
   const input: InputController = createInput({
@@ -115,24 +107,14 @@ function main(): void {
       },
       frame: (frame, live, commands, latencyMs) => recorder?.write({
         type: 'frame', t: Math.round(frame.t * 10) / 10, aspect: frame.aspect, inferenceMs: Math.round(frame.inferenceMs * 10) / 10, latencyMs, brightness: frame.brightness,
-        hands: frame.hands.map(packHand), phase: live.phase, label: live.label, confidence: Math.round(live.confidence * 1e3) / 1e3, cursor: live.cursor, commands,
+        hands: frame.hands.map(packHand), phase: live.phase, touch: live.touch, cursor: live.cursor, commands,
       }),
-      switched: (display) => {
-        overlays.showSwitch(display, usable(displays), config.language);
-        updateHud();
-      },
-      calibration: (view) => {
-        const { pointer, mappings } = activeProfile(config);
-        const stopWith = mappings.find((m) => m.enabled && m.action.type === 'togglePause')?.trigger ?? [];
-        overlays.showCalibration(view && { type: 'calibration', language: config.language, point: pointer.point, stopWith, ...view }, displayInUse());
-        ui.send('calibration', view);
-      },
-      notice: (code, detail) => notify(code, detail ?? null),
+      calibration: (view) => overlays.showCalibration(view && { type: 'calibration', language: config.language, ...view }, target()),
       log: (message) => log.write('info', message),
     },
   });
 
-  const press = (name: ShortcutName) => (name === 'stop' ? void controller.emergencyStop() : controller.toggle());
+  const press = (name: ShortcutName) => (name === 'stop' ? void controller.stop() : controller.toggle());
   const shortcuts = new Shortcuts(platform, press, warn);
 
   function applyConfig(next: Config): void {
@@ -141,8 +123,6 @@ function main(): void {
     recorder?.write({ type: 'config', config });
     saveConfig(configFile, next);
     controller.configChanged(before, next);
-    if (before.launchAtLogin !== next.launchAtLogin) setAutostart(next.launchAtLogin);
-    if (JSON.stringify(before.shortcuts) !== JSON.stringify(next.shortcuts)) void shortcuts.register(next.shortcuts).then(refresh);
     refresh();
   }
 
@@ -150,25 +130,31 @@ function main(): void {
     const next = readDisplays(platform.os);
     if (layoutSignature(next) === layoutSignature(displays)) return;
     const isFirst = displays.length === 0;
+    const isTargetLost = isUnplugged(config.displayId, displays, next);
     displays = next;
     recorder?.write({ type: 'displays', displays });
     log.write('info', `màn hình: ${layoutSignature(next)}`);
     if (isFirst) return;
     controller.displaysChanged();
-    notify('displaysChanged');
+    if (isTargetLost) notify('targetLost', config.displayId);
   };
 
   const handlers: Handlers = {
     getState: async () => buildState(),
     control: async (action) => {
-      if (action === 'start' || action === 'test' || action === 'calibrate') {
-        if (platform.os === 'darwin' && !(await systemPreferences.askForMediaAccess('camera'))) return controller.onEngine({ type: 'camera', status: 'denied', label: null, width: 0, height: 0, fps: 0, detail: null, id: null });
-        return action === 'start' ? controller.start() : action === 'test' ? controller.test() : controller.calibrate();
+      switch (action) {
+        case 'start':
+        case 'calibrate':
+          if (platform.os === 'darwin' && !(await systemPreferences.askForMediaAccess('camera'))) return controller.onEngine({ type: 'camera', status: 'denied', label: null, width: 0, height: 0, fps: 0, detail: null });
+          if (action === 'calibrate') return controller.calibrate();
+          // Chưa có quyền Accessibility thì macOS tự mở hộp thoại dẫn tới đúng chỗ cấp quyền.
+          if (platform.os === 'darwin') systemPreferences.isTrustedAccessibilityClient(true);
+          return controller.start();
+        case 'stop': return controller.stop();
+        case 'pause': return controller.pause();
+        case 'resume': return controller.resume();
+        case 'cancelCalibration': return controller.cancelCalibration();
       }
-      if (action === 'pause') return controller.pause();
-      if (action === 'resume') return controller.resume();
-      if (action === 'cancelCalibration') return controller.cancelCalibration();
-      return action === 'emergencyStop' ? controller.emergencyStop() : controller.stop();
     },
     saveConfig: async (raw) => {
       const result = parseConfig(raw);
@@ -176,19 +162,9 @@ function main(): void {
       applyConfig(result.config);
       return { ok: true };
     },
-    resetConfig: async () => {
-      await controller.stop();
-      applyConfig({ ...defaultConfig(), onboarded: true, language: config.language });
-    },
-    selectDisplay: async (id) => controller.selectDisplay(id),
-    refreshDisplays: async () => { updateDisplays(); refresh(); },
-    requestPermission: async () => {
-      if (platform.os === 'darwin') systemPreferences.isTrustedAccessibilityClient(true);
-      else await controller.start();
-    },
     setupShortcuts: async () => {
       try {
-        await shortcuts.install(config.shortcuts);
+        await shortcuts.install();
         refresh();
         return { ok: true, detail: null };
       } catch (error) {
@@ -196,13 +172,8 @@ function main(): void {
         return { ok: false, detail: String(error) };
       }
     },
-    removeShortcuts: async () => { await shortcuts.uninstall(config.shortcuts); refresh(); },
-    listCameras: async () => engine.send({ type: 'listDevices' }),
     dismissNotice: async (id) => { notices = notices.filter((n) => n.id !== id); refresh(); },
     markProblem: async () => { recorder?.write({ type: 'mark' }); },
-    readLog: async () => log.read(),
-    clearLog: async () => log.clear(),
-    openLogFolder: async () => { await shell.openPath(log.folder); },
   };
 
   recorder?.write({ type: 'start', version: platform.version, platform, config, displays: readDisplays(platform.os) });
@@ -234,7 +205,8 @@ function main(): void {
   });
   serveOverlay((id) => overlays.owns(id), () => controller.cancelCalibration());
   watchDisplays(updateDisplays);
-  void shortcuts.register(config.shortcuts).then(refresh);
+  void shortcuts.register().then(refresh);
+  if (loaded.upgradedFrom !== null) removeAutostart();
   if (loaded.backup) notify(loaded.upgradedFrom === null ? 'configReset' : 'configUpgraded', loaded.backup);
   log.write('info', `khởi động ${platform.version} trên ${platform.os} ${platform.release} ${platform.session ?? ''} ${platform.desktop ?? ''}`);
 
@@ -268,7 +240,7 @@ function main(): void {
     input.releaseAll();
     log.write('error', `lỗi không lường trước: ${error.stack ?? error.message}`);
   });
-  if (!(process.argv.includes(HIDDEN_FLAG) || config.startMinimized)) ui.show();
+  ui.show();
 }
 
 /** Trên Wayland, app chạy qua XWayland: chỉ ở đó cửa sổ mới tự đặt được vị trí và nằm trên cùng. */

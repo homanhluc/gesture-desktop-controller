@@ -1,31 +1,43 @@
-import { clamp, type Point } from '../../shared/geometry';
+import type { Point } from '../../shared/geometry';
 
 const STEP_MS = 8;
-/** Khoảng cách giữa hai khung hình camera; đo lại liên tục vì camera chậm đi khi thiếu sáng. */
-const FRAME_MS = { usual: 33, min: 12, max: 60 };
-/** Kéo dài hơn một khung hình một chút, để khung sau tới trễ vài mili giây con trỏ vẫn chưa kịp khựng. */
-const STRETCH = 1.15;
+/** Con trỏ bị kéo về đích như bởi một lò xo vừa đủ hãm: đổi tốc độ dần dần và không lố. Số này lớn thì mượt hơn mà trễ hơn. */
+const SPRING_MS = 14;
+/** Máy bận thì hẹn giờ tới muộn; đừng tính một bước dài hơn thế này. */
+const MAX_STEP_MS = 40;
+/** Còn cách dưới nửa pixel và chậm cỡ này (px mỗi ms) thì coi như đã tới. */
+const ARRIVED = { px: 0.5, speed: 0.05 };
 /** Im lâu hơn mức này thì con trỏ thật có thể đã bị chuột đưa đi chỗ khác, nên không trôi từ vị trí cũ. */
 const STALE_MS = 200;
+const STILL: Point = { x: 0, y: 0 };
 
-/** Camera chỉ cho 30 vị trí mỗi giây còn màn hình vẽ 60 lần trở lên: chen các bước ở giữa để con trỏ trôi đều. */
+/** Một trục của lò xo sau `ms`: chỗ mới và tốc độ mới. */
+function pull(at: number, speed: number, goal: number, ms: number): [at: number, speed: number] {
+  const off = at - goal;
+  const push = speed + off / SPRING_MS;
+  const fade = Math.exp(-ms / SPRING_MS);
+  return [goal + (off + push * ms) * fade, (speed - (push * ms) / SPRING_MS) * fade];
+}
+
+/** Camera chỉ cho 30 vị trí mỗi giây, lại không đều, còn màn hình vẽ 60 lần trở lên: chen các bước ở giữa để con trỏ trôi liền một mạch. */
 export class Glide {
   private at: Point | null = null;
-  private from: Point | null = null;
   private goal: Point | null = null;
-  private startedAt = 0;
-  private frameMs = FRAME_MS.usual;
+  private speed = STILL;
+  private toldAt = 0;
+  private steppedAt = 0;
   private timer: NodeJS.Timeout | null = null;
 
   constructor(private readonly put: (p: Point) => void) {}
 
   to(goal: Point, isJump: boolean): void {
     const now = performance.now();
-    const idleMs = now - this.startedAt;
-    [this.from, this.goal, this.startedAt] = [this.at, goal, now];
+    const idleMs = now - this.toldAt;
+    [this.goal, this.toldAt] = [goal, now];
     if (!this.at || isJump || idleMs > STALE_MS) return this.finish();
-    this.frameMs += (clamp(idleMs, FRAME_MS.min, FRAME_MS.max) - this.frameMs) / 4;
-    this.timer ??= setInterval(() => this.step(), STEP_MS);
+    if (this.timer) return;
+    this.steppedAt = now;
+    this.timer = setInterval(() => this.step(), STEP_MS);
   }
 
   /** Đi nốt tới đích ngay, để cú bấm rơi đúng chỗ. */
@@ -38,15 +50,18 @@ export class Glide {
   /** Đứng lại tại chỗ, bỏ phần đường chưa đi. */
   halt(): void {
     if (this.timer) clearInterval(this.timer);
-    [this.timer, this.goal] = [null, null];
+    [this.timer, this.goal, this.speed] = [null, null, STILL];
   }
 
   private step(): void {
-    const { from, goal } = this;
-    if (!from || !goal) return this.halt();
-    const k = (performance.now() - this.startedAt) / (this.frameMs * STRETCH);
-    if (k >= 1) return this.finish();
-    this.output({ x: from.x + (goal.x - from.x) * k, y: from.y + (goal.y - from.y) * k });
+    const { at, goal, speed } = this;
+    if (!at || !goal) return this.halt();
+    const now = performance.now();
+    const ms = Math.min(MAX_STEP_MS, now - this.steppedAt);
+    const [[x, vx], [y, vy]] = [pull(at.x, speed.x, goal.x, ms), pull(at.y, speed.y, goal.y, ms)];
+    if (Math.hypot(x - goal.x, y - goal.y) < ARRIVED.px && Math.hypot(vx, vy) < ARRIVED.speed) return this.finish();
+    [this.speed, this.steppedAt] = [{ x: vx, y: vy }, now];
+    this.output({ x, y });
   }
 
   private output(p: Point): void {

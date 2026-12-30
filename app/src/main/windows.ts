@@ -1,12 +1,10 @@
 import { join } from 'node:path';
-import { BrowserWindow, screen, type BrowserWindowConstructorOptions } from 'electron';
+import { BrowserWindow, type BrowserWindowConstructorOptions } from 'electron';
 import type { Display } from '../engines/pointer';
-import { boundingBox, center, type Rect } from '../shared/geometry';
 import type { EngineCommand, OverlayView } from '../shared/ipc';
 import { ORIGIN } from './assets';
 
-const HUD = { width: 300, height: 52, margin: 14 };
-const SWITCH = { width: 420, height: 440 };
+const HUD = { width: 760, height: 44, margin: 10 };
 const PRELOAD = join(import.meta.dirname, '../preload');
 
 function open(page: 'ui' | 'engine' | 'overlay', options: BrowserWindowConstructorOptions): BrowserWindow {
@@ -66,11 +64,10 @@ export class EngineWindow {
 
 export class UiWindow {
   private window: BrowserWindow | null = null;
-  constructor(private readonly shouldHide: () => boolean, private readonly onClosed: () => void) {}
 
   get isOpen(): boolean { return this.window?.isVisible() ?? false; }
   owns(id: number): boolean { return this.window?.webContents.id === id; }
-  send(channel: 'state' | 'live' | 'calibration', value: unknown): void { this.window?.webContents.send(channel, value); }
+  send(channel: 'state' | 'live', value: unknown): void { this.window?.webContents.send(channel, value); }
 
   show(): void {
     if (this.window) {
@@ -78,29 +75,18 @@ export class UiWindow {
       this.window.show();
       return this.window.focus();
     }
-    const window = open('ui', { width: 1120, height: 760, minWidth: 900, minHeight: 620, autoHideMenuBar: true, backgroundColor: '#f4f5f2', title: 'Gesture Desktop Controller' });
+    const window = open('ui', { width: 1120, height: 760, minWidth: 900, minHeight: 620, autoHideMenuBar: true, backgroundColor: '#e6eff0', title: 'Gesture Desktop Controller' });
     window.once('ready-to-show', () => window.show());
-    // Đóng cửa sổ thì huỳ luôn để trả bộ nhớ; điều khiển vẫn chạy ở khay nếu người dùng chọn vậy.
-    window.on('closed', () => {
-      this.window = null;
-      if (!this.shouldHide()) this.onClosed();
-    });
+    // Đóng cửa sổ thì huỷ luôn để trả bộ nhớ; điều khiển vẫn chạy, mở lại hay thoát ở khay hệ thống.
+    window.on('closed', () => { this.window = null; });
     this.window = window;
   }
 }
 
-function switchView(target: Display, displays: readonly Display[], language: OverlayView['language']): OverlayView {
-  const box = boundingBox(displays.map((d) => d.pixels));
-  const share = ({ x, y, width, height }: Rect): Rect => ({ x: (x - box.x) / box.width, y: (y - box.y) / box.height, width: width / box.width, height: height / box.height });
-  return { type: 'switch', language, name: target.name, aspect: box.width / box.height, monitors: displays.map((d) => ({ ...share(d.pixels), isTarget: d.id === target.id })) };
-}
-
-/** Thanh trạng thái, báo đổi màn và hướng dẫn hiệu chỉnh, luôn nằm trên cùng. */
+/** Thanh trạng thái và hướng dẫn hiệu chỉnh, luôn nằm trên cùng. */
 export class Overlays {
   private hud: BrowserWindow | null = null;
   private hudKey = '';
-  private banner: BrowserWindow | null = null;
-  private flash = () => {};
   private guide: BrowserWindow | null = null;
   private measuring: Extract<OverlayView, { type: 'calibration' }> | null = null;
 
@@ -122,23 +108,6 @@ export class Overlays {
     this.hud.webContents.send('overlay', view);
   }
 
-  /** Hiện thoáng qua ở giữa màn vừa chuyển tới, đúng chỗ con trỏ bắt đầu, để mắt tìm thấy con trỏ ngay. */
-  showSwitch(target: Display, displays: readonly Display[], language: OverlayView['language']): void {
-    const middle = center(target.bounds);
-    this.flash = () => {
-      this.banner?.setBounds({ x: Math.round(middle.x - SWITCH.width / 2), y: Math.round(middle.y - SWITCH.height / 2), width: SWITCH.width, height: SWITCH.height });
-      this.banner?.showInactive();
-      this.banner?.webContents.send('overlay', switchView(target, displays, language));
-    };
-    if (!this.banner) this.banner = openFloating(SWITCH, () => this.flash());
-    else if (!this.banner.webContents.isLoading()) this.flash();
-  }
-
-  closeSwitch(): void {
-    this.banner?.destroy();
-    this.banner = null;
-  }
-
   /** Phủ kín một màn, và nhận bàn phím để Esc huỷ được. Mở ở màn nào thì ở yên màn đó tới lúc đo xong. */
   showCalibration(view: Extract<OverlayView, { type: 'calibration' }> | null, display: Display | undefined): void {
     if (!view || (!this.guide && !display)) {
@@ -152,12 +121,10 @@ export class Overlays {
   }
 
   private openGuide({ bounds }: Display): BrowserWindow {
-    const window = open('overlay', { ...overlayOptions, ...bounds, backgroundColor: '#12201c', enableLargerThanScreen: true });
+    const window = open('overlay', { ...overlayOptions, ...bounds, backgroundColor: '#0f4350', enableLargerThanScreen: true });
     window.setAlwaysOnTop(true, 'screen-saver');
     // Lời hướng dẫn đầu tiên tới trước khi trang tải xong nên bị mất: gửi lại, đừng để màn hình trống tới khi camera có hình.
     window.webContents.on('did-finish-load', () => { window.setBounds(bounds); window.show(); window.webContents.send('overlay', this.measuring); });
     return window;
   }
 }
-
-export const cursorNow = () => screen.getCursorScreenPoint();

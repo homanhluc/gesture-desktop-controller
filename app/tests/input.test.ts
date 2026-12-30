@@ -1,18 +1,19 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SwitchStep } from '../src/engines/action/interaction';
 import type { Command } from '../src/engines/session';
-import { switchKeyOf } from '../src/engines/device';
 import { InputController } from '../src/engines/device/controller';
+import { createDarwinAdapter } from '../src/engines/device/darwin';
 import { createPortalAdapter } from '../src/engines/device/portal';
 import { InputError, type InputAdapter } from '../src/engines/device/types';
+import { createWin32Adapter } from '../src/engines/device/win32';
+import { createX11Adapter } from '../src/engines/device/x11';
 import type { Button } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
 import { LAYOUTS } from './displays';
 
 /** Portal giả: cấp quyền ngay, còn mỗi lệnh điều khiển thì chờ tới khi bài kiểm tra cho trả lời. */
-const portal = vi.hoisted(() => ({ sent: [] as string[], replies: [] as (() => void)[], sessions: 0 }));
+const portal = vi.hoisted(() => ({ sent: [] as string[], replies: [] as ((error?: object) => void)[], sessions: 0 }));
 vi.mock('@homebridge/dbus-native', () => ({
   default: {
     createClient: () => {
@@ -24,8 +25,8 @@ vi.mock('@homebridge/dbus-native', () => ({
       return {
         name: ':1.1',
         connection: { on: (event: string, listener: (message: object) => void) => { if (event === 'message') listeners.push(listener); }, end: () => {} },
-        invoke: ({ member, body }: { member: string; body: unknown[] }, done: (error: null, ...result: unknown[]) => void) => {
-          if (member.startsWith('Notify')) return void (portal.sent.push(`${body[0]} ${member} ${body.slice(2).join()}`), portal.replies.push(() => done(null)));
+        invoke: ({ member, body }: { member: string; body: unknown[] }, done: (error: object | null, ...result: unknown[]) => void) => {
+          if (member.startsWith('Notify')) return void (portal.sent.push(`${body[0]} ${member} ${body.slice(2).join()}`), portal.replies.push((error) => done(error ?? null)));
           done(null, 2);
           const token = (body.at(-1) as [string, [string, string]][])[0]?.[1]?.[1];
           if (token?.startsWith('gdc')) listeners.forEach((listen) => listen({ path: `/org/freedesktop/portal/desktop/request/1_1/${token}`, member: 'Response', body: [0, results[member]?.() ?? []] }));
@@ -35,43 +36,65 @@ vi.mock('@homebridge/dbus-native', () => ({
   },
 }));
 
+/** Thư viện hệ điều hành giả: ghi lại mọi lời gọi; `impl` thay kết quả của một hàm. */
+const native = vi.hoisted(() => ({ calls: [] as unknown[][], impl: {} as Record<string, (...args: any[]) => unknown> }));
+vi.mock('koffi', () => {
+  // Ba kiểu khai báo: cả câu C, ('__stdcall', tên, …) và (tên, …).
+  const nameOf = (args: string[]) => (args.length === 1 ? /(\w+)\s*\(/.exec(args[0]!)![1]! : args[0] === '__stdcall' ? args[1]! : args[0]!);
+  const func = (...declaration: string[]) => {
+    const name = nameOf(declaration);
+    return (...args: unknown[]) => { native.calls.push([name, ...args]); return native.impl[name] ? native.impl[name](...args) : 1; };
+  };
+  const type = () => ({});
+  return { default: { load: () => ({ func }), struct: type, union: type, pointer: type, out: type, inout: type, array: type, sizeof: () => 40, decode: () => [] } };
+});
+
 const DISPLAYS = LAYOUTS['bố cục máy thật']!;
 const FRAME_MS = 33;
 const move = (x: number, y = 2200): Command => ({ type: 'move', at: { x, y } });
-const press = (isDown: boolean): Command => ({ type: 'button', button: 'left', isDown, clicks: 1 });
-const apps = (...steps: SwitchStep[]): Command[] => steps.map((step) => ({ type: 'switchApp', step }));
+const press = (isDown: boolean, button: Button = 'left'): Command => ({ type: 'button', button, isDown, clicks: 1 });
+const apps: Command = { type: 'apps' };
 
 /** Hệ điều hành giả: ghi lại từng điểm con trỏ đi qua và từng lần bấm, theo đúng thứ tự gửi đi. */
-function createRig(backend: InputAdapter['backend'] = 'x11', hasGuard = false) {
+function createRig(backend: InputAdapter['backend'] = 'x11') {
   const sent: (Point | string)[] = [];
   const messages: string[] = [];
   /** Nút chuột báo kèm mỗi lần di con trỏ, để hệ điều hành biết là đang kéo. */
   const dragged: (Button | null)[] = [];
   const calls = { start: 0, stop: 0 };
-  let isBroken = false;
-  let brokenKey: string | null = null;
+  /** Việc nào đang bị hệ điều hành từ chối. */
+  const broken = { move: false, down: false, up: false, apps: false };
   let grant: { resolve: () => void; reject: (error: Error) => void } | null = null;
+  const refuse = (what: keyof typeof broken) => { if (broken[what]) throw new InputError('error', 'hỏng'); };
   const adapter: InputAdapter = {
-    backend, position: () => null, scroll: () => { sent.push('cuộn'); }, media: () => {},
-    key: (name, isDown) => { if (name === brokenKey) throw new InputError('error', 'hỏng'); sent.push(`${name} ${isDown ? 'xuống' : 'lên'}`); },
+    backend, position: () => null,
     start: () => { calls.start++; return backend === 'portal' ? new Promise<void>((resolve, reject) => { grant = { resolve, reject }; }) : Promise.resolve(); },
     // Đóng kết nối làm lần xin quyền đang chờ bị từ chối, giống portal thật.
     stop: async () => { calls.stop++; grant?.reject(new InputError('error', 'portal.closed')); },
-    move: (p, button) => { if (isBroken) throw new InputError('error', 'hỏng'); sent.push(p); dragged.push(button); }, button: (b, isDown) => { sent.push(`${b} ${isDown ? 'xuống' : 'lên'}`); },
+    move: (p, button) => { refuse('move'); sent.push(p); dragged.push(button); },
+    button: (b, isDown) => { refuse(isDown ? 'down' : 'up'); sent.push(`${b} ${isDown ? 'xuống' : 'lên'}`); },
+    scroll: (notches) => { sent.push(`cuộn ${notches}`); },
+    openApps: () => { refuse('apps'); sent.push('apps'); },
   };
-  const guard = { hold: (held: readonly string[]) => { sent.push(`canh chừng: ${held.join() || 'trống'}`); }, stop: () => {} };
-  const input = new InputController(adapter, hasGuard ? guard : null, () => {}, (m) => { messages.push(m); }, 'Super');
+  const guard = { hold: (held: readonly Button[]) => { sent.push(`canh chừng: ${held.join() || 'trống'}`); }, stop: () => { sent.push('canh chừng: dừng'); } };
+  const input = new InputController(adapter, guard, () => {}, (m) => { messages.push(m); });
   const xs = () => sent.flatMap((s) => (typeof s === 'string' ? [] : [s.x]));
-  return { sent, messages, dragged, calls, input, xs, allow: () => grant!.resolve(), breakDown: () => { isBroken = true; }, breakKey: (name: string) => { brokenKey = name; }, close: () => adapter.onClosed!('portal.closed') };
+  /** Những gì tới hệ điều hành, không kể lời báo cho tiến trình canh chừng. */
+  const os = () => sent.filter((s) => typeof s !== 'string' || !s.startsWith('canh'));
+  return { sent, os, messages, dragged, calls, broken, input, xs, allow: () => grant!.resolve(), close: () => adapter.onClosed!('portal.closed') };
 }
+const started = async () => {
+  const rig = createRig();
+  await rig.input.start(DISPLAYS);
+  return rig;
+};
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('[B1] con trỏ đi mượt giữa hai khung hình camera', () => {
-  const started = async () => {
-    const rig = createRig();
-    await rig.input.start(DISPLAYS);
+  const moving = async () => {
+    const rig = await started();
     rig.input.execute([move(500)]);
     vi.advanceTimersByTime(FRAME_MS);
     rig.sent.length = 0;
@@ -79,7 +102,7 @@ describe('[B1] con trỏ đi mượt giữa hai khung hình camera', () => {
   };
 
   it('chia mỗi quãng thành nhiều bước đều nhau thay vì nhảy một phát', async () => {
-    const { input, xs } = await started();
+    const { input, xs } = await moving();
     for (let i = 1; i <= 10; i++) {
       input.execute([move(500 + i * 60)]);
       vi.advanceTimersByTime(FRAME_MS);
@@ -91,7 +114,7 @@ describe('[B1] con trỏ đi mượt giữa hai khung hình camera', () => {
   });
 
   it('tới đúng đích rồi thôi gửi', async () => {
-    const { input, xs, sent } = await started();
+    const { input, xs, sent } = await moving();
     input.execute([move(560)]);
     vi.advanceTimersByTime(100);
     expect(xs().at(-1)).toBe(560);
@@ -100,30 +123,32 @@ describe('[B1] con trỏ đi mượt giữa hai khung hình camera', () => {
     expect(sent).toEqual([]);
   });
 
-  it('[B2] bấm chuột: con trỏ tới đúng chỗ trước khi nhấn, sau đó không trôi thêm', async () => {
-    const { input, sent } = await started();
-    input.execute([move(560), press(true)]);
-    vi.advanceTimersByTime(200);
-    expect(sent).toEqual([{ x: 560, y: 2200 }, 'left xuống']);
+  it('[B2] bấm chuột hay mở ứng dụng: con trỏ tới đúng chỗ trước, sau đó không trôi thêm', async () => {
+    for (const command of [press(true), apps]) {
+      const { input, os } = await moving();
+      input.execute([move(560), command]);
+      vi.advanceTimersByTime(200);
+      expect(os()).toEqual([{ x: 560, y: 2200 }, command.type === 'apps' ? 'apps' : 'left xuống']);
+    }
   });
 
   it('sang màn khác thì nhảy thẳng, không đi qua vùng trống giữa hai màn', async () => {
-    const { input, sent } = await started();
+    const { input, sent } = await moving();
     input.execute([move(2460, 960)]);
     vi.advanceTimersByTime(200);
     expect(sent).toEqual([{ x: 2460, y: 960 }]);
   });
 
   it('nghỉ một lúc rồi điều khiển tiếp: tới thẳng chỗ mới, không kéo con trỏ về chỗ cũ trước', async () => {
-    const { input, sent } = await started();
+    const { input, sent } = await moving();
     vi.advanceTimersByTime(2000);
     input.execute([move(1500)]);
     expect(sent).toEqual([{ x: 1500, y: 2200 }]);
   });
 
   it('[S1] hệ điều hành từ chối lệnh di chuyển thì không gửi tiếp cú bấm đi kèm', async () => {
-    const rig = await started();
-    rig.breakDown();
+    const rig = await moving();
+    rig.broken.move = true;
     rig.input.execute([move(560), press(true)]);
     vi.advanceTimersByTime(200);
     expect(rig.sent).toEqual([]);
@@ -132,7 +157,7 @@ describe('[B1] con trỏ đi mượt giữa hai khung hình camera', () => {
 
   it('[S1] nhả hoặc dừng là con trỏ đứng lại ngay', async () => {
     for (const halt of [(i: InputController) => i.releaseAll(), (i: InputController) => void i.stop()]) {
-      const { input, sent } = await started();
+      const { input, sent } = await moving();
       input.execute([move(900)]);
       vi.advanceTimersByTime(10);
       halt(input);
@@ -140,6 +165,92 @@ describe('[B1] con trỏ đi mượt giữa hai khung hình camera', () => {
       vi.advanceTimersByTime(200);
       expect(sent).toEqual([]);
     }
+  });
+});
+
+describe('[S1] nút đang giữ', () => {
+  const holding = async () => {
+    const rig = await started();
+    rig.input.execute([press(true)]);
+    return rig;
+  };
+
+  it('canh chừng được báo trước khi nhấn và sau khi nhả', async () => {
+    const { input, sent } = await holding();
+    input.execute([press(false)]);
+    expect(sent).toEqual(['canh chừng: left', 'left xuống', 'left lên', 'canh chừng: trống']);
+  });
+
+  it('chỉ nhả nút do chính app nhấn, và không nhấn chồng', async () => {
+    const { input, os } = await started();
+    input.execute([press(false), press(true), press(true), press(false), press(false)]);
+    expect(os()).toEqual(['left xuống', 'left lên']);
+  });
+
+  it('di khi đang giữ thì báo là đang kéo', async () => {
+    const { input, dragged } = await holding();
+    input.execute([move(500)]);
+    expect(dragged).toEqual(['left']);
+  });
+
+  it('nhả, dừng, thoát app hay đổi màn hình đều nhả nút', async () => {
+    const exits: ((i: InputController) => unknown)[] = [(i) => i.releaseAll(), (i) => i.stop(), (i) => i.dispose(), (i) => i.displaysChanged(DISPLAYS)];
+    for (const exit of exits) {
+      const { input, os } = await holding();
+      void exit(input);
+      expect(os()).toEqual(['left xuống', 'left lên']);
+    }
+  });
+
+  it('nhả không được thì vẫn nhớ: canh chừng còn biết, và lần bật lại thì nhả', async () => {
+    const rig = await holding();
+    rig.broken.move = rig.broken.up = true;
+    rig.input.execute([move(500)]);
+    expect(rig.input.state.status).toBe('error');
+    expect(rig.sent).toEqual(['canh chừng: left', 'left xuống', 'canh chừng: left']);
+    expect(rig.messages.some((m) => m.startsWith('không nhả được'))).toBe(true);
+    rig.broken.move = rig.broken.up = false;
+    rig.sent.length = 0;
+    await rig.input.start(DISPLAYS);
+    expect(rig.sent).toEqual(['left lên', 'canh chừng: trống']);
+  });
+
+  it('thoát app khi còn nút nhả không được: canh chừng nhận danh sách đó rồi mới dừng', async () => {
+    const rig = await holding();
+    rig.broken.up = true;
+    rig.sent.length = 0;
+    rig.input.dispose();
+    expect(rig.sent).toEqual(['canh chừng: left', 'canh chừng: dừng']);
+  });
+
+  it('nhấn bị từ chối giữa chừng thì vẫn gửi cú nhả, rồi báo lỗi', async () => {
+    const rig = await started();
+    rig.broken.down = true;
+    rig.input.execute([press(true)]);
+    expect(rig.os()).toEqual(['left lên']);
+    expect(rig.input.state.status).toBe('error');
+  });
+
+  it('mở chỗ chọn ứng dụng bị lỗi: nhả mọi nút và báo lỗi, không ném ra ngoài', async () => {
+    const rig = await holding();
+    rig.broken.apps = true;
+    rig.input.execute([apps, press(true, 'right')]);
+    expect(rig.os()).toEqual(['left xuống', 'left lên']);
+    expect(rig.input.state.status).toBe('error');
+  });
+
+  it('hệ thống ngắt quyền khi đang kéo: bật lại là bắt đầu từ đầu, không coi như còn giữ', async () => {
+    const rig = createRig('portal');
+    const start = async () => { const starting = rig.input.start(DISPLAYS); rig.allow(); await starting; };
+    await start();
+    rig.input.execute([press(true)]);
+    rig.close();
+    expect(rig.input.state).toMatchObject({ status: 'needsConsent', reason: 'portal.closed' });
+    expect(rig.sent.at(-1)).toBe('canh chừng: trống');
+    await start();
+    rig.sent.length = 0;
+    rig.input.execute([press(true)]);
+    expect(rig.os()).toEqual(['left xuống']);
   });
 });
 
@@ -162,17 +273,20 @@ describe('[E3] xin quyền trên Wayland', () => {
   });
 });
 
-describe('[E3] thứ tự lệnh qua portal', () => {
-  const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-  const open = async () => {
-    const adapter = createPortalAdapter(join(tmpdir(), 'không-có', 'token'), () => {});
-    await adapter.start(DISPLAYS);
-    portal.sent.length = portal.replies.length = 0;
-    return { adapter, session: `/phiên/${portal.sessions}` };
-  };
+/** Cho các lời hẹn trong hàng đợi lệnh chạy hết. */
+const settle = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+const openPortal = async (errors: string[] = []) => {
+  const adapter = createPortalAdapter(join(tmpdir(), 'không-có', 'token'), (m) => errors.push(m));
+  await adapter.start(DISPLAYS);
+  portal.sent.length = portal.replies.length = 0;
+  return { adapter, session: `/phiên/${portal.sessions}` };
+};
+/** Phím Super bên trái. */
+const SUPER = 0xffeb;
 
+describe('[E3] thứ tự lệnh qua portal', () => {
   it('[B2] lệnh sau chỉ được gửi khi portal đã nhận xong lệnh trước', async () => {
-    const { adapter, session } = await open();
+    const { adapter, session } = await openPortal();
     adapter.button('right', true, 1, null);
     adapter.button('right', false, 1, null);
     await settle();
@@ -183,87 +297,164 @@ describe('[E3] thứ tự lệnh qua portal', () => {
   });
 
   it('phiên cũ còn lệnh không bao giờ được trả lời thì phiên mới vẫn chạy, và lệnh cũ không lọt sang', async () => {
-    const { adapter } = await open();
-    adapter.key('Super', true);
-    adapter.key('Tab', true);
+    const { adapter } = await openPortal();
+    adapter.button('left', true, 1, null);
+    adapter.button('left', false, 1, null);
     await settle();
     await adapter.stop();
     await adapter.start(DISPLAYS);
     portal.sent.length = 0;
-    adapter.key('A', true);
+    adapter.button('right', true, 1, null);
     await settle();
-    expect(portal.sent).toEqual([`/phiên/${portal.sessions} NotifyKeyboardKeysym 97,1`]);
+    expect(portal.sent).toEqual([`/phiên/${portal.sessions} NotifyPointerButton 273,1`]);
   });
 });
 
-describe('[E4] bảng chọn ứng dụng', () => {
-  const OPENED = ['Super xuống', 'Tab xuống', 'Tab lên'];
-  const started = async (...steps: SwitchStep[]) => {
-    const rig = createRig();
-    await rig.input.start(DISPLAYS);
-    rig.input.execute(apps(...steps));
-    return rig;
-  };
+describe('[E4] mở chỗ chọn ứng dụng: nhấn và nhả trọn vẹn trên từng nền tảng', () => {
+  beforeEach(() => {
+    native.calls.length = 0;
+    native.impl = {};
+  });
+  const callsOf = (...names: string[]) => native.calls.filter(([name]) => names.includes(name as string));
 
-  it('mở là giữ phím rồi gõ Tab, trỏ tiếp là gõ thêm Tab, trỏ lùi thì kèm Shift, đóng là nhả phím', async () => {
-    const { sent } = await started('open', 'next', 'previous', 'close');
-    expect(sent).toEqual([...OPENED, 'Tab xuống', 'Tab lên', 'Shift xuống', 'Tab xuống', 'Tab lên', 'Shift lên', 'Super lên']);
+  describe('X11', () => {
+    const open = async () => {
+      native.impl.XKeysymToKeycode = () => 133;
+      native.impl.XOpenDisplay = () => 'màn';
+      const adapter = createX11Adapter();
+      await adapter.start([]);
+      native.calls.length = 0;
+      return adapter;
+    };
+    const keys = () => callsOf('XTestFakeKeyEvent', 'XFlush').map(([name, , code, isDown]) => (name === 'XFlush' ? 'flush' : `${code} ${isDown}`));
+
+    it('nhấn rồi nhả phím Super, gửi đi ngay', async () => {
+      (await open()).openApps();
+      expect(native.calls[0]).toEqual(['XKeysymToKeycode', 'màn', SUPER]);
+      expect(keys()).toEqual(['133 1', '133 0', 'flush']);
+    });
+
+    it('nhấn bị lỗi vẫn gửi cú nhả', async () => {
+      const adapter = await open();
+      native.impl.XTestFakeKeyEvent = (_display, _code, isDown) => { if (isDown) throw new Error('hỏng'); return 1; };
+      expect(() => adapter.openApps()).toThrow('hỏng');
+      expect(keys()).toEqual(['133 1', '133 0', 'flush']);
+    });
   });
 
-  it('chưa mở thì trỏ hay đóng không gửi gì, đang mở thì không mở chồng', async () => {
-    expect((await started('next', 'previous', 'close')).sent).toEqual([]);
-    expect((await started('open', 'open')).sent).toEqual(OPENED);
-    expect((await started('open', 'close', 'next', 'close')).sent).toEqual([...OPENED, 'Super lên']);
+  describe('Windows', () => {
+    const LEFT_WIN = 0x5b;
+    const sentKeys = () => callsOf('SendInput').map(([, , inputs]) => (inputs as { u: { ki: { wVk: number; dwFlags: number } } }[]).map(({ u: { ki } }) => `${ki.wVk} ${ki.dwFlags & 2 ? 'lên' : 'xuống'}`));
+
+    it('nhấn và nhả phím Win trong cùng một lời gọi', () => {
+      native.impl.SendInput = (count) => count;
+      createWin32Adapter().openApps();
+      expect(sentKeys()).toEqual([[`${LEFT_WIN} xuống`, `${LEFT_WIN} lên`]]);
+    });
+
+    it('Windows chỉ nhận một nửa: gửi lại cú nhả rồi mới báo lỗi', () => {
+      native.impl.SendInput = () => 1;
+      expect(() => createWin32Adapter().openApps()).toThrow(InputError);
+      expect(sentKeys()).toEqual([[`${LEFT_WIN} xuống`, `${LEFT_WIN} lên`], [`${LEFT_WIN} lên`]]);
+    });
   });
 
-  it('canh chừng được báo trước khi nhấn và sau khi nhả', async () => {
-    const { input, sent } = createRig('x11', true);
-    await input.start(DISPLAYS);
-    input.execute(apps('open', 'close'));
-    expect(sent).toEqual(['canh chừng: Super', ...OPENED, 'Super lên', 'canh chừng: trống']);
+  describe('macOS', () => {
+    const [CTRL, UP] = [0x3b, 0x7e];
+    const posted = () => callsOf('CGEventPost').map(([, , event]) => `${(event as { code: number }).code} ${(event as { isDown: boolean }).isDown ? 'xuống' : 'lên'}`);
+    beforeEach(() => { native.impl.CGEventCreateKeyboardEvent = (_source, code, isDown) => ({ code, isDown }); });
+    const ALL = [`${CTRL} xuống`, `${UP} xuống`, `${UP} lên`, `${CTRL} lên`];
+
+    it('Ctrl+mũi tên lên, phím mũi tên kèm cờ Fn, nhả hết', () => {
+      createDarwinAdapter().openApps();
+      expect(posted()).toEqual(ALL);
+      expect(callsOf('CGEventSetFlags').map(([, , flags]) => flags)).toEqual([0x40000, 0x840000, 0x840000, 0]);
+    });
+
+    it('lỗi ở bất kỳ cú nào thì các phím vẫn được nhả', () => {
+      for (const failing of [0, 1, 2]) {
+        native.calls.length = 0;
+        let count = 0;
+        native.impl.CGEventPost = () => { if (count++ === failing) throw new Error('hỏng'); };
+        expect(() => createDarwinAdapter().openApps(), `cú ${failing}`).toThrow('hỏng');
+        expect(posted().slice(-2), `cú ${failing}`).toEqual(ALL.slice(2));
+      }
+    });
   });
 
-  it('di con trỏ khi bảng đang mở không bị báo là đang kéo', async () => {
-    const { input, dragged } = await started('open');
+  describe('Wayland', () => {
+    const keysym = (session: string, isDown: number) => `${session} NotifyKeyboardKeysym ${SUPER},${isDown}`;
+
+    it('cú nhả đi sau khi portal đã nhận cú nhấn', async () => {
+      const { adapter, session } = await openPortal();
+      adapter.openApps();
+      await settle();
+      expect(portal.sent).toEqual([keysym(session, 1)]);
+      portal.replies[0]!();
+      await settle();
+      expect(portal.sent).toEqual([keysym(session, 1), keysym(session, 0)]);
+    });
+
+    it('cú nhấn bị từ chối thì cú nhả vẫn được gửi', async () => {
+      const errors: string[] = [];
+      const { adapter, session } = await openPortal(errors);
+      adapter.openApps();
+      await settle();
+      portal.replies[0]!({ name: 'lỗi', message: 'hỏng' });
+      await settle();
+      expect(portal.sent).toEqual([keysym(session, 1), keysym(session, 0)]);
+      expect(errors).toHaveLength(1);
+    });
+  });
+});
+
+describe('[E5] cuộn dọc: số dương là cuộn xuống, phần lẻ không mất', () => {
+  beforeEach(() => {
+    native.calls.length = 0;
+    native.impl = {};
+  });
+  const callsOf = (name: string) => native.calls.filter(([n]) => n === name);
+  const scroll = (adapter: InputAdapter, ...notches: number[]) => notches.forEach((n) => adapter.scroll(n));
+
+  it('con trỏ tới đúng chỗ rồi mới cuộn', async () => {
+    const { input, os } = await started();
     input.execute([move(500)]);
-    expect(dragged).toEqual([null]);
+    input.execute([move(560), { type: 'scroll', notches: 0.5 }]);
+    expect(os().slice(-2)).toEqual([{ x: 560, y: 2200 }, 'cuộn 0.5']);
   });
 
-  it('[S1] nhả, dừng, thoát app hay đổi màn hình đều nhả phím đang giữ', async () => {
-    const exits: ((i: InputController) => unknown)[] = [(i) => i.releaseAll(), (i) => i.stop(), (i) => i.dispose(), (i) => i.displaysChanged(DISPLAYS)];
-    for (const exit of exits) {
-      const { input, sent } = await started('open');
-      void exit(input);
-      expect(sent).toEqual([...OPENED, 'Super lên']);
-    }
+  it('X11: đủ một nấc mới bấm nút bánh xe, lên là 4, xuống là 5', async () => {
+    native.impl.XOpenDisplay = () => 'màn';
+    const adapter = createX11Adapter();
+    await adapter.start([]);
+    const wheel = () => callsOf('XTestFakeButtonEvent').map(([, , button, isDown]) => `${button} ${isDown}`);
+    scroll(adapter, 0.6);
+    expect(wheel()).toEqual([]);
+    scroll(adapter, 0.6);
+    expect(wheel()).toEqual(['5 1', '5 0']);
+    native.calls.length = 0;
+    scroll(adapter, -2.5);
+    expect(wheel()).toEqual(['4 1', '4 0', '4 1', '4 0']);
   });
 
-  it('[S1] một phím lỗi giữa chừng: các phím đã nhấn trước nó vẫn được nhả, và báo lỗi', async () => {
-    const rig = await started('open');
-    rig.sent.length = 0;
-    rig.breakKey('Tab');
-    rig.input.execute(apps('previous', 'next'));
-    expect(rig.sent).toEqual(['Shift xuống', 'Shift lên', 'Super lên']);
-    expect(rig.input.state.status).toBe('error');
+  it('Windows: gửi phần nguyên của 120 đơn vị một nấc, cuộn xuống là số âm', () => {
+    native.impl.SendInput = (count) => count;
+    const adapter = createWin32Adapter();
+    scroll(adapter, 0.25, -1, 0.001);
+    const sent = callsOf('SendInput').map(([, , inputs]) => (inputs as { u: { mi: { mouseData: number; dwFlags: number } } }[]).map(({ u: { mi } }) => [mi.mouseData | 0, mi.dwFlags]));
+    expect(sent).toEqual([[[-30, 0x0800]], [[120, 0x0800]]]);
   });
 
-  it('[S1] hệ thống ngắt quyền khi bảng đang mở: bật lại là bắt đầu từ đầu, không coi như còn giữ', async () => {
-    const { input, sent, allow, close } = createRig('portal');
-    const start = async () => { const starting = input.start(DISPLAYS); allow(); await starting; };
-    await start();
-    input.execute(apps('open'));
-    close();
-    await start();
-    sent.length = 0;
-    input.execute(apps('next', 'open'));
-    expect(sent).toEqual(OPENED);
+  it('macOS: cuộn theo điểm ảnh, cộng dồn phần lẻ', () => {
+    const adapter = createDarwinAdapter();
+    scroll(adapter, 0.01, 0.02, -1);
+    expect(callsOf('CGEventCreateScrollWheelEvent2').map(([, , units, count, pixels]) => [units, count, pixels])).toEqual([[0, 1, -1], [0, 1, 39]]);
   });
 
-  it('macOS và GNOME chuyển ứng dụng bằng Super, nơi khác bằng Alt', () => {
-    expect(switchKeyOf({ os: 'darwin', desktop: null })).toBe('Super');
-    expect(switchKeyOf({ os: 'linux', desktop: 'ubuntu:GNOME' })).toBe('Super');
-    expect(switchKeyOf({ os: 'linux', desktop: 'KDE' })).toBe('Alt');
-    expect(switchKeyOf({ os: 'linux', desktop: null })).toBe('Alt');
-    expect(switchKeyOf({ os: 'win32', desktop: null })).toBe('Alt');
+  it('Wayland: gửi thẳng số lẻ, mười đơn vị một nấc, không cuộn ngang', async () => {
+    const { adapter, session } = await openPortal();
+    adapter.scroll(-0.25);
+    await settle();
+    expect(portal.sent).toEqual([`${session} NotifyPointerAxis 0,-2.5`]);
   });
 });

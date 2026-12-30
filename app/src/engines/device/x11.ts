@@ -1,14 +1,13 @@
 import koffi from 'koffi';
 import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
-import { KEYS, MODIFIERS, type MediaKey } from '../../shared/keys';
 import { InputError, type InputAdapter } from './types';
 
-const BUTTONS: Record<Button, number> = { left: 1, middle: 2, right: 3 };
-const WHEEL = { up: 4, down: 5, left: 6, right: 7 };
-export const MEDIA_KEYSYMS: Record<MediaKey, number> = {
-  playPause: 0x1008ff14, next: 0x1008ff17, previous: 0x1008ff16, volumeUp: 0x1008ff13, volumeDown: 0x1008ff11, mute: 0x1008ff12,
-};
+const BUTTONS: Record<Button, number> = { left: 1, right: 3 };
+/** X11 coi mỗi nấc con lăn là một cú bấm nút 4 (lên) hoặc 5 (xuống). */
+const WHEEL = { up: 4, down: 5 };
+/** Keysym của phím Win bên trái, dùng chung cho X11 và portal của Wayland. */
+export const SUPER_KEYSYM = 0xffeb;
 
 export interface X11Monitor { name: string; isPrimary: boolean; x: number; y: number; width: number; height: number }
 
@@ -62,19 +61,7 @@ export function readX11Monitors(): X11Monitor[] {
 export function createX11Adapter(): InputAdapter {
   let display: unknown = null;
   // XTEST chỉ có nấc cuộn nguyên nên phần lẻ được cộng dồn.
-  let remainder = { x: 0, y: 0 };
-
-  const press = (code: number, isDown: boolean) => {
-    if (code === 0) return;
-    lib().fakeKey(display, code, isDown ? 1 : 0, 0);
-    lib().flush(display);
-  };
-  const wheel = (button: number, count: number) => {
-    for (let i = 0; i < count; i++) {
-      lib().fakeButton(display, button, 1, 0);
-      lib().fakeButton(display, button, 0, 0);
-    }
-  };
+  let remainder = 0;
 
   return {
     backend: 'x11',
@@ -92,7 +79,7 @@ export function createX11Adapter(): InputAdapter {
         throw new InputError('unsupported', 'x11.noXtest');
       }
       display = opened;
-      remainder = { x: 0, y: 0 };
+      remainder = 0;
     },
     async stop() {
       if (display) lib().close(display);
@@ -112,22 +99,25 @@ export function createX11Adapter(): InputAdapter {
       lib().fakeButton(display, BUTTONS[button], isDown ? 1 : 0, 0);
       lib().flush(display);
     },
-    scroll(dx, dy) {
-      const total = { x: remainder.x + dx, y: remainder.y + dy };
-      const steps = { x: Math.trunc(total.x), y: Math.trunc(total.y) };
-      remainder = { x: total.x - steps.x, y: total.y - steps.y };
-      wheel(steps.y > 0 ? WHEEL.down : WHEEL.up, Math.abs(steps.y));
-      wheel(steps.x > 0 ? WHEEL.right : WHEEL.left, Math.abs(steps.x));
+    scroll(notches) {
+      const steps = Math.trunc(remainder + notches);
+      remainder += notches - steps;
+      const wheel = steps > 0 ? WHEEL.down : WHEEL.up;
+      for (let i = 0; i < Math.abs(steps); i++) {
+        lib().fakeButton(display, wheel, 1, 0);
+        lib().fakeButton(display, wheel, 0, 0);
+      }
       lib().flush(display);
     },
-    key(name, isDown) {
-      const codes = KEYS[name] ?? MODIFIERS[name];
-      if (codes) press(lib().keycode(display, codes[2]), isDown);
-    },
-    media(key) {
-      const code = lib().keycode(display, MEDIA_KEYSYMS[key]);
-      press(code, true);
-      press(code, false);
+    openApps() {
+      const code = lib().keycode(display, SUPER_KEYSYM);
+      if (code === 0) return;
+      try {
+        lib().fakeKey(display, code, 1, 0);
+      } finally {
+        lib().fakeKey(display, code, 0, 0);
+        lib().flush(display);
+      }
     },
   };
 }

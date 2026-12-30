@@ -1,6 +1,5 @@
 import { FilesetResolver, GestureRecognizer, type GestureRecognizerResult } from '@mediapipe/tasks-vision';
 import type { HandSample } from '../gesture';
-import type { Config } from '../../shared/config';
 import models from '../../shared/models.json';
 
 /** Ngưỡng của chính model; lọc nhiễu theo thời gian do engine cử chỉ đảm nhận. */
@@ -22,18 +21,17 @@ async function loadModel({ file, sha256 }: { file: string; sha256: string }): Pr
   return new Uint8Array(data);
 }
 
-export async function createRecognizer({ delegate, hands }: Config['vision']): Promise<GestureRecognizer> {
+export async function createRecognizer(): Promise<GestureRecognizer> {
   const [fileset, modelAssetBuffer] = await Promise.all([FilesetResolver.forVisionTasks(new URL('/wasm', location.href).href), loadModel(models.gesture)]);
   const create = async (kind: 'GPU' | 'CPU') => {
     const recognizer = await GestureRecognizer.createFromOptions(fileset, {
-      baseOptions: { modelAssetBuffer: modelAssetBuffer.slice(), delegate: kind }, runningMode: 'VIDEO', numHands: hands,
+      baseOptions: { modelAssetBuffer: modelAssetBuffer.slice(), delegate: kind }, runningMode: 'VIDEO', numHands: 1,
       minHandDetectionConfidence: MIN_CONFIDENCE, minHandPresenceConfidence: MIN_CONFIDENCE, minTrackingConfidence: MIN_CONFIDENCE,
     });
     // Lần chạy đầu phải biên dịch shader mất hàng trăm ms và cũng là lúc GPU hỏng mới lộ ra: làm trước bằng ảnh trống.
     recognizer.recognizeForVideo(blankImage(), performance.now());
     return recognizer;
   };
-  if (delegate === 'CPU') return create('CPU');
   return create('GPU').catch((error: Error) => {
     console.warn(`GPU không dùng được, chuyển sang CPU: ${error.message}`);
     return create('CPU');

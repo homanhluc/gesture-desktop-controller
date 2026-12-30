@@ -36,7 +36,7 @@ export async function until(check, ms = 10000) {
 }
 
 const IS_WAYLAND = process.env.GDC_RIG === 'wayland';
-function shellEval(js) {
+export function shellEval(js) {
   const { stdout } = spawnSync('gdbus', ['call', '--session', '--dest', 'org.gnome.Shell', '--object-path', '/org/gnome/Shell', '--method', 'org.gnome.Shell.Eval', js], { encoding: 'utf8' });
   const [, isOk, value] = stdout.match(/^\((true|false), '([\s\S]*)'\)\s*$/) ?? [];
   if (isOk !== 'true') throw new Error(`GNOME Shell không chạy được lệnh: ${stdout}`);
@@ -116,11 +116,11 @@ export async function openTarget(name = 'target') {
 }
 
 export const RECORDINGS = join(HERE, '../.cache/recordings');
-export async function launchApp({ video, config, args = [] }) {
+export async function launchApp({ video }) {
   const data = mkdtempSync(join(tmpdir(), 'gdc-e2e-'));
   const app = await _electron.launch({
     executablePath: electronPath,
-    args: [APP, `--user-data-dir=${data}`, '--ozone-platform=x11', '--use-fake-device-for-media-stream', `--record=${RECORDINGS}`, ...GPU_ARGS, ...(video ? [`--use-file-for-fake-video-capture=${video}`] : []), ...args],
+    args: [APP, `--user-data-dir=${data}`, '--ozone-platform=x11', '--use-fake-device-for-media-stream', `--record=${RECORDINGS}`, ...GPU_ARGS, ...(video ? [`--use-file-for-fake-video-capture=${video}`] : [])],
   });
   const child = app.process();
   const output = [];
@@ -129,15 +129,6 @@ export async function launchApp({ video, config, args = [] }) {
   const ui = await page('ui');
   await ui.waitForFunction(() => window.app);
   await ui.evaluate(() => { window.lives = []; window.app.onLive((l) => { window.lives.push({ ...l, hand: null, at: Date.now() }); }); });
-  if (config) {
-    const saved = await ui.evaluate(async (change) => {
-      const { config } = await window.app.getState();
-      const { profile, ...rest } = change;
-      const profiles = config.profiles.map((p) => (p.id === (rest.profileId ?? config.profileId) ? { ...p, ...profile } : p));
-      return window.app.saveConfig({ ...config, ...rest, profiles });
-    }, config);
-    if (!saved.ok) throw new Error(JSON.stringify(saved));
-  }
   // Thu cửa sổ app vào góc màn laptop để không che ứng dụng đích, rồi đưa con trỏ lên đó như người dùng sắp bấm nút Bắt đầu:
   // trên Wayland app chỉ biết con trỏ ở đâu khi nó đi qua cửa sổ của app.
   const corner = await ui.evaluate(async () => (await window.app.getState()).displays[0].bounds);
@@ -154,8 +145,13 @@ export async function launchApp({ video, config, args = [] }) {
     app, ui, page, data, output, pid: child.pid,
     control: (action) => ui.evaluate((a) => window.app.control(a), action),
     state: () => ui.evaluate(() => window.app.getState()),
+    /** Đổi vài mục cài đặt như khi người dùng chỉnh trong giao diện. */
+    async configure(change) {
+      const saved = await ui.evaluate(async (c) => window.app.saveConfig({ ...(await window.app.getState()).config, ...c }), change);
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
+    },
     lives: () => ui.evaluate(() => window.lives),
-    /** Các lớp phủ đang hiện trên màn hình: thanh trạng thái, báo đổi màn. */
+    /** Các lớp phủ đang hiện trên màn hình: thanh trạng thái, hướng dẫn hiệu chỉnh. */
     overlays: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().includes('/overlay/') && w.isVisible()).map((w) => w.getBounds())),
     /** Bấm trong giao diện ở cỡ cửa sổ bình thường, xong thì thu lại cho khỏi che ứng dụng đích. */
     async inUi(work) { await resizeUi(1120, 760); await work(ui); await resizeUi(100, 60); },

@@ -1,21 +1,20 @@
-import type { SwitchStep } from '../action';
 import type { Command } from '../session';
 import { displayAt, type Display } from '../pointer';
+import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
 import type { InputState } from '../../shared/ipc';
-import { parseKeys } from '../../shared/keys';
 import { Glide } from './glide';
-import { InputError, isButton, letGo, type Held, type InputAdapter, type SwitchKey } from './types';
+import { InputError, type InputAdapter } from './types';
 
-/** Báo cho tiến trình canh chừng biết nút và phím nào đang giữ. */
-export interface Guard { hold(held: readonly Held[]): void; stop(): void }
+/** Báo cho tiến trình canh chừng biết nút nào đang giữ. */
+export interface Guard { hold(held: readonly Button[]): void; stop(): void }
 
 /**
- * Cổng duy nhất gửi lệnh ra hệ điều hành. Nhớ mọi nút và phím đang giữ để nhả được trong mọi tình huống,
+ * Cổng duy nhất gửi lệnh ra hệ điều hành. Nhớ mọi nút đang giữ để nhả được trong mọi tình huống,
  * và không bao giờ ném lỗi ra vòng lặp xử lý khung hình.
  */
 export class InputController {
-  private held: readonly Held[] = [];
+  private held: readonly Button[] = [];
   private at: Point | null = null;
   private displays: readonly Display[] = [];
   private starting: Promise<boolean> | null = null;
@@ -27,12 +26,14 @@ export class InputController {
     private readonly guard: Guard | null,
     private readonly onChange: () => void,
     private readonly log: (message: string) => void,
-    private readonly switchKey: SwitchKey,
   ) {
     this.current = adapter
       ? { backend: adapter.backend, status: 'idle', reason: null, missingDisplays: [] }
       : { backend: 'none', status: 'unsupported', reason: 'platform.unsupported', missingDisplays: [] };
-    if (adapter) adapter.onClosed = (reason) => this.fail(new InputError('needsConsent', reason));
+    if (adapter) adapter.onClosed = (reason) => {
+      this.releaseAll();
+      this.fail(new InputError('needsConsent', reason));
+    };
   }
 
   get state(): InputState { return this.current; }
@@ -82,14 +83,16 @@ export class InputController {
 
   releaseAll(): void {
     this.glide.halt();
-    for (const held of this.held) {
+    // Nút nhả không được (Windows chặn lúc đang ở cửa sổ quyền admin) thì vẫn nhớ, để canh chừng còn biết và lần sau nhả lại.
+    this.setHeld(this.held.filter((button) => {
       try {
-        if (this.adapter) letGo(this.adapter, held, this.at);
+        this.adapter?.button(button, false, 1, this.at);
+        return false;
       } catch (error) {
-        this.log(`không nhả được ${held}: ${String(error)}`);
+        this.log(`không nhả được chuột ${button}: ${String(error)}`);
+        return true;
       }
-    }
-    this.setHeld([]);
+    }));
   }
 
   dispose(): void {
@@ -103,6 +106,7 @@ export class InputController {
     if (adapter.backend === 'portal') this.update({ status: 'needsConsent', reason: 'portal.waiting' });
     try {
       await adapter.start(displays);
+      this.releaseAll();
       this.update({ status: 'ready', reason: null, missingDisplays: adapter.missingDisplays?.() ?? [] });
       return true;
     } catch (error) {
@@ -115,7 +119,7 @@ export class InputController {
   private moveTo(p: Point): void {
     this.at = p;
     try {
-      this.adapter?.move(p, this.held.find(isButton) ?? null);
+      this.adapter?.move(p, this.held[0] ?? null);
     } catch (error) {
       this.releaseAll();
       this.fail(error);
@@ -136,51 +140,18 @@ export class InputController {
         adapter.button(command.button, command.isDown, command.clicks, this.at);
         if (!command.isDown) this.setHeld(this.held.filter((b) => b !== command.button));
         return;
-      case 'scroll': return adapter.scroll(command.dx, command.dy);
-      case 'media': return adapter.media(command.key);
-      case 'keys': {
-        const combo = parseKeys(command.keys);
-        return combo ? this.press(adapter, [...combo.modifiers, combo.key]) : undefined;
-      }
-      case 'switchApp': return this.switchApp(adapter, command.step);
+      case 'scroll': return adapter.scroll(command.notches);
+      case 'apps': return adapter.openApps();
     }
   }
 
-  /** Còn giữ phím là bảng chọn ứng dụng còn mở, nhả ra là hệ điều hành chuyển sang ứng dụng đang được trỏ. */
-  private switchApp(adapter: InputAdapter, step: SwitchStep): void {
-    const isOpen = this.held.includes(this.switchKey);
-    if (isOpen === (step === 'open')) return;
-    if (step === 'close') {
-      adapter.key(this.switchKey, false);
-      return this.setHeld(this.held.filter((h) => h !== this.switchKey));
-    }
-    if (step === 'open') {
-      this.setHeld([...this.held, this.switchKey]);
-      adapter.key(this.switchKey, true);
-    }
-    this.press(adapter, step === 'previous' ? ['Shift', 'Tab'] : ['Tab']);
-  }
-
-  /** Mỗi phím có finally riêng, nên một phím lỗi thì các phím nhấn trước nó vẫn được nhả. */
-  private press(adapter: InputAdapter, [name, ...rest]: readonly string[]): void {
-    if (!name) return;
-    try {
-      adapter.key(name, true);
-      this.press(adapter, rest);
-    } finally {
-      adapter.key(name, false);
-    }
-  }
-
-  private setHeld(held: readonly Held[]): void {
+  private setHeld(held: readonly Button[]): void {
     if (held.length === 0 && this.held.length === 0) return;
     this.held = held;
     this.guard?.hold(held);
   }
 
   private fail(error: unknown): void {
-    this.held = [];
-    this.guard?.hold([]);
     this.log(`điều khiển hệ điều hành lỗi: ${String(error)}`);
     this.update(error instanceof InputError ? { status: error.status, reason: error.reason } : { status: 'error', reason: String(error) });
   }

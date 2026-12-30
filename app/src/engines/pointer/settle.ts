@@ -1,23 +1,37 @@
 import { distance, type Point } from '../../shared/geometry';
-import type { Fingers } from '../gesture';
-import { beforeStart } from './control';
+import type { Pair } from '../gesture';
 
-/** Con trỏ và tín hiệu của các ngón ở một khung hình đã qua. */
-export interface Trail { t: number; at: Point; signals: Fingers }
-/** Việc đổi thế ngón vừa được nhận ra: ngón ra hiệu, trở lại để thả, hay bàn tay thôi dẫn con trỏ. */
-export interface Shift { cause: 'start' | 'drop' | 'stop'; finger: number }
+/** Độ dài đoạn quá khứ cần nhớ để lùi về trước một lần đổi thế ngón tay. */
+export const TRAIL_MS = 450;
+
+/** Con trỏ và khoảng cách từ ngón cái tới hai ngón ở một khung hình đã qua. */
+export interface Trail { t: number; at: Point; gaps: Pair }
+/** Việc đổi thế ngón vừa được nhận ra: ngón chạm, mở ra để thả, hay bàn tay thôi dẫn con trỏ. `finger` là 0 cho trỏ, 1 cho giữa. */
+export interface Shift { cause: 'start' | 'drop' | 'stop'; finger: 0 | 1 }
 
 /** Bàn tay đổi thế mất chừng này trước khi engine nhận ra là thôi dẫn con trỏ. */
 const SHAPE_LAG_MS = 130;
 const STILL_HELD = 0.15;
+/** Khoảng cách dao động chừng này giữa hai khung hình là nhiễu, chưa phải đang khép. */
+const NOISE = 0.01;
 /** Xa hơn mức này (lòng bàn tay) là người dùng đang di tay thật, không phải bị việc đổi thế ngón kéo lệch. */
-const MAX_REWIND: Readonly<Record<Shift['cause'], number>> = { start: 0.6, drop: 0.15, stop: 0.2 };
+const MAX_REWIND: Readonly<Record<Shift['cause'], number>> = { start: 0.12, drop: 0.15, stop: 0.2 };
 
-/** Khung hình cuối cùng mà ngón đó còn ra hiệu rõ, trước khi trở lại để thả. */
-function beforeRelease(trail: readonly Trail[], finger: number): Trail | undefined {
-  const signals = trail.map((p) => p.signals[finger]!);
-  const lowest = Math.min(...signals);
-  return trail[signals.findLastIndex((signal) => signal <= lowest + (signals.at(-1)! - lowest) * STILL_HELD)];
+/** Khung hình ngay trước lúc ngón bắt đầu khép. */
+function beforeStart(trail: readonly Trail[], finger: 0 | 1): Trail | undefined {
+  const gaps = trail.map((p) => p.gaps[finger]);
+  const halfway = (Math.max(...gaps) + Math.min(...gaps)) / 2;
+  let start = gaps.findLastIndex((gap) => gap >= halfway);
+  while (start > 0 && gaps[start - 1]! - gaps[start]! > NOISE) start -= 1;
+  // Bàn tay nhúc nhích trước khi khoảng cách thay đổi thấy được, nên lùi thêm một khung hình.
+  return trail[Math.max(0, start - 1)];
+}
+
+/** Khung hình cuối cùng mà ngón đó còn chạm chắc, trước khi mở ra để thả. */
+function beforeRelease(trail: readonly Trail[], finger: 0 | 1): Trail | undefined {
+  const gaps = trail.map((p) => p.gaps[finger]);
+  const lowest = Math.min(...gaps);
+  return trail[gaps.findLastIndex((gap) => gap <= lowest + (gaps.at(-1)! - lowest) * STILL_HELD)];
 }
 
 /** Chỗ con trỏ trước khi bàn tay đổi thế để thôi dẫn. Từ trước đó con trỏ đã đang chạy thì là tay di thật: dừng tại chỗ, không giật lùi. */

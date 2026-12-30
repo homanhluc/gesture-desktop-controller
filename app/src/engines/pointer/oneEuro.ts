@@ -3,7 +3,7 @@ import type { Point } from '../../shared/geometry';
 /** Bộ lọc One Euro: mượt khi tay đứng yên, bám sát khi tay di nhanh. */
 export interface OneEuroState { value: Point; raw: Point; speed: Point }
 
-const DERIVATIVE_CUTOFF_HZ = 3;
+const DERIVATIVE_CUTOFF_HZ = 4;
 const alpha = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoffHz * dt));
 const mix = (a: number, from: number, to: number) => from + a * (to - from);
 

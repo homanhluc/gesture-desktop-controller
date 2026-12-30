@@ -1,0 +1,29 @@
+{
+  "2026-12-30T15-48-35": [
+    { "from": 18.9, "to": 21.9, "act": null, "note": "giơ tay lên rồi chỉ di chuyển" },
+    { "from": 22.1, "to": 22.75, "act": "double" },
+    { "from": 22.75, "to": 23.35, "act": null, "note": "di chuyển" },
+    { "from": 23.4, "to": 24.05, "act": "double" },
+    { "from": 24.1, "to": 25.3, "act": null, "note": "di chuyển" },
+    { "from": 25.32, "to": 25.9, "act": "double" },
+    { "from": 26.2, "to": 26.8, "act": "double" },
+    { "from": 27.25, "to": 28.15, "act": "double" },
+    { "from": 28.5, "to": 28.82, "act": "right" },
+    { "from": 28.83, "to": 29.2, "act": "right" },
+    { "from": 29.42, "to": 29.7, "act": "right" },
+    { "from": 29.71, "to": 30.0, "act": "apps" },
+    { "from": 30.35, "to": 30.64, "act": "apps" },
+    { "from": 30.65, "to": 31.08, "act": "apps" },
+    { "from": 31.71, "to": 32.1, "act": "apps" },
+    { "from": 32.17, "to": 32.41, "act": "apps" },
+    { "from": 32.42, "to": 32.75, "act": "apps" },
+    { "from": 32.8, "to": 33.2, "act": null, "note": "di chuyển" },
+    { "from": 33.25, "to": 33.6, "act": "apps" },
+    { "from": 33.61, "to": 33.95, "act": "apps" },
+    { "from": 34.2, "to": 34.42, "act": "apps" },
+    { "from": 34.43, "to": 34.8, "act": "apps" },
+    { "from": 35.05, "to": 35.7, "act": "double" },
+    { "from": 37.05, "to": 37.45, "act": "left", "note": "một cú chạm khẽ" },
+    { "from": 37.55, "to": 38.4, "act": null, "note": "hạ tay, các ngón gom lại" }
+  ]
+}

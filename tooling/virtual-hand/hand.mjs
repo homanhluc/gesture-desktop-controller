@@ -18,24 +18,15 @@ export const POSES = {
   ily: { t: [0, 0, 0, 0, 0, 0, 0, 0, 0], i: [...OPEN, 6], m: [...CURLED, 0], r: [...CURLED, 0], p: [...OPEN, -8] },
   // Nghiệm của bài toán "hai đầu ngón chạm nhau", tìm bằng tối ưu ngẫu nhiên.
   pinch: { t: [-25.9, 3.1, 0, -18.9, 11.1, 0, -24.1, 0, 0], i: [53.3, 44.9, 40, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
-  // Tay thả lỏng như đang cầm cốc, là lúc ngón cái dẫn con trỏ. Bốn cú chạm giải từ thế này: ngón bên cạnh bị kéo theo một phần như tay thật.
+  // Tay thả lỏng như đang cầm cốc: thế lúc nghỉ. Các cú chạm giải từ thế này, ngón bên cạnh bị kéo theo một phần như tay thật.
   ready: { t: [-3, -4, 0, -6, 0, 0, -7, 0, 0], i: [28, 52, 23, 5], m: [30, 52, 23, 0], r: [31, 50, 23, -4], p: [29, 46, 21, -10] },
   touchIndex: { t: [-22.6, 7.7, 0, -18, 4.2, 0, -9.9, 0, 0], i: [49.3, 51.4, 28.1, 5], m: [32.6, 51.9, 23.6, 0], r: [31, 50, 23, -4], p: [29, 46, 21, -10] },
-  touchMiddle: { t: [-32.1, 11.3, 0, -22.3, 4.1, 0, -15.1, 0, 0], i: [30.3, 52.4, 23.8, 5], m: [53.2, 55.9, 30.8, 0], r: [40.3, 51.6, 26.1, -4], p: [33.6, 46.8, 22.6, -10] },
-  touchRing: { t: [-41, 13, 0, -29.3, 3.6, 0, -13, 0, 0], i: [29.1, 52.2, 23.3, 5], m: [37.4, 53.5, 25.3, 0], r: [52.2, 54.3, 29.6, -4], p: [39.6, 48.2, 24.3, -10] },
-  touchPinky: { t: [-54, 15.3, 0, -31.6, 5, 0, -15.7, 0, 0], i: [28, 52, 23, 5], m: [33.4, 53.1, 24.3, 0], r: [43.3, 54, 27.7, -4], p: [51.4, 53.3, 29.5, -10] },
+  // Ngón giữa còn duỗi (độ duỗi từ 1, như chuột phải thật) và ngón trỏ đứng ngoài hẳn: trỏ còn gần ngón cái thì thành chụm ba ngón.
+  touchMiddle: { t: [-30.9, 12.3, 0, -16.6, 12.3, 0, -25.7, 0, 0], i: [28, 26.7, 24.6, 2.5], m: [54.7, 47.6, 23.2, 10.6], r: [40.3, 51.6, 26.1, -4], p: [33.6, 46.8, 22.6, -10] },
+  // Ngón trỏ và giữa khép sát nhau, cùng đưa tới đầu ngón cái, áp út và út cong. Nghiệm "ba đầu ngón gần nhau" trên 10 góc tay.
+  touchBoth: { t: [-29.9, 20.9, 0, -30.1, -8.3, 0, -15, 0, 0], i: [47.1, 50.9, 12.3, -15.1], m: [52.4, 54.9, 31, -3], r: [62, 76, 40, -4], p: [60, 72, 36, -10] },
 };
 POSES.pinchOpen = { ...POSES.pinch, m: [12, 14, 8, 0], r: [8, 10, 6, 0], p: [6, 8, 4, -8] };
-
-// Nắm hờ như cầm quả bóng nhỏ, ngón cái tựa cạnh ngón trỏ. Độ cong canh theo độ duỗi MediaPipe đo được trên tay thật.
-POSES.grip = { t: [-20, -8, 0, -20, 0, 0, -18, 0, 0], i: [44, 68, 34, 4], m: [47, 71, 36, 0], r: [49, 71, 35, -4], p: [46, 68, 34, -9] };
-const STRAIGHT = { i: [10, 12, 7, 5], m: [10, 12, 7, 0], r: [10, 12, 7, -5], p: [10, 12, 7, -11] };
-/** Từ thế nắm hờ duỗi từng ngón ra theo phần 0..1. Gân nối các ngón với nhau, nên búng một ngón là ngón bên cạnh bị kéo theo. */
-const flick = (share) => Object.fromEntries(Object.entries(POSES.grip).map(([f, bent]) => [f, bent.map((v, n) => v + ((STRAIGHT[f]?.[n] ?? v) - v) * (share[f] ?? 0))]));
-POSES.flickIndex = flick({ i: 1, m: 0.15 });
-POSES.flickMiddle = flick({ m: 1, i: 0.15, r: 0.25 });
-POSES.flickRing = flick({ r: 1, m: 0.4, p: 0.45 });
-POSES.flickPinky = flick({ p: 1, r: 0.25 });
 
 export const mixPose = (a, b, k) => Object.fromEntries(Object.keys(a).map((f) => [f, a[f].map((v, n) => v + (b[f][n] - v) * k)]));
 

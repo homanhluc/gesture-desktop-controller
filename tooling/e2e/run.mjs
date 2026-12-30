@@ -5,28 +5,23 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp, launchApp, openTarget, prepareDesktop } from './desk.mjs';
 import { CASES } from './cases.mjs';
-import { STYLES } from './scenarios.mjs';
 import { videoFor } from './video.mjs';
 
 const RIG = process.env.GDC_RIG;
 if (!RIG) throw new Error('Phải chạy trong tooling/rigs/x11.sh hoặc wayland.sh để không điều khiển desktop thật của bạn.');
-const [DEFAULT_STYLE] = STYLES;
 const wanted = process.argv.slice(2);
 const cases = CASES.filter((c) => (!c.rig || c.rig === RIG) && (wanted.length === 0 || wanted.includes(c.name)));
 const results = [];
 buildApp();
 await prepareDesktop();
 
-// Kiểu tay nào cũng phải đúng ở những ca xét ngón tay; các ca còn lại chỉ cần chạy với kiểu mặc định.
-const runs = cases.flatMap(({ styles = [DEFAULT_STYLE], ...c }) => styles.map((style) => ({ ...c, style, name: style === DEFAULT_STYLE ? c.name : `${c.name} (${style})` })));
-
-for (const { name, title, video, style, run } of runs) {
+for (const { name, title, video, run } of cases) {
   const checks = [];
   const check = (label, isOk, detail = '') => { checks.push({ label, ok: Boolean(isOk), detail: String(detail) }); };
   const target = await openTarget();
   let desk = null;
   try {
-    desk = await launchApp({ video: video && videoFor(video, style), config: style === DEFAULT_STYLE ? null : { profile: { fingers: style } } });
+    desk = await launchApp({ video: video && videoFor(video) });
     await run({ desk, target, check });
   } catch (error) {
     check('chạy hết kịch bản', false, `${error.stack}\n${desk?.output.join('').slice(-1500) ?? ''}`);

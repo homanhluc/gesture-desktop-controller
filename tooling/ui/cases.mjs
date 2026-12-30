@@ -1,38 +1,96 @@
 // Các ca thử giao diện. Mỗi ca mở một cửa sổ mới với cấu hình mặc định; chạy bằng run.mjs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { loadModule } from '../score/replay.mjs';
 import { flaws, SHOTS } from './window.mjs';
 
-const pause = (page, ms = 120) => page.waitForTimeout(ms);
-/** Cỡ lúc mới mở, và cỡ nhỏ nhất kéo được. */
-const SIZES = [[1120, 760], [900, 620]];
+const { APPS_HOLD_MS } = await loadModule(join(import.meta.dirname, '../../app/src'), 'shared/gestures.ts');
+
+const pause = (page, ms = 250) => page.waitForTimeout(ms);
+/** Phần trong của cửa sổ lúc mới mở và lúc thu nhỏ hết cỡ, đã trừ thanh tiêu đề 37 px của GNOME. */
+const SIZES = [[1120, 723], [900, 583]];
 const LANGUAGES = ['vi', 'en'];
 
-const cardOf = (ui, name) => ui.locator('.card', { has: ui.locator(`b:text-is("${name}")`) });
-const optionsOf = (ui, name) => cardOf(ui, name).locator('option').allTextContents();
-const doingOf = (ui, name) => cardOf(ui, name).locator('span').first().textContent();
-/** Bấm vào mép trái của thẻ rồi chọn một việc, như người dùng. */
-async function pick(ui, card, action) {
-  await cardOf(ui, card).scrollIntoViewIfNeeded();
-  await cardOf(ui, card).click({ position: { x: 30, y: 38 } });
-  await pause(ui, 200);
-  if (action) await ui.locator(`select:open option:text-is("${action}")`).click();
+/** Bàn tay ảo do MediaPipe đọc ra, trước lúc chạm và đúng lúc chạm. */
+const TOUCHES = JSON.parse(gunzipSync(readFileSync(join(import.meta.dirname, '../score/touches.json.gz'))));
+const handAt = (touch, t) => {
+  const { points } = TOUCHES.find((c) => c.touch === touch).frames.findLast((f) => f.t <= t).hand;
+  return Array.from({ length: 21 }, (_, i) => ({ x: points[i * 3] / 1e4, y: points[i * 3 + 1] / 1e4 - 0.12, z: 0 }));
+};
+const CLOSED_AT = 1050;
+const HANDS = { open: handAt('index', 0), index: handAt('index', CLOSED_AT), middle: handAt('middle', CLOSED_AT), both: handAt('both', CLOSED_AT) };
+
+const live = (change = {}) => {
+  const touch = change.touch ?? null;
+  return { phase: touch ? 'pressed' : 'move', touch, act: null, hand: HANDS[touch ?? 'open'], control: { x: 0.6, y: 0.5 }, zone: null, cursor: { x: 900, y: 1500 }, brightness: 0.5, metrics: null, ...change };
+};
+/** Thay hình camera giả bằng một căn phòng có người và bàn tay khớp với khung xương, để ảnh chụp giống lúc dùng thật. */
+const drawRoom = (ui, hand) => ui.evaluate((points) => {
+  const video = document.querySelector('video');
+  if (!video) return;
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+  const g = canvas.getContext('2d');
+  const fill = (color, ...shape) => { g.fillStyle = color; g.beginPath(); g.ellipse(...shape, 0, 0, 7); g.fill(); };
+  g.fillStyle = '#b9ab98'; g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = '#e9e4d6'; g.fillRect(60, 40, 260, 330);
+  g.fillStyle = '#7c5f49'; g.fillRect(0, 560, 1280, 160);
+  fill('#4b5a73', 930, 760, 330, 300); fill('#c99a7c', 930, 330, 105, 135); fill('#33271f', 930, 235, 118, 80);
+  g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = '#dcab8c';
+  const at = (i) => [points[i].x * 1280, points[i].y * 720];
+  const path = (chain, width) => { g.lineWidth = width; g.beginPath(); for (const i of chain) g.lineTo(...at(i)); };
+  for (const chain of [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]]) { path(chain, 30); g.stroke(); }
+  path([0, 1, 5, 9, 13, 17, 0], 34); g.fill(); g.stroke();
+  g.lineWidth = 80; g.beginPath(); g.moveTo(...at(0)); g.lineTo(at(0)[0] - 30, 760); g.stroke();
+  video.srcObject = canvas.captureStream(0);
+  return video.play();
+}, hand);
+
+const CAMERA = { status: 'running', label: null, width: 1280, height: 720, fps: 30, devices: [{ id: '1', label: 'Integrated Camera' }], detail: null };
+const INPUT = { backend: 'portal', status: 'ready', reason: null, missingDisplays: [] };
+const running = (mode, status) => ({ mode, status, camera: CAMERA, input: INPUT });
+const failed = (mode, status, camera, reason = null, inputStatus = 'ready', detail = null) => ({ mode, status, camera: { ...CAMERA, status: camera, detail }, input: { ...INPUT, status: inputStatus, reason } });
+const STATES = {
+  off: [failed('off', 'ready', 'off')],
+  starting: [failed('on', 'noHand', 'starting')],
+  noHand: [running('on', 'noHand'), { phase: 'idle', hand: null, control: null }],
+  move: [running('on', 'active'), {}],
+  index: [running('on', 'active'), { touch: 'index', act: 'left' }],
+  double: [running('on', 'active'), { touch: 'index', act: 'double' }],
+  drag: [running('on', 'active'), { touch: 'index', phase: 'dragging' }],
+  middle: [running('on', 'active'), { touch: 'middle', act: 'right' }],
+  scroll: [running('on', 'active'), { touch: 'both', phase: 'scrolling', act: 'scroll' }],
+  hold: [running('on', 'active'), { touch: 'both' }],
+  apps: [running('on', 'active'), { touch: 'both', phase: 'tracking', act: 'apps' }],
+  dark: [running('on', 'noHand'), { phase: 'idle', hand: null, control: null, brightness: 0.1 }],
+  paused: [running('paused', 'paused'), { phase: 'paused' }],
+  calibrating: [running('calibrating', 'active'), { phase: 'paused' }],
+  waiting: [failed('off', 'permissionRequired', 'off', 'portal.waiting', 'needsConsent')],
+  refused: [failed('off', 'permissionRequired', 'off', 'portal.denied', 'needsConsent')],
+  denied: [failed('on', 'permissionRequired', 'denied')],
+  lost: [failed('on', 'cameraDisconnected', 'lost')],
+  busy: [failed('on', 'cameraDisconnected', 'busy')],
+  missing: [failed('on', 'cameraDisconnected', 'missing')],
+  crashed: [failed('off', 'error', 'error', null, 'ready', 'engine.crashed')],
+  blocked: [failed('on', 'error', 'running', 'win32.blocked', 'error')],
+  strange: [failed('on', 'error', 'running', 'Error: portal rejected NotifyPointerMotionAbsolute', 'error')],
+};
+const RECORDING = { recording: '/home/ban/recordings' };
+const NEEDS_SETUP = { shortcuts: { toggle: 'needsSetup', stop: 'needsSetup' } };
+const NOTICES = { targetLost: 'HDMI-1', configReset: '/home/ban/.config/gesture-desktop-controller/config.json.hong-1798650000000', configUpgraded: '/home/ban/.config/gesture-desktop-controller/config.json.v5', screenLocked: null };
+/** Đặt cửa sổ vào một trạng thái, kèm hình tay khớp với nó. */
+async function enter({ ui, stub }, name) {
+  const [state, change] = STATES[name];
+  await stub('set', state);
+  if (!change) return pause(ui);
+  await ui.waitForSelector('canvas');
+  const view = live(change);
+  await drawRoom(ui, view.hand ?? HANDS.open.map((p) => ({ ...p, y: p.y + 2 })));
+  await stub('live', view);
+  // Tên việc của ca trước còn ở lại chừng một giây.
+  if (!view.touch) await ui.waitForSelector('.doing', { state: 'detached' });
   await pause(ui);
 }
-
-const GLYPHS = JSON.parse(readFileSync(join(import.meta.dirname, '../../app/src/renderer/ui/glyphs.json'), 'utf8'));
-const LANDMARKS = { thumb: [4], index: [8], middle: [12], ring: [16], pinky: [20], knuckle: [5], palm: [0, 5, 9, 13, 17] };
-/** Bàn tay đặt giữa khung hình, toạ độ đã lật gương như người dùng thấy. */
-const onScreen = ([x, y]) => ({ x: 0.52 + (x / 48) * 0.24, y: 0.3 + (y / 48) * 0.427 });
-const time = (ms, p95) => ({ ms, p95 });
-const live = (change = {}) => ({
-  phase: 'moving', label: 'Point', confidence: 0.93, hold: 0, side: 'Right', control: { x: 0.6, y: 0.5 }, cursor: { x: 900, y: 1500 }, brightness: 0.5, commands: [],
-  hand: GLYPHS.Open_Palm.map(onScreen).map((p) => ({ x: 1 - p.x, y: p.y, z: 0 })), zone: [{ x: 0.44, y: 0.27 }, { x: 0.77, y: 0.23 }, { x: 0.79, y: 0.58 }, { x: 0.46, y: 0.62 }],
-  metrics: { fps: 29.7, latencyMs: 38.4, latencyP95: 55.2, cpuPercent: 12, memoryMb: 400, engines: { vision: time(14.62, 21.3), gesture: time(0.24, 0.61), pointer: time(0.08, 0.2), action: time(0.03, 0.1), device: time(0.41, 1.9) } },
-  ...change,
-});
-const CAMERA = { status: 'running', label: null, width: 1280, height: 720, fps: 30, devices: [], detail: null };
-const RUNNING = { mode: 'on', status: 'active', targetId: 'laptop', camera: CAMERA };
 
 /** Các chỗ tay đã đi tới khi hiệu chỉnh, tính từ chỗ nghỉ theo lòng bàn tay. */
 const REACHED = { rest: { x: 0, y: 0 }, left: { x: -1.1, y: 0.08 }, right: { x: 1.25, y: -0.06 }, up: { x: 0.06, y: -0.85 }, down: { x: -0.04, y: 0.6 } };
@@ -50,7 +108,7 @@ const SCENES = {
   far: { step: 'down', progress: 0.1, hand: { x: 0.3, y: 3.4 }, reached: { rest: { x: 0, y: 0 }, left: { x: -5, y: 0.6 }, right: { x: 5.5, y: -0.4 }, up: { x: 0.2, y: -3.8 } }, problem: null },
   done: { step: null, progress: 0, hand: REACHED.down, reached: REACHED, problem: null },
 };
-const sceneOf = (language, scene, stopWith = ['Open_Palm']) => ({ type: 'calibration', language, point: 'thumb', stopWith, ...SCENES[scene] });
+const sceneOf = (language, scene) => ({ type: 'calibration', language, ...SCENES[scene] });
 /** Hình vẽ của overlay có che chữ hay sát chữ quá, có gì ra ngoài màn không. Lúc xong thì vùng tay phủ kín màn là đúng ý. */
 const overlayFlaws = (page) => page.evaluate(() => {
   const isDone = document.querySelector('.stage.done') !== null;
@@ -67,162 +125,210 @@ const overlayFlaws = (page) => page.evaluate(() => {
 
 export const CASES = [
   {
-    name: 'layout', title: 'mọi chế độ, hai ngôn ngữ, hai cỡ cửa sổ: chỗ bấm to, không chữ nào bị cắt, không gì đè nhau',
-    async run({ ui, stub, config, check, shot }) {
-      for (const size of SIZES) {
+    name: 'states', title: 'mọi trạng thái, hai ngôn ngữ, hai cỡ cửa sổ, cả khi đang ghi và chưa có phím tắt: vừa một màn, chỗ bấm to, không gì đè nhau',
+    async run(window) {
+      const { ui, stub, config, check, shot } = window;
+      for (const [size, isBusy] of [...SIZES.map((size) => [size, false]), [SIZES[1], true]]) for (const language of LANGUAGES) {
         await stub('resize', ...size);
-        for (const language of LANGUAGES) for (const profileId of ['airMouse', 'presentation', 'media', 'custom']) {
-          await config({ language, profileId });
-          await pause(ui);
+        if (isBusy) await stub('set', { ...RECORDING, ...NEEDS_SETUP });
+        await config({ language });
+        for (const name of Object.keys(STATES)) {
+          await enter(window, name);
+          const [title, hint] = [await ui.locator('h1').textContent(), await ui.locator('.now p').textContent()];
           const found = await flaws(ui);
-          check(`${profileId} ${language} ${size[0]} px`, found.length === 0, found);
-          await shot(`layout-${profileId}-${language}-${size[0]}`, { fullPage: true });
+          check(`${name} ${language} ${size[0]} px${isBusy ? ' đang ghi' : ''}`, title && hint && !/[a-z]\.[a-z]/.test(title + hint) && found.length === 0, [title, hint, ...found]);
+          await shot(`${name}-${language}-${size[0]}${isBusy ? '-recording' : ''}`);
         }
       }
     },
   },
   {
-    name: 'assign', title: 'gán việc cho cử chỉ bằng vài cú bấm: lưu ngay, ghi được phím tắt, nói rõ khi vướng, về mặc định được',
-    async run({ ui, stub, config, profile, check, shot }) {
-      const of = (...trigger) => profile().mappings.find((m) => m.trigger.join() === trigger.join());
-      for (const size of SIZES) for (const [language, card] of [['vi', 'Ngón cái chạm giữa'], ['en', 'Thumb to middle']]) {
-        await stub('resize', ...size);
-        await config({ language });
-        await pick(ui, card);
-        const hidden = await ui.evaluate(() => [...document.querySelectorAll('select:open option')].filter((o) => { const r = o.getBoundingClientRect(); return r.height < 44 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth || o.scrollWidth > o.clientWidth + 1; }).map((o) => o.textContent));
-        check(`danh sách việc ${language} ${size[0]} px thấy hết một lượt, hàng nào cũng dễ bấm`, hidden.length === 0, hidden);
-        await shot(`choices-${language}-${size[0]}`);
-        await ui.keyboard.press('Escape');
+    name: 'live', title: 'lúc đang chạy: đầu ngón chạm nhau thì sáng, đúng dòng hướng dẫn sáng theo, tên việc hiện đủ lâu để đọc',
+    async run(window) {
+      const { ui, stub, check } = window;
+      const TIPS = { thumb: 4, index: 8, middle: 12 };
+      const litTips = (hand) => ui.evaluate(([points, tips]) => {
+        const canvas = document.querySelector('canvas');
+        const isSun = ({ x, y }) => { const [r, g, b] = canvas.getContext('2d').getImageData(Math.round((1 - x) * canvas.width), Math.round(y * canvas.height), 1, 1).data; return r > 240 && Math.abs(g - 207) < 14 && b < 90; };
+        return Object.keys(tips).filter((name) => isSun(points[tips[name]]));
+      }, [hand, TIPS]);
+      const litRows = () => ui.locator('.guide .lit h2').allTextContents();
+      const WANTED = { move: ['', 'Di chuyển', 0], index: ['thumb,index', 'Chuột trái', 'Bấm trái'], middle: ['thumb,middle', 'Chuột phải', 'Bấm phải'], hold: ['thumb,index,middle', 'Chọn ứng dụng', 'Giữ yên: chọn ứng dụng. Kéo: cuộn'], apps: ['thumb,index,middle', 'Chọn ứng dụng', 'Chọn ứng dụng'], drag: ['thumb,index', 'Chuột trái', 'Đang kéo'], scroll: ['thumb,index,middle', 'Cuộn trang', 'Đang cuộn'] };
+      for (const [name, [tips, row, label]] of Object.entries(WANTED)) {
+        await enter(window, name);
+        const seen = [(await litTips(HANDS[STATES[name][1].touch ?? 'open'])).join(), (await litRows()).join(), label ? await ui.locator('.doing').textContent() : await ui.locator('.doing').count()];
+        check(`${name}: đúng đầu ngón, đúng dòng, đúng tên việc`, JSON.stringify(seen) === JSON.stringify([tips, row, label]), seen);
+        await pause(ui, 950);
       }
-      await stub('resize', ...SIZES[0]);
-      await config({ language: 'vi' });
-
-      await pick(ui, 'Ngón cái chạm giữa', 'Sao chép');
-      check('đổi việc thì ghi ra đĩa ngay, giữ nguyên id', of('Finger_Middle').id === 'right' && of('Finger_Middle').action.keys === 'Ctrl+C', of('Finger_Middle'));
-      check('thẻ hiện việc mới', (await doingOf(ui, 'Ngón cái chạm giữa')) === 'Sao chép');
-      await pick(ui, 'Cái, trỏ và út', 'Tăng âm lượng');
-      check('cử chỉ chưa có việc thì gán được', of('ILoveYou')?.enabled && of('ILoveYou').action.key === 'volumeUp', of('ILoveYou'));
-      await pick(ui, 'Ngón cái chạm út', 'Không làm gì');
-      check('chọn Không làm gì thì tắt', of('Finger_Pinky').enabled === false);
-      const swipe = await optionsOf(ui, 'Vuốt lên');
-      check('vuốt không có lúc nhả, nên không mời gán kéo chuột hay đổi ứng dụng', swipe.includes('Cuộn lên') && !swipe.includes('Chuột trái, kéo thả') && !swipe.includes('Đổi ứng dụng'), swipe);
-
-      await pick(ui, 'Ngón cái lên', 'Ghi phím tắt khác…');
-      await ui.keyboard.press('Control+BracketLeft');
-      check('phím app không gửi được thì báo và chờ phím khác', (await ui.locator('.recorder').inputValue()) === 'Chưa dùng được phím này');
-      await ui.keyboard.press('Control+Shift+K');
+      const progress = () => ui.evaluate(() => { const [run] = document.querySelector('.hold')?.getAnimations() ?? []; return run ? { at: run.currentTime, of: run.effect.getTiming().duration } : null; });
+      await stub('live', live({ act: 'left' }));
+      await stub('live', live({ touch: 'both' }));
+      await pause(ui, 1100);
+      await stub('live', live({ touch: 'both', cursor: { x: 1, y: 1 } }));
+      await pause(ui, 100);
+      const filled = await progress();
+      check('chụm ba ngón thì vạch chờ chạy một mạch đúng quãng phải giữ, kể cả ngay sau một cú bấm', filled?.of === APPS_HOLD_MS && filled.at > 1100, filled);
+      await stub('live', live({ touch: 'both', phase: 'tracking' }));
       await pause(ui);
-      check('ghi được phím tắt', of('Thumb_Up').enabled && of('Thumb_Up').action.keys === 'Ctrl+Shift+K' && (await doingOf(ui, 'Ngón cái lên')) === 'Phím Ctrl+Shift+K', of('Thumb_Up'));
-      await pick(ui, 'Ngón cái lên', 'Ghi phím tắt khác…');
-      await ui.keyboard.press('Escape');
+      check('chọn ứng dụng xong mà chưa thả ngón thì hết vạch chờ', (await progress()) === null && (await ui.locator('.doing').count()) === 0);
+      await stub('live', live({ touch: 'both' }));
+      await pause(ui, 100);
+      const again = await progress();
+      check('chụm lại thì vạch chờ chạy lại từ đầu', again !== null && again.at < 1000, again);
+      await stub('live', live({ act: 'right' }));
+      await pause(ui, 500);
+      const [soon] = [await ui.locator('.doing').count()];
+      await pause(ui, 700);
+      check('tên việc vừa làm ở lại chừng một giây rồi tự hết', soon === 1 && (await ui.locator('.doing').count()) === 0);
+      await stub('live', live({ phase: 'tracking' }));
       await pause(ui);
-      check('Esc thì thôi, giữ việc cũ', (await ui.locator('.recorder').count()) === 0 && of('Thumb_Up').action.keys === 'Ctrl+Shift+K');
-
-      await config({ profileId: 'custom' });
-      await pause(ui);
-      check('cử chỉ đang nằm trong chuỗi thì nói rõ chuỗi nào', (await optionsOf(ui, 'Nắm tay')).join() === 'Không làm gì' && (await cardOf(ui, 'Nắm tay').textContent()).includes('“Nắm tay + Vuốt sang trái”'));
-      await pick(ui, 'Nắm tay + Vuốt sang trái', 'Không làm gì');
-      await pick(ui, 'Nắm tay', 'Tắt tiếng');
-      check('tắt chuỗi rồi thì gán riêng được', of('Closed_Fist')?.action.key === 'mute', of('Closed_Fist'));
-      const reset = ui.locator('.mode button');
-      await reset.click();
-      check('Về mặc định hỏi lại trước đã', of('Closed_Fist')?.action.key === 'mute' && (await reset.textContent()) !== 'Về mặc định');
-      await reset.click();
-      await pause(ui);
-      check('bấm lần nữa thì trả lại bộ cử chỉ mặc định', !of('Closed_Fist') && of('Closed_Fist', 'Swipe_Left').enabled);
+      check('nắm tay thì sáng dòng Nghỉ', (await litRows()).join() === 'Nghỉ', await litRows());
+      await enter(window, 'paused');
+      check('tạm dừng thì không dòng nào sáng', (await litRows()).length === 0);
+      await enter(window, 'move');
+      await stub('set', STATES.off[0]);
+      check('tắt thì không dòng nào sáng', (await litRows()).length === 0);
+      // Số liệu tới 30 lần mỗi giây; vẽ lại cả trang theo nó thì máy nóng mà không ai thấy gì khác.
+      await enter(window, 'move');
+      await ui.evaluate(() => { window.writes = 0; new MutationObserver((m) => { window.writes += m.length; }).observe(document.querySelector('main'), { childList: true, attributes: true, characterData: true, subtree: true }); });
+      for (let i = 0; i < 30; i++) await stub('live', live({ cursor: { x: i, y: i } }));
+      check('30 khung hình liền không đụng tới DOM', (await ui.evaluate(() => window.writes)) === 0, await ui.evaluate(() => window.writes));
     },
   },
   {
-    name: 'pointer', title: 'chọn điểm dẫn con trỏ, chỉnh bằng nút cộng trừ, bỏ hiệu chỉnh tới khi về quãng chung',
-    async run({ ui, stub, config, profile, saved, check, shot }) {
-      for (const [point, name] of [['index', 'đầu ngón trỏ'], ['palm', 'tâm bàn tay'], ['knuckle', 'gốc ngón trỏ'], ['pinky', 'đầu ngón út']]) {
-        await ui.locator(`.picker .${point}`).click();
-        await pause(ui);
-        check(`theo ${name}: lưu ngay, lời văn đổi theo`, profile().pointer.point === point && (await ui.locator('.card.fixed span').textContent()) === `Con trỏ đi theo ${name}`);
-      }
-      await ui.keyboard.press('ArrowRight');
+    name: 'buttons', title: 'nút nào gọi đúng việc nấy, phím tắt nằm trên nút, trỏ vào hướng dẫn thì hình to đổi theo',
+    async run(window) {
+      const { ui, stub, check, shot } = window;
+      const press = (name) => ui.getByRole('button', { name, exact: true }).click();
+      const asked = async () => (await stub('calls')).filter(([method]) => method === 'control').map(([, action]) => action).join();
+      await press('Bật');
+      await enter(window, 'move');
+      await press('Tạm dừng');
+      await enter(window, 'paused');
+      await press('Tiếp tục');
+      await press('Tắt');
+      await enter(window, 'waiting');
+      await press('Thôi');
+      await enter(window, 'calibrating');
+      await press('Để sau');
+      check('bật, tạm dừng, tiếp tục, tắt, thôi chờ, thôi hiệu chỉnh', (await asked()) === 'start,pause,resume,stop,stop,cancelCalibration', await asked());
+      await enter(window, 'blocked');
+      await press('Bật lại');
+      check('đang hỏng thì một nút là tắt rồi bật lại', (await asked()).endsWith('cancelCalibration,stop,start') && (await ui.getByRole('button', { name: 'Tạm dừng' }).count()) === 0, await asked());
+      await enter(window, 'move');
+      check('phím tắt nằm trên nút nó thay', (await ui.locator('kbd').allTextContents()).join() === 'Ctrl+Alt+X,Ctrl+Alt+G');
+      await enter(window, 'off');
+      const big = () => ui.locator('.stage .hand').innerHTML();
+      const before = await big();
+      await ui.locator('.guide .both').hover();
       await pause(ui);
-      check('phím mũi tên cũng chuyển điểm được', profile().pointer.point === 'knuckle', profile().pointer.point);
-      for (const button of ['Tăng Tốc độ', 'Tăng Tốc độ', 'Giảm Tốc độ']) await ui.getByRole('button', { name: button, exact: true }).click();
+      check('trỏ vào một dòng thì hình to làm đúng thế tay đó', before !== (await big()));
+      await shot('hover-both');
+      await ui.locator('.guide .scroll').hover();
       await pause(ui);
-      check('cộng, cộng, trừ: 1.0 thành 1.2', profile().pointer.sensitivity === 1.2, profile().pointer.sensitivity);
-      const reach = { right: { x: 2, y: 0 }, down: { x: 0, y: 1.4 }, rest: { x: 0.5, y: 0.5 }, createdAt: '2026-12-30T12:00:00.000Z' };
-      await config({ calibrations: ['thumb', 'palm'].map((point) => ({ point, ...reach })) });
-      await ui.locator('.picker .palm').click();
+      await shot('hover-scroll');
+      await ui.keyboard.press('Tab');
       await pause(ui);
-      await shot('pointer', { fullPage: true });
-      check('điểm đã hiệu chỉnh có dấu tích', (await ui.locator('.picker span').allTextContents()).filter((s) => s.includes('✓')).join() === 'Tâm tay ✓,Cái ✓');
-      const source = () => ui.locator('.reach p').first().textContent();
-      const clear = async () => { await ui.getByRole('button', { name: 'Bỏ hiệu chỉnh' }).click(); await pause(ui); };
-      await clear();
-      check('bỏ của tâm bàn tay thì suy từ ngón cái, và nói rõ như vậy', saved().calibrations.map((c) => c.point).join() === 'thumb' && (await source()) === 'Đang suy từ lần hiệu chỉnh ở đầu ngón cái.', await source());
-      const borrowed = [];
+      await shot('focus');
+    },
+  },
+  {
+    name: 'settings', title: 'cài đặt: đổi là lưu ngay, chỉ hiện chọn màn và camera khi có hơn một, danh sách mở ra dễ bấm',
+    async run(window) {
+      const { ui, stub, config, saved, check, shot } = window;
+      const open = () => ui.getByRole('button', { name: 'Cài đặt', exact: true }).click();
+      await open();
+      check('một màn, một camera thì không hỏi chọn', (await ui.locator('select').count()) === 0);
+      for (const button of ['Nhanh hơn', 'Nhanh hơn', 'Chậm hơn']) await ui.getByRole('button', { name: button, exact: true }).click();
+      await ui.getByText('Trái', { exact: true }).click();
+      await pause(ui);
+      check('nút cộng trừ và tay điều khiển ghi ra đĩa ngay', saved().speed === 1.1 && saved().hand === 'left', saved());
+      await shot('settings');
+      await ui.getByRole('button', { name: 'Hiệu chỉnh tầm tay', exact: true }).click();
+      check('nút hiệu chỉnh gọi đúng lệnh', (await stub('calls')).some(([method, action]) => method === 'control' && action === 'calibrate'));
+      await stub('plug');
+      await pause(ui);
+      const displays = ui.getByRole('combobox', { name: 'Màn hình' });
+      await displays.click();
+      await pause(ui);
+      const low = await ui.evaluate(() => [...document.querySelectorAll('select:open option')].filter((o) => { const r = o.getBoundingClientRect(); return r.height < 44 || r.bottom > innerHeight || r.right > innerWidth || r.top < 0; }).map((o) => o.textContent));
+      check('hàng nào trong danh sách cũng dễ bấm và nằm trong cửa sổ', low.length === 0, low);
+      await shot('settings-list');
+      await ui.locator('select:open option').nth(1).click();
+      await pause(ui);
+      check('chọn màn khác thì lưu id của màn đó', saved().displayId === 'desk', saved().displayId);
+      await displays.click();
+      await ui.locator('select:open option').first().click();
+      await pause(ui);
+      check('chọn màn chính thì lưu null, để đổi màn chính là đi theo', saved().displayId === null, saved().displayId);
+      await config({ cameraId: '2', range: { right: { x: 2, y: 0 }, down: { x: 0, y: 1.4 }, rest: { x: 0.5, y: 0.5 } } });
       for (const size of SIZES) for (const language of LANGUAGES) {
         await stub('resize', ...size);
         await config({ language });
         await pause(ui);
-        borrowed.push(...(await flaws(ui)));
-        await shot(`borrowed-${language}-${size[0]}`, { fullPage: true });
+        const found = await flaws(ui);
+        check(`nhiều màn, nhiều camera ${language} ${size[0]} px`, found.length === 0, found);
+        await shot(`settings-many-${language}-${size[0]}`);
       }
-      check('lúc đang suy từ điểm khác, chữ vẫn vừa chỗ', borrowed.length === 0, borrowed);
-      await config({ language: 'vi' });
-      await pause(ui);
-      await clear();
-      check('bỏ lần nữa là về quãng chung, không phải đổi điểm dẫn', saved().calibrations.length === 0 && profile().pointer.point === 'palm' && (await source()) === 'Đang dùng tầm tay chung cho mọi người.', await source());
-      await ui.getByRole('button', { name: 'Hiệu chỉnh tầm tay' }).click();
-      await stub('set', { mode: 'calibrating', status: 'active' });
-      await pause(ui);
-      await ui.locator('.reach .main').click();
-      const asked = (await stub('calls')).filter(([method]) => method === 'control').map(([, action]) => action);
-      check('nút hiệu chỉnh, rồi nút để sau, gọi đúng lệnh', asked.join() === 'calibrate,cancelCalibration', asked);
     },
   },
   {
-    name: 'live', title: 'lúc đang chạy: điểm dẫn và vùng tay trên hình camera, thẻ sáng theo cử chỉ, số đo từng engine, mọi trạng thái đều có lời',
-    async run({ ui, stub, config, check, shot }) {
-      const show = async (change) => { await stub('live', live(change)); await pause(ui, 80); };
-      const colorAt = ({ x, y }) => ui.evaluate((at) => { const c = document.querySelector('canvas'); return [...c.getContext('2d').getImageData(Math.round(at.x * c.width), Math.round(at.y * c.height), 1, 1).data]; }, { x, y });
-      const isOrange = ([r, g, b, a]) => a > 240 && r > 240 && Math.abs(g - 122) < 14 && Math.abs(b - 69) < 14;
-      const centre = (point) => { const spots = LANDMARKS[point].map((i) => onScreen(GLYPHS.Open_Palm[i])); return { x: spots.reduce((s, p) => s + p.x, 0) / spots.length, y: spots.reduce((s, p) => s + p.y, 0) / spots.length }; };
-      await stub('set', RUNNING);
-      await ui.waitForSelector('canvas:not([hidden])');
-      for (const point of Object.keys(LANDMARKS)) {
-        await ui.locator(`.picker .${point}`).click();
-        await show();
-        const orange = [];
-        for (const other of Object.keys(LANDMARKS)) if (isOrange(await colorAt(centre(other)))) orange.push(other);
-        check(`hình camera chỉ tô cam ${point}`, orange.join() === point, orange);
-      }
-      const [inside, outside] = [await colorAt({ x: 0.5, y: 0.35 }), await colorAt({ x: 0.2, y: 0.35 })];
-      check('vùng tay phủ cam nhạt, ngoài vùng thì trong suốt', inside[3] > 25 && inside[3] < 70 && outside[3] === 0, [inside, outside]);
-      await ui.locator('summary').click();
-      await ui.waitForSelector('.engines');
-      await show();
-      const slowest = () => ui.locator('.engines .slowest').innerText();
-      check('đủ năm engine và dòng tổng, chỉ ra engine tốn nhất', (await ui.locator('.engines tbody tr').count()) === 6 && (await slowest()).startsWith('Nhìn bàn tay'), await slowest());
-      for (const size of SIZES) for (const language of LANGUAGES) {
+    name: 'help', title: 'thông báo đọc hết được ở mọi cỡ, từng cái một; đánh dấu lúc bị sai; phím tắt hỏng thì nói rõ',
+    async run(window) {
+      const { ui, stub, config, check, shot } = window;
+      for (const size of SIZES) for (const language of LANGUAGES) for (const [code, detail] of Object.entries(NOTICES)) {
         await stub('resize', ...size);
         await config({ language });
-        await show({ label: 'Finger_Ring', phase: 'switching', hold: 0.4 });
+        await stub('set', { ...STATES.off[0], ...RECORDING, notices: [{ id: 1, code, detail }] });
+        await pause(ui);
         const found = await flaws(ui);
-        check(`đang chạy ${language} ${size[0]} px, mở cả bảng số đo`, found.length === 0, found);
-        await shot(`live-${language}-${size[0]}`, { fullPage: true });
+        check(`${code} ${language} ${size[0]} px`, found.length === 0, found);
+        await shot(`notice-${code}-${language}-${size[0]}`);
       }
       await config({ language: 'vi' });
-      for (const [label, name] of [['Finger_Index', 'Ngón cái chạm trỏ'], ['Swipe_Left', 'Vuốt sang trái'], ['Point', 'Thả lỏng bàn tay']]) {
-        await show({ label });
-        const lit = await ui.locator('.card.active b').allTextContents();
-        check(`${label} thì đúng thẻ đó sáng`, lit.join() === name, lit);
-      }
-      const STATES = [['calibrating', 'active'], ['test', 'active'], ['paused', 'paused'], ['on', 'noHand'], ['on', 'cameraDisconnected', 'lost'], ['off', 'permissionRequired', 'denied'], ['off', 'error', 'error', 'engine.crashed'], ['off', 'ready', 'off']];
-      for (const [mode, status, camera = 'running', detail = null] of STATES) {
-        await stub('set', { mode, status, camera: { ...CAMERA, status: camera, detail } });
+      await stub('set', { notices: [{ id: 1, code: 'configReset', detail: 'x' }, { id: 2, code: 'targetLost', detail: 'HDMI-1' }] });
+      await ui.getByRole('button', { name: 'Đã hiểu' }).click();
+      await pause(ui);
+      check('đọc xong một cái thì tới cái kia', (await ui.locator('.notice p').textContent()).startsWith('File cài đặt'));
+      await ui.getByRole('button', { name: 'Vừa bị sai' }).click();
+      check('đánh dấu xong thì nút nói đã ghi', (await stub('calls')).some(([method]) => method === 'markProblem') && (await ui.getByRole('button', { name: 'Đã ghi lại' }).count()) === 1);
+      await stub('set', { notices: [], ...NEEDS_SETUP });
+      await ui.getByRole('button', { name: 'Thêm phím tắt' }).click();
+      await pause(ui);
+      check('không thêm được phím tắt thì nói vì sao', (await ui.locator('.strip p').first().textContent()).includes('gsettings'));
+      for (const [status, toggle] of [['taken', 'registered'], ['unsupported', 'unsupported']]) for (const language of LANGUAGES) {
+        await config({ language });
+        await stub('set', { shortcuts: { toggle, stop: status } });
         await pause(ui);
-        const [title, hint] = [await ui.locator('h1').textContent(), await ui.locator('.status p').textContent()];
         const found = await flaws(ui);
-        check(`trạng thái ${mode}/${status} có lời dễ hiểu và không vỡ`, title && hint && !/\w\.\w/.test(title + hint) && found.length === 0, [title, hint, ...found]);
+        check(`phím tắt ${status} ${language}`, found.length === 0, found);
+        await shot(`shortcut-${status}-${language}`);
       }
-      check('dừng lại thì không thẻ nào còn sáng', (await ui.locator('.card.active').count()) === 0);
+    },
+  },
+  {
+    name: 'hud', title: 'thanh trạng thái: ba chấm đứng yên một chỗ, chữ chỉ hiện khi có chuyện và không bị cắt',
+    async run({ overlay, check }) {
+      const SIZE = [760, 44];
+      const show = async (language, status, touch = null, phase = 'move', camera = 'running') => {
+        const page = await overlay({ type: 'hud', language, status, camera, touch, phase }, SIZE);
+        await page.waitForSelector('.hud');
+        // Lớp phủ thật thì trong suốt, đặt trên màn hình của người dùng.
+        await page.evaluate(() => { document.documentElement.style.background = '#c8cfd4'; });
+        await pause(page);
+        await page.screenshot({ path: join(SHOTS, `hud-${language}-${touch ?? (camera === 'running' ? status : camera)}${['dragging', 'scrolling', 'tracking'].includes(phase) ? `-${phase}` : ''}.png`) });
+        return page.evaluate(() => {
+          const [pill, dots] = ['.hud', '.hud svg'].map((s) => document.querySelector(s).getBoundingClientRect());
+          return { left: dots.left, isWhole: pill.left >= 0 && pill.right <= innerWidth && pill.bottom <= innerHeight, text: document.querySelector('.hud span').textContent, hold: document.querySelector('.hold').getAnimations()[0]?.effect.getTiming().duration };
+        });
+      };
+      const seen = [];
+      for (const language of LANGUAGES) for (const args of [['active'], ['active', 'index', 'pressed'], ['active', 'index', 'dragging'], ['active', 'middle', 'pressed'], ['active', 'both', 'pressed'], ['active', 'both', 'scrolling'], ['active', 'both', 'tracking'], ['noHand'], ['noHand', null, 'idle', 'starting'], ['paused'], ['cameraDisconnected'], ['permissionRequired'], ['error']]) seen.push([args.join(' '), await show(language, ...args)]);
+      check('không cảnh nào bị cắt', seen.every(([, s]) => s.isWhole), seen.filter(([, s]) => !s.isWhole));
+      check('ba chấm không xê dịch giữa các cảnh', new Set(seen.map(([, s]) => s.left)).size === 1);
+      check('vòng chờ chỉ chạy lúc chụm ba ngón mà chưa kéo, đúng quãng phải giữ', seen.every(([name, s]) => s.hold === (name === 'active both pressed' ? APPS_HOLD_MS : undefined)), seen.map(([name, s]) => [name, s.hold]));
+      check('đang mở camera thì không báo là chưa thấy tay', seen.filter(([name]) => name.endsWith('starting')).map(([, s]) => s.text).join() === 'Đang mở camera,Opening the camera');
+      check('đang dẫn con trỏ thì không có chữ, còn lại đều có', seen.every(([name, s]) => (s.text === '') === ['active', 'active both tracking'].includes(name)), seen.map(([, s]) => s.text));
     },
   },
   {
@@ -241,9 +347,8 @@ export const CASES = [
         }
         await overlay(null, size);
       }
-      page = await overlay(sceneOf('vi', 'resting', ['Closed_Fist', 'Swipe_Left']), [1920, 1200]);
+      page = await overlay(sceneOf('vi', 'resting'), [1920, 1200]);
       await page.waitForSelector('.stage');
-      check('chỉ đúng cử chỉ người dùng đang gán để dừng', (await page.locator('footer p').textContent()) === 'Muốn thôi: Nắm tay + Vuốt sang trái');
       // Vẽ lại cả trang mỗi khung hình thì các chuyển động êm sẽ đứng khựng, trình đọc màn hình thì đọc đi đọc lại.
       await page.evaluate(() => { window.first = document.querySelector('.stage'); window.writes = 0; new MutationObserver((m) => { window.writes += m.length; }).observe(document.querySelector('.message'), { childList: true, characterData: true, subtree: true }); });
       for (let i = 0; i < 30; i++) await overlay({ ...sceneOf('vi', 'resting'), progress: i / 30 }, [1920, 1200]);

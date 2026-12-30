@@ -1,9 +1,12 @@
-import '@fontsource/be-vietnam-pro/500.css';
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/600.css';
+import '../ui/tokens.css';
 import './overlay.css';
 import { CALIBRATION_STEPS, type CalibrationStep } from '../../engines/pointer';
 import type { OverlayBridge } from '../../preload/overlay';
 import type { Point } from '../../shared/geometry';
-import { hasText, translate } from '../../shared/i18n';
+import { APPS_HOLD_MS } from '../../shared/gestures';
+import { translate } from '../../shared/i18n';
 import type { OverlayView } from '../../shared/ipc';
 
 declare global {
@@ -11,38 +14,21 @@ declare global {
 }
 
 const root = document.getElementById('root')!;
-const element = (tag: string, className: string, text = ''): HTMLElement => Object.assign(document.createElement(tag), { className, textContent: text });
+/** Ba chấm là đầu ngón cái, trỏ và giữa, đặt đúng chỗ như trên bàn tay giơ lên. */
+const HUD = `<div class="hud"><svg viewBox="0 0 32 28" aria-hidden="true"><circle class="hold" cx="15.5" cy="13.5" r="16" pathLength="1"/><circle class="thumb" cx="6" cy="20" r="5"/><circle class="index" cx="14" cy="7" r="5"/><circle class="middle" cx="27" cy="6" r="5"/></svg><svg class="arrows" viewBox="0 0 14 28" aria-hidden="true"><path d="M2 10L7 5L12 10M2 18L7 23L12 18"/></svg><span></span></div>`;
 
-function renderHud(view: Extract<OverlayView, { type: 'hud' }>): void {
-  const t = (key: string) => translate(view.language, key);
-  const isActive = view.status === 'active' && view.mode !== 'paused';
-  const phase = isActive && hasText(`phase.${view.phase}`) ? t(`phase.${view.phase}`) : t(`status.${view.status}`);
-  const detail = view.label && view.label !== 'Point' && view.status !== 'noHand' ? t(`gesture.${view.label}`) : (view.display ?? '');
-  const pill = element('div', `hud ${view.mode === 'test' ? 'test' : view.status} ${view.phase}`);
-  const hold = element('span', 'hold');
-  hold.style.setProperty('--hold', String(view.hold));
-  pill.append(element('span', 'dot'), element('span', 'phase', view.mode === 'test' ? `${t('mode.test')}: ${phase}` : phase), element('span', 'detail', detail), hold);
-  root.replaceChildren(pill);
-}
-
-const SWITCH_MS = 1300;
-let fading: ReturnType<typeof setTimeout> | undefined;
-
-function renderSwitch(view: Extract<OverlayView, { type: 'switch' }>): void {
-  const map = element('div', 'map');
-  map.style.setProperty('--aspect', String(view.aspect));
-  map.append(...view.monitors.map((m) => {
-    const monitor = element('i', m.isTarget ? 'target' : '');
-    Object.assign(monitor.style, { left: `${m.x * 100}%`, top: `${m.y * 100}%`, width: `${m.width * 100}%`, height: `${m.height * 100}%` });
-    return monitor;
-  }));
-  const card = element('div', 'card');
-  card.append(map, element('b', '', view.name));
-  const banner = element('div', 'switch');
-  banner.append(element('i', 'ring'), card);
-  root.replaceChildren(banner);
-  clearTimeout(fading);
-  fading = setTimeout(() => root.replaceChildren(), SWITCH_MS);
+/** Giữ nguyên phần tử cũ để ba chấm trôi êm tới chỗ mới. */
+function renderHud({ language, status, camera, phase, touch }: Extract<OverlayView, { type: 'hud' }>): void {
+  if (!root.querySelector('.hud')) {
+    root.innerHTML = HUD;
+    root.querySelector<SVGElement>('.hold')!.style.animationDuration = `${APPS_HOLD_MS}ms`;
+  }
+  const isActive = status === 'active';
+  root.querySelector('.hud')!.className = `hud ${status} ${touch ?? ''} ${phase}`;
+  // Đang dùng bình thường thì chỉ còn ba chấm; chữ chỉ hiện khi có chuyện.
+  const word = phase === 'dragging' ? 'act.drag' : phase === 'scrolling' ? 'act.scroll' : touch && (touch !== 'both' || phase === 'pressed') ? `touch.${touch}` : null;
+  const key = isActive ? word : camera === 'starting' ? 'title.starting' : `status.${status}`;
+  setText(root.querySelector('span')!, key ? translate(language, key) : '');
 }
 
 /** Một lòng bàn tay vẽ dài chừng này, theo cạnh ngắn của màn hình. Tay đi xa hơn khung vẽ thì hình tự thu nhỏ lại. */
@@ -83,7 +69,7 @@ function zoneOf({ step, reached }: Calibrating, area: DOMRect, palm: number): Po
 }
 
 function renderCalibration(view: Calibrating): void {
-  const t = (key: string, params?: Record<string, string>) => translate(view.language, key, params);
+  const t = (key: string) => translate(view.language, key);
   const { step, hand } = view;
   const stage = calibrationStage();
   const find = <T extends Element = HTMLElement>(selector: string) => stage.querySelector<T>(selector)!;
@@ -95,7 +81,7 @@ function renderCalibration(view: Calibrating): void {
   setText(find('h1'), t(`calibration.${step ?? 'done'}`));
   setText(find('.message p'), t(step === null ? 'calibration.saved' : !hand ? 'calibration.noHand' : `calibration.${view.problem ?? 'easy'}`));
   setText(find('button'), t('calibration.later'));
-  setText(find('footer p'), view.stopWith.length > 0 ? t('calibration.stopWith', { name: view.stopWith.map((g) => t(`gesture.${g}`)).join(' + ') }) : '');
+  setText(find('footer p'), t('calibration.stopWith'));
   find<SVGPathElement>('.zone').style.setProperty('d', `path("M${zoneOf(view, area, palm).map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}Z")`);
   find('svg').style.translate = `${area.left + area.width / 2}px ${area.top + area.height / 2}px`;
   find('.arrow').style.scale = String(Math.min(1, (step === 'up' || step === 'down' ? area.height : area.width) / 2 / ARROW_REACH));
@@ -112,7 +98,6 @@ const setText = (node: HTMLElement, text: string) => { if (node.textContent !== 
 
 window.overlay.onView((view) => {
   if (view.type === 'hud') renderHud(view);
-  else if (view.type === 'switch') renderSwitch(view);
   else renderCalibration(view);
 });
 window.addEventListener('keydown', (event) => { if (event.key === 'Escape') window.overlay.cancel(); });

@@ -1,93 +1,61 @@
-import { clamp } from '../../shared/geometry';
-import type { Contact, FingerTrace, Motion, Release, Start } from './contact';
-import { except, perFinger, type Fingers, type HandFeatures } from './landmarks';
+import { palmsBetween, type Point } from '../../shared/geometry';
+import type { Touch } from '../../shared/gestures';
+import type { HandFeatures, Pair } from './landmarks';
+
+/** Những gì cần nhớ về bàn tay ở một khung hình. */
+export interface HandTrace { t: number; center: Point; gaps: Pair; reaches: Pair }
+/** Ngón đầu tiên chạm tới ngón cái: 0 là trỏ, 1 là giữa. */
+export type Finger = 0 | 1;
 
 /**
- * Điều kiện để một lần khép ngón được coi là cố ý, đo trên tay thật: ngón đó duỗi và tách khỏi ngón cái ngay trước đó,
- * ba ngón kia đứng yên và tay gần như không di chuyển. Người dùng bấm theo hai kiểu: mở hẳn ngón rồi khép, hoặc để tay
- * thả lỏng và chỉ nhấp nhẹ. Kiểu sau quãng khép ngắn, dễ lẫn với lúc tay nhúc nhích, nên đòi khép nhanh và tay yên hơn.
+ * Đang chạm: khoảng cách tính bằng lòng bàn tay, trên hình và trong không gian. Ngón phải còn duỗi, vì ngón cái hay tựa lên ngón giữa
+ * đang cuộn khi người ta trỏ bằng ngón trỏ.
  */
-const WIDE = { apart: 0.45, drop: 0.14, maxClosingMs: 800, othersChange: 0.35, maxSpeed: 6, maxPalmSpeed: 3 };
-const LIGHT = { apart: 0.3, drop: 0.14, maxClosingMs: 300, othersChange: 0.3, maxSpeed: 4, maxPalmSpeed: 2 };
-const APART = { reach: 0.95, forMs: 60 };
-/** Cả ba ngón kia cùng gập từng này ngay trước đó là đang nắm tay lại để nghỉ: ngón này chỉ khép sau cùng nên lướt qua ngón cái. */
-const FIST = { fold: 0.35, beforeMs: 200 };
+const ON = { gap: 0.22, depth: 0.42, reach: 0.85 };
 /**
- * Khép một ngón thì ngón bên cạnh cũng bị kéo theo, và trên đường tới ngón xa hơn thì ngón cái đi ngang sát ngón gần. Nên
- * ngoài khoảng cách lúc này (`gap`) còn so cả chỗ các ngón sẽ tới sau `AHEAD_MS` nữa nếu cứ khép như vừa rồi (`ahead`).
- * Ngón trỏ được bấm nhiều nhất nên được ưu tiên, kể cả khi xa hơn chừng đó. Ba ngón kia phải gần hơn hẳn mọi ngón khác,
- * và bàn tay phải đang thả lỏng: giơ hai ngón cũng gập ngón áp út và út vào ngón cái.
+ * Chụm cả ba: ngón giữa chạm thật, ngón trỏ cũng ở ngay đó, hai đầu ngón sát nhau và cùng duỗi. Thiếu điều cuối thì bấm bằng
+ * ngón trỏ với ngón giữa cuộn hờ bên dưới cũng giống hệt trên hình.
  */
-const LEAD = { index: { gap: 0.08, ahead: 0.16 }, other: { gap: -0.05, ahead: 0.05 } };
-const AHEAD_MS = 100;
-const RELAXED = 0.9;
+const BOTH = { index: 0.3, spread: 0.3, reach: 0.92 };
+/** Ngón đã tách khỏi ngón cái khi xa chừng này. */
+const APART_GAP = 0.28;
+/** Trước lúc chạm ngón phải tách ra và duỗi: ngón đang cuộn mở ra cũng quẹt ngang ngón cái. */
+const READY = { reach: 0.9, withinMs: 800 };
 /**
- * Đoán ngón sẽ cách ngón cái bao nhiêu sau `windowMs` nữa nếu cứ khép như vừa rồi: từ `unsure` trở lên là chưa chắc chạm,
- * tới `sure` là chắc. Chỉ xét khoảng cách hiện tại thì ngón lướt ngang qua ngón cái cũng bị ghìm.
+ * Ngón mở ra là xa thêm `rise` so với lúc sát nhất trong `withinMs` gần đây. Model đoán hụt cũng làm khoảng cách nảy lên, nhưng khi đó
+ * ngón lại co vào quá `curl`. Đã giữ quá `heldMs` thì phải thấy hai khung hình liền, để một khung hình hụt không làm rơi thứ đang kéo.
  */
-const CLOSING = { windowMs: 60, minDrop: 0.08, stillClosing: 0.03, unsure: 0.35, sure: 0 };
-/** Đã khép tới gần chạm thì giữ mức ghìm thêm một nhịp, vì sát lúc chạm hai ngón chậm lại. */
-const NEARLY_TOUCHING = { gap: 0.35, forMs: 100 };
-/** Nhấp nhẹ thì mở lại được sáu phần quãng đã khép là đã nhả. */
-export const RELEASE: Release = { share: 0.6, limit: 0.364 };
+const OPENING = { rise: 0.12, curl: 0.04, wide: 0.36, withinMs: 400, heldMs: 300 };
 
-/** Kiểu chạm: đầu ngón chạm vào đầu ngón cái, bàn tay thả lỏng. Tín hiệu là khoảng cách giữa hai đầu ngón. */
-export const signalsOf = ({ gaps }: HandFeatures): Fingers => gaps;
-export const confidenceOf = ({ touches }: HandFeatures, finger: number): number => touches[finger]!;
+const isOn = ({ gaps, depths, reaches }: HandFeatures, finger: Finger) => gaps[finger] <= ON.gap && depths[finger] <= ON.depth && reaches[finger] >= ON.reach;
 
-function closingAs(trail: readonly FingerTrace[], finger: number, { speed, palmSpeed }: Motion, rule: typeof WIDE): Start | null {
-  const now = trail.at(-1)!;
-  const limit = Math.max(rule.apart, now.signals[finger]! + rule.drop);
-  const isApart = (p: FingerTrace) => p.signals[finger]! > limit && p.reaches[finger]! > APART.reach;
-  const last = trail.findLastIndex(isApart);
-  if (last < 0 || speed > rule.maxSpeed || palmSpeed > rule.maxPalmSpeed) return null;
-  const first = trail.slice(0, last).findLastIndex((p) => !isApart(p)) + 1;
-  const elapsed = now.t - trail[last]!.t;
-  if (elapsed > rule.maxClosingMs || trail[last]!.t - trail[first]!.t < APART.forMs) return null;
-  const folding = trail.filter((p) => trail[last]!.t - p.t <= FIST.beforeMs).map((p) => except(p.reaches, finger));
-  if ([0, 1, 2].every((other) => Math.max(...folding.map((r) => r[other]!)) - folding.at(-1)![other]! > FIST.fold)) return null;
-  // Tính từ lúc còn tách tới giờ, nên nắm tay rồi giữ nguyên cũng không thành chạm muộn.
-  const path = trail.slice(Math.max(first, last - 2)).map((p) => except(p.reaches, finger));
-  const change = Math.max(...[0, 1, 2].map((other) => Math.max(...path.map((r) => r[other]!)) - Math.min(...path.map((r) => r[other]!))));
-  return change <= rule.othersChange ? { elapsed, from: trail[last]!.signals[finger]! } : null;
+/** Ngón đang chạm, null nếu không ngón nào chạm hay ngón đó chưa từng tách ra kể từ `since`. */
+export function touching(hand: HandFeatures, trail: readonly HandTrace[], since: number): Finger | null {
+  const { t } = trail.at(-1)!;
+  const wasApart = (finger: Finger) => trail.some((p) => p.t >= since && t - p.t <= READY.withinMs && p.gaps[finger] >= APART_GAP && p.reaches[finger] >= READY.reach);
+  const found = ([0, 1] as const).filter((finger) => isOn(hand, finger) && wasApart(finger));
+  return found.length === 2 && hand.gaps[1] < hand.gaps[0] ? 1 : (found[0] ?? null);
 }
 
-/** Lần khép vừa rồi của ngón đó, hoặc null nếu không phải một cú chạm cố ý: chưa từng tách ra, cả bàn tay cùng nắm, hay tay đang vung. */
-export function begin(trail: readonly FingerTrace[], finger: number, motion: Motion, last: Contact | null): Start | null {
-  // Ngón này bị kéo theo khi ngón khác chạm thì không phải cú chạm mới: nó phải tách ra kể từ lúc ngón kia chạm.
-  const fresh = last && last.finger !== finger ? trail.filter((p) => p.t >= last.since) : trail;
-  if (fresh.length === 0) return null;
-  return closingAs(fresh, finger, motion, LIGHT) ?? closingAs(fresh, finger, motion, WIDE);
+export function touchOf(finger: Finger, hand: HandFeatures): Touch {
+  const isBoth = isOn(hand, 1) && hand.gaps[0] <= BOTH.index && hand.depths[0] <= ON.depth && hand.spread <= BOTH.spread && Math.min(...hand.reaches) >= BOTH.reach;
+  return isBoth ? 'both' : finger === 0 ? 'index' : 'middle';
 }
 
-/** Ngón đang chạm hoặc gần chạm nhất, null nếu chưa rõ là ngón nào. */
-export function choose(trail: readonly FingerTrace[], usable: readonly number[]): number | null {
-  const { t, signals: gaps, reaches } = trail.at(-1)!;
-  const before = trail.findLast((p) => t - p.t >= AHEAD_MS) ?? trail[0]!;
-  const ahead = perFinger((finger) => gaps[finger]! - Math.max(0, before.signals[finger]! - gaps[finger]!));
-  const canTouch = (finger: number) => finger === 0 || except(reaches, finger).every((r) => r > RELAXED);
-  const leads = (finger: number) => {
-    const margin = finger === 0 ? LEAD.index : LEAD.other;
-    const rivals = [0, 1, 2, 3].filter((other) => other !== finger && canTouch(other));
-    return canTouch(finger) && rivals.every((other) => gaps[finger]! <= gaps[other]! + margin.gap && ahead[finger]! <= ahead[other]! + margin.ahead);
-  };
-  return usable.find(leads) ?? null;
+/** Ngón đang chạm từ lúc `since` đã mở ra chưa. */
+export function isOpen(finger: Finger, since: number, trail: readonly HandTrace[]): boolean {
+  const { t } = trail.at(-1)!;
+  const recent = trail.filter((p) => p.t >= since && t - p.t <= OPENING.withinMs);
+  const tightest = recent.reduce((a, b) => (b.gaps[finger] < a.gaps[finger] ? b : a));
+  const hasOpened = ({ gaps, reaches }: HandTrace) => gaps[finger] >= OPENING.wide || (
+    gaps[finger] >= APART_GAP && gaps[finger] - tightest.gaps[finger] >= OPENING.rise && reaches[finger] >= tightest.reaches[finger] - OPENING.curl);
+  return recent.slice(t - since < OPENING.heldMs ? -1 : -2).every(hasOpened);
 }
 
-function closingAt(trail: readonly FingerTrace[], finger: number, i: number): number {
-  const { t, signals: gaps } = trail[i]!;
-  const gap = gaps[finger]!;
-  const [previous, before] = [trail[i - 1]?.signals[finger] ?? gap, trail.slice(0, i).findLast((p) => t - p.t >= CLOSING.windowMs)?.signals[finger] ?? gap];
-  const drop = before - gap;
-  if (drop < CLOSING.minDrop || previous - gap < CLOSING.stillClosing) return 0;
-  return clamp((CLOSING.unsure - (gap - drop)) / (CLOSING.unsure - CLOSING.sure), 0, 1);
-}
-
-/** Mức chắc chắn ngón đó đang khép để chạm, 0..1. */
-export function starting(trail: readonly FingerTrace[], finger: number): number {
-  const last = trail.length - 1;
-  // Ngón chưa từng tách khỏi ngón cái thì không chạm được, nên cũng không có gì để ghìm.
-  if (!trail.some((p) => p.signals[finger]! > LIGHT.apart && p.reaches[finger]! > APART.reach)) return 0;
-  if (trail[last]!.signals[finger]! >= NEARLY_TOUCHING.gap) return closingAt(trail, finger, last);
-  return Math.max(...trail.flatMap((p, i) => (trail[last]!.t - p.t <= NEARLY_TOUCHING.forMs ? [closingAt(trail, finger, i)] : [])));
+/** Cả bàn tay đang lao đi: giơ lên, hạ xuống hay với sang chỗ khác. Lúc bấm thật thì tay gần như đứng yên. */
+const RUSH = { palms: 0.25, withinMs: 140 };
+export function isRushing({ center, palm }: HandFeatures, trail: readonly HandTrace[]): boolean {
+  const { t } = trail.at(-1)!;
+  const start = trail.find((p) => t - p.t <= RUSH.withinMs)!;
+  return palmsBetween(start.center, center, palm) > RUSH.palms;
 }

@@ -3,16 +3,15 @@ import dbus from '@homebridge/dbus-native';
 import type { Display } from '../pointer';
 import type { Button } from '../../shared/config';
 import type { Point, Rect } from '../../shared/geometry';
-import { KEYS, MODIFIERS, type MediaKey } from '../../shared/keys';
 import { InputError, type InputAdapter } from './types';
-import { MEDIA_KEYSYMS } from './x11';
+import { SUPER_KEYSYM } from './x11';
 
 const DESTINATION = 'org.freedesktop.portal.Desktop';
 const PATH = '/org/freedesktop/portal/desktop';
 const REMOTE = 'org.freedesktop.portal.RemoteDesktop';
 const SCREENCAST = 'org.freedesktop.portal.ScreenCast';
 /** Mã nút theo linux/input-event-codes.h */
-const BUTTONS: Record<Button, number> = { left: 0x110, right: 0x111, middle: 0x112 };
+const BUTTONS: Record<Button, number> = { left: 0x110, right: 0x111 };
 const KEYBOARD_AND_POINTER = 3;
 const SOURCE_MONITOR = 1;
 const PERSIST_UNTIL_REVOKED = 2;
@@ -144,14 +143,10 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
         local(at.x, display.pixels.x, display.pixels.width, stream.rect.width), local(at.y, display.pixels.y, display.pixels.height, stream.rect.height));
     },
     button: (button, isDown) => notify('NotifyPointerButton', 'oa{sv}iu', BUTTONS[button], isDown ? 1 : 0),
-    scroll: (dx, dy) => notify('NotifyPointerAxis', 'oa{sv}dd', dx * UNITS_PER_NOTCH, dy * UNITS_PER_NOTCH),
-    key(name, isDown) {
-      const codes = KEYS[name] ?? MODIFIERS[name];
-      if (codes) notify('NotifyKeyboardKeysym', 'oa{sv}iu', codes[2], isDown ? 1 : 0);
-    },
-    media(key: MediaKey) {
-      notify('NotifyKeyboardKeysym', 'oa{sv}iu', MEDIA_KEYSYMS[key], 1);
-      notify('NotifyKeyboardKeysym', 'oa{sv}iu', MEDIA_KEYSYMS[key], 0);
+    scroll: (notches) => notify('NotifyPointerAxis', 'oa{sv}dd', 0, notches * UNITS_PER_NOTCH),
+    openApps() {
+      notify('NotifyKeyboardKeysym', 'oa{sv}iu', SUPER_KEYSYM, 1);
+      notify('NotifyKeyboardKeysym', 'oa{sv}iu', SUPER_KEYSYM, 0);
     },
     updateDisplays(current) {
       displays = current;

@@ -13,11 +13,12 @@ const display = (id: string, name: string, x: number, y: number, width: number, 
 });
 
 let { config } = loadConfig(FILE);
+/** Máy thường gặp nhất: một màn, một camera. Nhiều hơn thì ca thử tự cắm thêm bằng `plug`. */
 let state: Omit<AppState, 'config'> = {
-  mode: 'off', status: 'ready', targetId: null, layout: 'thử', notices: [], recording: null,
-  camera: { status: 'off', label: null, width: 0, height: 0, fps: 0, devices: [{ id: '1', label: 'Integrated Camera' }, { id: '2', label: 'Logitech BRIO' }], detail: null },
+  mode: 'off', status: 'ready', targetId: 'laptop', notices: [], recording: null,
+  camera: { status: 'off', label: null, width: 0, height: 0, fps: 0, devices: [{ id: '1', label: 'Integrated Camera' }], detail: null },
   input: { backend: 'x11', status: 'idle', reason: null, missingDisplays: [] },
-  displays: [display('laptop', 'eDP-1', 0, 1080, 1920, 1200), display('desk', 'HDMI-1', 0, 0, 1920, 1080), display('tall', 'DP-3', 1920, 0, 1080, 1920)],
+  displays: [display('laptop', 'eDP-1', 0, 1080, 1920, 1200)],
   shortcuts: { toggle: 'registered', stop: 'registered' }, platform: { os: 'linux', session: 'x11', desktop: 'GNOME', release: '6.5', version: '0.1.0' },
 };
 /** Mọi lời gọi từ giao diện, để bài thử biết nút nào gọi gì và main có từ chối cấu hình nào không. */
@@ -36,9 +37,16 @@ Object.assign(globalThis, {
   stub: {
     calls: () => calls,
     set: (change: Partial<AppState>) => { state = { ...state, ...change }; refresh(); },
+    plug: () => {
+      state = {
+        ...state, displays: [...state.displays, display('desk', 'HDMI-1', 0, 0, 1920, 1080), display('tall', 'DP-3', 1920, 0, 1080, 1920)],
+        camera: { ...state.camera, devices: [...state.camera.devices, { id: '2', label: 'Logitech BRIO Ultra HD Pro Webcam' }] },
+      };
+      refresh();
+    },
     live: (live: Live) => ui.webContents.send('live', live),
     resize: (width: number, height: number) => ui.setContentSize(width, height),
-    /** Vẽ một cảnh lên overlay phủ kín một màn cỡ đó; null là đóng lại. */
+    /** Vẽ một cảnh lên lớp phủ cỡ đó; null là đóng lại. */
     overlay: async (view: OverlayView | null, width = 1920, height = 1200) => {
       if (!view) {
         overlay?.destroy();
@@ -46,7 +54,7 @@ Object.assign(globalThis, {
         return;
       }
       if (!overlay) {
-        overlay = open('overlay', { frame: false, enableLargerThanScreen: true, backgroundColor: '#12201c' });
+        overlay = open('overlay', { frame: false, enableLargerThanScreen: true, backgroundColor: '#0f4350' });
         await new Promise((resolve) => { overlay!.webContents.once('did-finish-load', resolve); });
         overlay.setBounds({ x: 0, y: 0, width, height });
       }
@@ -59,6 +67,8 @@ ipcMain.on('overlay:cancel', () => calls.push(['cancel']));
 ipcMain.handle('api', (_, method: string, args: unknown[]) => {
   if (method === 'getState') return { ...state, config };
   calls.push([method, ...(method === 'saveConfig' ? [] : args)]);
+  if (method === 'setupShortcuts') return { ok: false, detail: 'gsettings: command not found' };
+  if (method === 'dismissNotice') { state = { ...state, notices: state.notices.filter((n) => n.id !== args[0]) }; refresh(); }
   if (method !== 'saveConfig') return undefined;
   const result = configSchema.safeParse(args[0]);
   if (!result.success) {
@@ -74,5 +84,5 @@ ipcMain.handle('api', (_, method: string, args: unknown[]) => {
 void app.whenReady().then(() => {
   serveAssets(join(import.meta.dirname, '../renderer'));
   restrictPermissions();
-  ui = open('ui', { width: 1120, height: 760, backgroundColor: '#f4f5f2' });
+  ui = open('ui', { width: 1120, height: 760, autoHideMenuBar: true, backgroundColor: '#e6eff0' });
 });

@@ -37,6 +37,12 @@ export function readDisplays(os: string): Display[] {
   })));
 }
 
+/** Màn người dùng đã chọn vừa bị rút. */
+export function isUnplugged(wanted: string | null, before: readonly Display[], after: readonly Display[]): boolean {
+  const has = (all: readonly Display[]) => all.some((d) => d.id === wanted);
+  return has(before) && !has(after);
+}
+
 /** Báo ngay khi màn hình đổi, rồi báo thêm một lần khi hệ thống đã ổn định. */
 export function watchDisplays(onChange: () => void): void {
   let timer: NodeJS.Timeout | undefined;

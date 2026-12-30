@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cameraProblem, openCamera } from '../src/engines/vision/camera';
 import { FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, swapFrameRateMode } from '../src/engines/device/webcam';
 
 describe('[E1] giữ nhịp khung hình của webcam', () => {
@@ -54,5 +55,39 @@ describe('[E1] giữ nhịp khung hình của webcam', () => {
   it('còn thấy tay chập chờn là chưa đủ sáng để giữ; hạ tay đi chỗ khác sau khi đã giữ thì không sao', () => {
     expect(stages((t) => Math.floor(t / 200) % 2 === 0, 2700)).toEqual(['free', 'trying', 'free', 'trying']);
     expect(stages((t) => t < 5000, 60_000)).toEqual(['free', 'trying', 'held']);
+  });
+});
+
+describe('[E1] mở camera', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** `refuse` là lỗi trả về khi đòi đúng camera đã chọn. */
+  const devices = (refuse: string | null) => {
+    const asked: (string | null)[] = [];
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia: async ({ video }: { video: { deviceId?: { exact: string } } }) => {
+          asked.push(video.deviceId?.exact ?? null);
+          if (video.deviceId && refuse) throw new DOMException('hỏng', refuse);
+          return { getVideoTracks: () => ['hình'] };
+        },
+      },
+    });
+    return asked;
+  };
+
+  it('mở camera đã chọn, chưa chọn thì camera mặc định', async () => {
+    const asked = devices(null);
+    await openCamera('cam');
+    await openCamera(null);
+    expect(asked).toEqual(['cam', null]);
+  });
+
+  it('camera đã chọn bị rút thì dùng tạm camera mặc định; bận thì báo bận chứ không đổi camera', async () => {
+    const gone = devices('OverconstrainedError');
+    await openCamera('cam');
+    expect(gone).toEqual(['cam', null]);
+    const busy = devices('NotReadableError');
+    await expect(openCamera('cam')).rejects.toSatisfy((error) => cameraProblem(error) === 'busy');
+    expect(busy).toEqual(['cam']);
   });
 });

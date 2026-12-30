@@ -9,9 +9,11 @@ HERE=$(cd "$(dirname "$0")" && pwd); CACHE="$HERE/../.cache"; export GDC_RIG=x11
 # còn dịch vụ khoá thì đọc kho mật khẩu trong HOME thật.
 if [ "${1:-}" != "--inner" ]; then
   RUN=$(mktemp -d); mkdir -p "$RUN"/{home/.config,run}; chmod 700 "$RUN/run"; trap 'rm -rf --one-file-system "$RUN"' EXIT
+  # Hai rig chạy cùng lúc thì mỗi cái một số màn hình.
+  N=77; while [ -e "/tmp/.X$N-lock" ] || [ -e "/tmp/.X11-unix/X$N" ]; do N=$((N + 1)); done
   # DISPLAY phải đúng từ trước khi D-Bus chạy, vì các dịch vụ nó tự bật thừa hưởng biến này.
   env -i HOME="$RUN/home" XDG_RUNTIME_DIR="$RUN/run" XDG_CONFIG_HOME="$RUN/home/.config" XDG_DATA_HOME="$RUN/home/.local/share" XDG_CACHE_HOME="$RUN/home/.cache" \
-    PATH="$PATH" LANG=C.UTF-8 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb GIO_USE_VFS=local NO_AT_BRIDGE=1 GDC_RIG=x11 GDC_RIG_DISPLAY=:77 DISPLAY=:77 \
+    PATH="$PATH" LANG=C.UTF-8 GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb GIO_USE_VFS=local NO_AT_BRIDGE=1 GDC_RIG=x11 GDC_RIG_DISPLAY=":$N" DISPLAY=":$N" \
     ${GDC_LAYOUT:+GDC_LAYOUT="$GDC_LAYOUT"} ${GDC_APP:+GDC_APP="$GDC_APP"} dbus-run-session -- "$HERE/x11.sh" --inner "$@"
   exit $?
 fi

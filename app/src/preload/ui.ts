@@ -9,5 +9,5 @@ const subscribe = (channel: string) => (listener: (value: unknown) => void) => {
 
 contextBridge.exposeInMainWorld('app', {
   ...Object.fromEntries(API_METHODS.map((method) => [method, (...args: unknown[]) => ipcRenderer.invoke('api', method, args)])),
-  onState: subscribe('state'), onLive: subscribe('live'), onCalibration: subscribe('calibration'),
+  onState: subscribe('state'), onLive: subscribe('live'),
 } as unknown as AppApi);

@@ -1,40 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { handZone, initialCursor, stepCursor, type CursorContext, type CursorState } from '../src/engines/pointer/cursor';
-import { rangeFor, type Range } from '../src/engines/pointer/range';
-import { usable, type Display } from '../src/engines/pointer/topology';
-import { createProfiles } from '../src/shared/defaults';
+import { DEFAULT_RANGE } from '../src/engines/pointer/range';
+import type { Range } from '../src/shared/config';
 import { center, distance, type Point } from '../src/shared/geometry';
 import { LAYOUTS } from './displays';
 import { random } from './player';
 
-/** Cách di mặc định: trong một màn hình, con trỏ đi theo tay đúng tỉ lệ và vùng điều khiển tự nằm ở chỗ tay đặt. */
+/** Con trỏ đi theo tay trong một màn hình, và vùng tay tự nằm ở chỗ tay đặt. */
 const FRAME_MS = 33;
 const PALM = { x: 0.1, y: 0.18 };
-const POINTER = createProfiles('linux')[0]!.pointer;
-const SCREEN = LAYOUTS['bố cục máy thật']![0]!;
-const MIDDLE = center(SCREEN.pixels);
-/** Tầm tay của đầu ngón trỏ là quãng chuẩn, nên các số trong file này đều theo lòng bàn tay. */
-const context = (display: Display = SCREEN, range: Range = rangeFor([], 'index')): CursorContext => ({ region: usable([display]), gap: 'nearest', range, displaySensitivity: {} });
+const SCREEN = LAYOUTS['bố cục máy thật']![0]!.pixels;
+const MIDDLE = center(SCREEN);
+/** Tầm tay cân đối quanh chỗ nghỉ, để đi về phía nào cũng như nhau. */
+const EVEN: Range = { right: { x: 1.4, y: 0 }, down: { x: 0, y: 0.8 }, rest: { x: 0.5, y: 0.5 } };
+const context = (range: Range = EVEN): CursorContext => ({ screen: SCREEN, range, speed: 1 });
 
-/** Bàn tay di trước camera, tính bằng lòng bàn tay quanh chỗ đặt tay ban đầu. */
+/** Bàn tay di trước camera, tính bằng lòng bàn tay quanh chỗ đặt tay ban đầu. `start` là chỗ con trỏ đang đứng. */
 class Hand {
   state: CursorState;
   readonly path: Point[] = [];
   private at: Point = { x: 0, y: 0 };
   private t = 1000;
   private readonly next = random(11);
-  constructor(private readonly ctx = context(), private readonly home: Point = { x: 0.5, y: 0.5 }, private readonly noise = 0, start: Point | null = null) { this.state = initialCursor(start); }
+  constructor(private readonly ctx = context(), start: Point | null = MIDDLE, private readonly noise = 0) { this.state = initialCursor(start); }
 
-  go(x: number, y: number, ms: number, isFrozen = false): this {
+  go(x: number, y: number, ms: number, state: 'free' | 'frozen' | 'dragging' = 'free'): this {
     const [from, frames] = [this.at, Math.max(1, Math.round(ms / FRAME_MS))];
-    for (let i = 1; i <= frames; i++) {
-      const k = i / frames;
-      this.feed({ x: from.x + (x - from.x) * k, y: from.y + (y - from.y) * k }, isFrozen);
-    }
+    for (let i = 1; i <= frames; i++) this.feed({ x: from.x + ((x - from.x) * i) / frames, y: from.y + ((y - from.y) * i) / frames }, state);
     this.at = { x, y };
     return this;
   }
-  hold(ms: number, isFrozen = false): this { return this.go(this.at.x, this.at.y, ms, isFrozen); }
+  hold(ms: number, state: 'free' | 'frozen' | 'dragging' = 'free'): this { return this.go(this.at.x, this.at.y, ms, state); }
   /** Không thấy tay một lúc. */
   away(ms: number): this {
     this.t += ms;
@@ -42,152 +38,196 @@ class Hand {
   }
   get position(): Point { return this.state.position!; }
 
-  private feed(p: Point, isFrozen: boolean): void {
+  private feed(p: Point, state: 'free' | 'frozen' | 'dragging'): void {
     const shake = () => (this.next() + this.next() + this.next() - 1.5) * 2 * this.noise;
-    const control = { x: this.home.x + (p.x + shake()) * PALM.x, y: this.home.y + (p.y + shake()) * PALM.y };
+    const control = { x: 0.5 + (p.x + shake()) * PALM.x, y: 0.5 + (p.y + shake()) * PALM.y };
     this.t += FRAME_MS;
-    this.state = stepCursor(this.state, { t: this.t, control, palm: PALM, isFrozen, follow: 1 }, POINTER, this.ctx);
-    if (this.state.position) this.path.push(this.state.position);
+    this.state = stepCursor(this.state, { t: this.t, control, palm: PALM, isFrozen: state === 'frozen', follow: 1, isDragging: state === 'dragging' }, this.ctx);
+    this.path.push(this.state.position!);
   }
 }
+const PLACES = [{ x: 5, y: SCREEN.y + 5 }, { x: 1900, y: SCREEN.y + 1180 }, { x: 400, y: SCREEN.y + 900 }];
 
-describe('[B1] con trỏ không trôi ra rìa', () => {
-  it('vung nhanh sang phải rồi đưa tay về chậm, lặp mười lần: con trỏ vẫn ở quanh giữa màn', () => {
-    const hand = new Hand().hold(300);
-    for (let i = 0; i < 10; i++) hand.go(0.6, 0, 100).hold(200).go(0, 0, 900).hold(200);
-    expect(Math.abs(hand.position.x - MIDDLE.x)).toBeLessThan(SCREEN.pixels.width * 0.12);
+describe('[B1] tay không đi thì con trỏ không đi', () => {
+  it.each(PLACES)('giơ tay lên: con trỏ ở yên chỗ đang đứng %o', (start) => {
+    expect(new Hand(context(), start).hold(2000).position).toEqual(start);
   });
 
-  it('giơ tay ở bất kỳ đâu trong khung hình, con trỏ cũng bắt đầu ở giữa màn', () => {
-    for (const home of [{ x: 0.2, y: 0.75 }, { x: 0.5, y: 0.5 }, { x: 0.8, y: 0.3 }]) {
-      const hand = new Hand(context(), home, 0, { x: 5, y: 2800 }).hold(500);
-      expect(distance(hand.position, MIDDLE), JSON.stringify(home)).toBeLessThan(20);
-    }
+  it('chưa biết con trỏ đang ở đâu thì bắt đầu từ chỗ nghỉ', () => {
+    expect(new Hand(context(DEFAULT_RANGE), null).hold(300).position).toEqual({ x: SCREEN.x + DEFAULT_RANGE.rest.x * SCREEN.width, y: SCREEN.y + DEFAULT_RANGE.rest.y * SCREEN.height });
   });
 
-  it('ngón đã chỉ sẵn trong lúc tay còn đang giơ lên: con trỏ chờ ở giữa màn tới khi tay dừng, không bay lên mép', () => {
-    const hand = new Hand(context(), undefined, 0, { x: 5, y: 2800 }).go(0, 2.4, 33, true).go(0, 1.6, 300, true).go(0, 0, 350).hold(300);
+  it('tay còn đang giơ lên thì con trỏ chờ, không bay lên mép', () => {
+    const hand = new Hand().go(0, 2.4, 33, 'frozen').go(0, 1.6, 300, 'frozen').go(0, 0, 350).hold(300);
     expect(distance(hand.position, MIDDLE)).toBeLessThan(120);
   });
 
   it('tay không chịu đứng yên thì cũng chỉ chờ tối đa nửa giây rồi đi theo', () => {
-    const hand = new Hand().go(0, 0, 33);
+    const hand = new Hand().hold(33);
     for (let i = 0; i < 8; i++) hand.go(i % 2 === 0 ? 0.5 : -0.5, 0, 200);
     expect(Math.max(...hand.path.map((p) => Math.abs(p.x - MIDDLE.x)))).toBeGreaterThan(200);
   });
 
-  it('đẩy quá mép rồi quay lại thì con trỏ rời mép ngay, không phải kéo tay về giữa', () => {
-    const hand = new Hand().hold(300).go(3, 0, 500).hold(200);
-    expect(hand.position.x).toBeGreaterThan(1915);
-    hand.go(2.75, 0, 200);
-    expect(hand.position.x).toBeLessThan(1919 - 120);
-  });
-
-  it('nắm tay hạ xuống nghỉ rồi giơ lại chỗ cũ thì con trỏ về lại chỗ cũ', () => {
+  it('nắm tay dời sang chỗ khác rồi mở ra: con trỏ ở yên', () => {
     const hand = new Hand().hold(300).go(0.4, -0.2, 400).hold(300);
     const before = hand.position;
-    hand.go(0.4, 2.5, 400, true).hold(800, true).go(0.4, -0.2, 400, true).hold(400);
-    expect(distance(hand.position, before)).toBeLessThan(SCREEN.pixels.width * 0.05);
+    expect(distance(hand.go(-0.3, 0.3, 400, 'frozen').hold(800, 'frozen').hold(1000).position, before)).toBeLessThan(1);
+    expect(distance(hand.go(0.2, 2.5, 400, 'frozen').hold(300, 'frozen').hold(1000).position, before)).toBeLessThan(1);
   });
 
-  it('mất dấu tay thoáng qua thì con trỏ không nhảy về giữa', () => {
-    const hand = new Hand().hold(300).go(0.5, 0.2, 400).hold(300);
+  it('mất tay thoáng qua hay nghỉ hẳn vài giây rồi đặt tay chỗ khác: con trỏ ở yên', () => {
+    const hand = new Hand().hold(300).go(0.5, 0.2, 400).hold(600);
     const before = hand.position;
-    hand.hold(100, true).away(400).hold(400);
-    expect(distance(hand.position, before)).toBeLessThan(40);
+    expect(distance(hand.away(400).hold(400).position, before)).toBeLessThan(1);
+    expect(distance(hand.away(4000).go(1.4, 0.9, 33, 'frozen').hold(500).position, before)).toBeLessThan(1);
   });
 
-  it('nghỉ hẳn vài giây rồi đặt tay ở chỗ khác thì bắt đầu lại từ giữa màn', () => {
-    const hand = new Hand().hold(300).go(0.5, 0.2, 400).hold(100, true).away(4000);
-    hand.go(1.4, 0.9, 33, true).hold(500);
-    expect(distance(hand.position, MIDDLE)).toBeLessThan(20);
+  it('tay dừng thì con trỏ dừng theo ngay, dù còn lệch xa chỗ tay đang chỉ', () => {
+    const hand = new Hand(context(), PLACES[0]!).hold(600).go(0.1, 0.05, 200).hold(500);
+    const before = hand.position;
+    expect(distance(hand.hold(2000).position, before)).toBeLessThan(1);
   });
 });
 
-describe('[B1] với tới cả màn hình mà không phải dịch tay xa', () => {
-  it.each(Object.values(LAYOUTS).flat().map((d) => [`${d.pixels.width}x${d.pixels.height} *${d.scale}`, d] as const))('%s: bốn góc nằm trong tầm một lòng bàn tay quanh chỗ đặt tay', (_, display) => {
-    const { x, y, width, height } = display.pixels;
-    for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      const hand = new Hand(context(display)).hold(300).go(u * 1, v * 0.7, 500).hold(300);
-      expect(Math.abs(hand.position.x - (u < 0 ? x : x + width - 1))).toBeLessThan(3);
-      expect(Math.abs(hand.position.y - (v < 0 ? y : y + height - 1))).toBeLessThan(3);
+describe('[B1] trả phần lệch trong lúc tay đi', () => {
+  it.each(PLACES)('từ %o: đang ngắm thì con trỏ đi đúng hướng tay, và đi về phía nào cũng cùng một quãng', (start) => {
+    const travels = ([[0.06, 0.03], [-0.06, 0.03], [0.06, -0.03]] as const).map(([dx, dy]) => {
+      const hand = new Hand(context(), { x: MIDDLE.x + (start.x - MIDDLE.x) / 2, y: MIDDLE.y + (start.y - MIDDLE.y) / 2 }).hold(700);
+      const from = hand.position;
+      const { x, y } = hand.go(dx, dy, 400).hold(400).position;
+      return { x: (x - from.x) / dx, y: (y - from.y) / dy };
+    });
+    for (const { x, y } of travels) {
+      expect(x / travels[0]!.x).toBeCloseTo(1, 1);
+      expect(y / travels[0]!.y).toBeCloseTo(1, 1);
+      expect(y / x / (SCREEN.height / 0.8) * (SCREEN.width / 1.4)).toBeCloseTo(1, 1);
     }
+  });
+
+  it.each(PLACES)('từ %o: tay đi hướng nào con trỏ đi hướng đó, không bao giờ ngược', (start) => {
+    for (const [dx, dy] of [[0.5, 0], [-0.5, 0], [0, 0.3], [0, -0.3], [0.4, -0.2]] as const) {
+      const hand = new Hand(context(), start).hold(600);
+      hand.path.length = 0;
+      hand.go(dx, dy, 400).hold(300);
+      const steps = hand.path.slice(1).map((p, i) => ({ x: p.x - hand.path[i]!.x, y: p.y - hand.path[i]!.y }));
+      expect(Math.min(...steps.map((s) => s.x * dx)), `ngang ${dx}`).toBeGreaterThanOrEqual(-1e-9);
+      expect(Math.min(...steps.map((s) => s.y * dy)), `dọc ${dy}`).toBeGreaterThanOrEqual(-1e-9);
+      if (dy === 0) expect(steps.every((s) => s.y === 0)).toBe(true);
+    }
+  });
+
+  it('đưa qua đưa lại chừng một lòng bàn tay là đã trả được quá nửa chỗ lệch', () => {
+    const start = { x: MIDDLE.x - 600, y: MIDDLE.y };
+    const hand = new Hand(context(), start).hold(600).go(0.3, 0, 250).go(-0.2, 0, 400).go(0, 0, 200).hold(300);
+    expect(Math.abs(hand.position.x - MIDDLE.x)).toBeLessThan(600 * 0.5);
+  });
+
+  it('đẩy quá mép rồi quay lại thì con trỏ rời mép ngay, không phải kéo tay về giữa', () => {
+    const hand = new Hand().hold(300).go(3, 0, 500).hold(200);
+    expect(hand.position.x).toBe(1919);
+    expect(hand.go(2.75, 0, 200).position.x).toBeLessThan(1919 - 100);
+  });
+
+  it('vung nhanh sang phải rồi đưa tay về chậm, lặp mười lần: con trỏ chỉ lệch tới một mức rồi thôi, không trôi dần ra rìa', () => {
+    const hand = new Hand().hold(300);
+    for (let i = 0; i < 10; i++) hand.go(0.5, 0, 100).hold(200).go(0, 0, 900).hold(200);
+    expect(Math.abs(hand.position.x - MIDDLE.x)).toBeLessThan(SCREEN.width * 0.22);
+  });
+});
+
+describe('[B1] vừa bấm xong', () => {
+  const pressed = () => new Hand().hold(600).go(0.04, 0.03, 100, 'frozen').hold(100, 'frozen');
+
+  it('ngón mở ra kéo tay nhúc nhích thì con trỏ vẫn ở chỗ vừa bấm, để bấm tiếp cú nữa', () => {
+    const hand = pressed();
+    const before = hand.position;
+    expect(distance(hand.go(0, 0, 130).hold(300).position, before)).toBeLessThan(1);
+  });
+
+  it('muốn đi chỗ khác thì đi được ngay', () => {
+    const hand = pressed();
+    const before = hand.position;
+    expect(hand.go(0.3, 0.03, 200).position.x - before.x).toBeGreaterThan(80);
+  });
+
+  it('đang kéo thì tay nhích là đi', () => {
+    const [free, dragging] = (['free', 'dragging'] as const).map((state) => pressed().go(0.1, 0.03, 100, state).position.x);
+    expect(free).toBe(MIDDLE.x);
+    expect(dragging).toBeGreaterThan(MIDDLE.x + 15);
+  });
+
+  it('model hụt một khung hình giữa lúc tay đang đi thì không bị giữ lại', () => {
+    const steps = (blink: number) => {
+      const hand = new Hand().hold(600).go(0.2, 0, 200).away(blink);
+      const from = hand.position.x;
+      return hand.go(0.3, 0, 100).position.x - from;
+    };
+    expect(steps(FRAME_MS)).toBeGreaterThan(steps(0) * 0.7);
   });
 });
 
 describe('[B1] mượt và ngắm được', () => {
-  /** Nhiễu landmark đo trên tay thật: 6–9 phần nghìn lòng bàn tay mỗi khung hình. */
-  const REAL_NOISE = 0.009;
+  /** Nhiễu của tâm bàn tay đo trên tay thật: 3,5 phần nghìn lòng bàn tay mỗi khung hình, mức xấu 7. */
+  const REAL_NOISE = 0.0035;
 
-  it('tay thật giữ yên: con trỏ rung dưới 4 px', () => {
-    const hand = new Hand(context(), undefined, REAL_NOISE).hold(1200);
+  it('tay thật giữ yên: con trỏ rung trong nửa cái nút 24 px', () => {
+    const hand = new Hand(context(DEFAULT_RANGE), MIDDLE, REAL_NOISE).hold(1200);
     hand.path.length = 0;
     hand.hold(3000);
     const spread = (axis: 'x' | 'y') => Math.max(...hand.path.map((p) => p[axis])) - Math.min(...hand.path.map((p) => p[axis]));
-    expect(Math.max(spread('x'), spread('y'))).toBeLessThan(8);
+    expect(Math.max(spread('x'), spread('y'))).toBeLessThan(12);
   });
 
   it('nhích tay thật chậm thì con trỏ đi ít hơn hẳn để ngắm nút nhỏ', () => {
-    const travel = (ms: number) => {
-      const hand = new Hand().hold(300);
-      const from = hand.position.x;
-      return hand.go(0.15, 0, ms).hold(300).position.x - from;
-    };
+    const travel = (ms: number) => new Hand().hold(700).go(0.15, 0, ms).hold(300).position.x - MIDDLE.x;
     expect(travel(1500)).toBeLessThan(travel(120) * 0.65);
     expect(travel(1500)).toBeGreaterThan(20);
   });
 
   it('di tay đều thì con trỏ đi đều: không khựng, không giật lùi', () => {
-    const hand = new Hand(context(), undefined, REAL_NOISE).hold(500);
+    const hand = new Hand(context(), { x: 300, y: MIDDLE.y }, REAL_NOISE).hold(700);
     hand.path.length = 0;
-    hand.go(0.8, 0, 700);
-    const steps = hand.path.slice(4).map((p, i) => p.x - hand.path[i + 3]!.x);
+    hand.go(0.6, 0, 600);
+    const steps = hand.path.slice(5).map((p, i) => p.x - hand.path[i + 4]!.x);
     const usual = steps.reduce((a, b) => a + b, 0) / steps.length;
-    expect(Math.min(...steps)).toBeGreaterThan(usual * 0.4);
-    expect(Math.max(...steps)).toBeLessThan(usual * 1.8);
+    expect(Math.min(...steps)).toBeGreaterThan(usual * 0.5);
+    expect(Math.max(...steps)).toBeLessThan(usual * 1.6);
   });
 });
 
 describe('[D3] con trỏ theo đúng tầm tay đã đo', () => {
-  const { x, y, width, height } = SCREEN.pixels;
-  /** Lúc tay chậm lại con trỏ cố ý đi thiếu một chút để dễ ngắm, nên tới góc trong khoảng này là đạt. */
-  const NEAR = width * 0.03;
+  /** Lúc bắt đầu và lúc chậm lại con trỏ cố ý đi thiếu để dễ ngắm, nên đưa tay một mạch tới trong khoảng này là đạt. */
+  const NEAR = SCREEN.width * 0.06;
   /** Tay người dùng nằm nghiêng: đưa ngang thì hơi chếch lên, chỗ nghỉ lệch về bên trái và phía dưới. */
   const tilted: Range = { right: { x: 1.2, y: -0.3 }, down: { x: 0.2, y: 0.7 }, rest: { x: 0.3, y: 0.7 } };
-  const reach = (hand: Hand, { right, down, rest }: Range, u: number, v: number) => hand.go(right.x * (u - rest.x) + down.x * (v - rest.y), right.y * (u - rest.x) + down.y * (v - rest.y), 700).hold(400).position;
-
-  it('đặt tay là con trỏ đứng ở chỗ nghỉ đã đo, không phải lúc nào cũng giữa màn', () => {
-    const { position } = new Hand(context(SCREEN, tilted)).hold(300);
-    expect(distance(position, { x: x + 0.3 * width, y: y + 0.7 * height })).toBeLessThan(5);
-  });
+  const placed = () => new Hand(context(tilted), null).hold(700);
+  const reach = (hand: Hand, u: number, v: number) => {
+    const { right, down, rest } = tilted;
+    return hand.go(right.x * (u - rest.x) + down.x * (v - rest.y), right.y * (u - rest.x) + down.y * (v - rest.y), 350).hold(400).position;
+  };
+  const corner = (u: number, v: number): Point => ({ x: SCREEN.x + u * (SCREEN.width - 1), y: SCREEN.y + v * (SCREEN.height - 1) });
 
   it.each([[0, 0], [1, 0], [1, 1], [0, 1]] as const)('đưa tay tới góc (%d, %d) của tầm tay là con trỏ tới đúng góc màn', (u, v) => {
-    const position = reach(new Hand(context(SCREEN, tilted)).hold(300), tilted, u, v);
-    expect(distance(position, { x: x + u * (width - 1), y: y + v * (height - 1) })).toBeLessThan(NEAR);
+    expect(distance(reach(placed(), u, v), corner(u, v))).toBeLessThan(NEAR);
   });
 
   it('đưa tay theo chiều ngang đã đo thì con trỏ đi ngang, dù tay chếch lên', () => {
-    const hand = new Hand(context(SCREEN, tilted)).hold(300);
+    const hand = placed();
     const from = hand.position;
-    const to = reach(hand, tilted, 0.6, 0.7);
-    expect(to.x - from.x).toBeGreaterThan(width * 0.25);
-    expect(Math.abs(to.y - from.y)).toBeLessThan(height * 0.02);
+    const to = reach(hand, 0.6, 0.7);
+    expect(to.x - from.x).toBeGreaterThan(SCREEN.width * 0.25);
+    expect(Math.abs(to.y - from.y)).toBeLessThan(SCREEN.height * 0.02);
   });
 
   it('vùng tay báo cho giao diện: đưa tay tới góc nào của vùng thì con trỏ ở đúng góc đó', () => {
-    const ctx = context(SCREEN, tilted);
-    const zone = handZone(new Hand(ctx).hold(300).state, POINTER, ctx)!;
-    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
-    corners.forEach(([u, v], i) => {
-      const hand = new Hand(ctx).hold(300);
+    const zone = handZone(placed().state, context(tilted))!;
+    ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).forEach(([u, v], i) => {
       const [dx, dy] = [(zone[i]!.x - 0.5) / PALM.x, (zone[i]!.y - 0.5) / PALM.y];
-      expect(distance(hand.go(dx, dy, 700).hold(400).position, { x: x + u * (width - 1), y: y + v * (height - 1) }), `góc ${u},${v}`).toBeLessThan(NEAR);
+      expect(distance(placed().go(dx, dy, 350).hold(400).position, corner(u, v)), `góc ${u},${v}`).toBeLessThan(NEAR);
     });
   });
 
-  it('kiểu touchpad, hoặc chưa đặt tay, thì không có vùng tay', () => {
-    const ctx = context();
-    expect(handZone(initialCursor(), POINTER, ctx)).toBeNull();
-    expect(handZone(new Hand(ctx).hold(300).state, { ...POINTER, mode: 'relative' }, ctx)).toBeNull();
+  it('chưa đặt tay thì không có vùng tay', () => {
+    expect(handZone(initialCursor(), context())).toBeNull();
   });
 });

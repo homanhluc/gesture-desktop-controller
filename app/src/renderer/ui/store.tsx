@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Config, Profile } from '../../shared/config';
-import { activeProfile } from '../../shared/config';
+import type { Config } from '../../shared/config';
 import { translate } from '../../shared/i18n';
-import type { AppApi, AppState, Live } from '../../shared/ipc';
+import type { AppApi, AppState, ControlAction, Live } from '../../shared/ipc';
 
 declare global {
   interface Window { app: AppApi }
@@ -10,13 +9,12 @@ declare global {
 
 interface Store {
   state: AppState;
-  profile: Profile;
   t: (key: string, params?: Record<string, string | number>) => string;
   update: (change: Partial<Config>) => void;
-  updateProfile: (change: Partial<Profile>) => void;
 }
 const Context = createContext<Store | null>(null);
 export const useApp = (): Store => useContext(Context)!;
+export const control = (action: ControlAction) => () => void window.app.control(action);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
@@ -33,9 +31,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState({ ...state, config: next });
     void window.app.saveConfig(next).then((result) => { if (!result.ok) void window.app.getState().then(setState); });
   };
-  const updateProfile = (change: Partial<Profile>) => update({ profiles: config.profiles.map((p) => (p.id === config.profileId ? { ...p, ...change } : p)) });
   const t: Store['t'] = (key, params) => translate(config.language, key, params);
-  return <Context value={{ state, profile: activeProfile(config), t, update, updateProfile }}>{children}</Context>;
+  return <Context value={{ state, t, update }}>{children}</Context>;
 }
 
 /** Số liệu 30 lần mỗi giây: component tự chọn phần mình cần, chỉ vẽ lại khi phần đó đổi. Tắt điều khiển thì về giá trị đầu. */

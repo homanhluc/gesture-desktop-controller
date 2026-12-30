@@ -1,7 +1,6 @@
 import type { GestureRecognizer } from '@mediapipe/tasks-vision';
 import type { EngineBridge } from '../../preload/engine';
-import type { Config } from '../../shared/config';
-import type { CameraStatus, EngineCommand } from '../../shared/ipc';
+import type { CameraStatus } from '../../shared/ipc';
 import { cameraProblem, createBrightnessMeter, createRecognizer, listCameras, openCamera, toSamples } from '../../engines/vision';
 
 declare global {
@@ -17,13 +16,14 @@ const MAX_CONSECUTIVE_ERRORS = 5;
 
 /** Mỗi lần bật hoặc tắt tăng số này; vòng lặp cũ thấy khác số của mình thì tự thoát. */
 let generation = 0;
-let loaded: { key: string; recognizer: Promise<GestureRecognizer> } | null = null;
+/** Giữ lại sau khi tắt camera, để bật lại gần như tức thì. */
+let loaded: Promise<GestureRecognizer> | null = null;
 let current: MediaStreamTrack | null = null;
 
 function report(status: CameraStatus, detail: string | null = null): void {
   const settings = status === 'running' ? current?.getSettings() : undefined;
   window.engine.send({
-    type: 'camera', status, detail, label: status === 'running' ? (current?.label ?? null) : null, id: settings?.deviceId ?? null,
+    type: 'camera', status, detail, label: status === 'running' ? (current?.label ?? null) : null,
     width: settings?.width ?? 0, height: settings?.height ?? 0, fps: Math.round(settings?.frameRate ?? 0),
   });
 }
@@ -34,16 +34,13 @@ function closeCamera(): void {
   current = null;
 }
 
-/** Đổi GPU/CPU hoặc số tay thì dựng lại; còn không thì dùng tiếp, kể cả bản đang nạp dở, để bật lại gần như tức thì. */
-function recognizerFor(vision: Config['vision']): Promise<GestureRecognizer> {
-  const key = JSON.stringify(vision);
-  if (loaded?.key === key) return loaded.recognizer;
-  loaded?.recognizer.then((old) => old.close(), () => undefined);
-  const next = { key, recognizer: createRecognizer(vision) };
+function loadRecognizer(): Promise<GestureRecognizer> {
+  if (loaded) return loaded;
+  const next = createRecognizer();
   loaded = next;
   // Nạp hỏng thì bỏ đi để lần thử sau dựng lại; lỗi vẫn tới tay start() để báo người dùng.
-  next.recognizer.catch(() => { if (loaded === next) loaded = null; });
-  return next.recognizer;
+  next.catch(() => { if (loaded === next) loaded = null; });
+  return next;
 }
 
 /** Đọc từng khung mới nhất. Bộ đệm chỉ giữ một khung nên xử lý chậm thì bỏ khung cũ, không dồn trễ. */
@@ -77,16 +74,16 @@ async function pump(track: MediaStreamTrack, recognizer: GestureRecognizer, id: 
   }
 }
 
-async function start(command: Extract<EngineCommand, { type: 'start' }>): Promise<void> {
+async function start(cameraId: string | null): Promise<void> {
   const id = ++generation;
   closeCamera();
   report('starting');
   while (id === generation) {
     try {
-      const recognizer = await recognizerFor(command.vision);
+      const recognizer = await loadRecognizer();
       // Người dùng đã bấm dừng trong lúc model còn đang nạp: không bật camera lên nữa.
       if (id !== generation) return;
-      const track = await openCamera(command.camera);
+      const track = await openCamera(cameraId);
       if (id !== generation) return track.stop();
       current = track;
       report('running');
@@ -107,8 +104,7 @@ async function start(command: Extract<EngineCommand, { type: 'start' }>): Promis
 }
 
 window.engine.onCommand((command) => {
-  if (command.type === 'start') void start(command);
-  else if (command.type === 'listDevices') void reportDevices();
+  if (command.type === 'start') void start(command.cameraId);
   else {
     generation++;
     closeCamera();

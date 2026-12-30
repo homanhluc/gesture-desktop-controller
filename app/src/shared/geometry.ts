@@ -4,6 +4,8 @@ export interface Rect extends Point { width: number; height: number }
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
+/** Khoảng cách tính bằng lòng bàn tay: tay gần hay xa camera vẫn ra cùng một số. */
+export const palmsBetween = (a: Point, b: Point, palm: Point): number => Math.hypot((a.x - b.x) / palm.x, (a.y - b.y) / palm.y);
 export const center = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
 export const contains = (r: Rect, p: Point): boolean =>

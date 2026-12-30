@@ -15,34 +15,45 @@ const DISPLAYS = [{ id: '1', name: '1', isPrimary: true, mirrorOf: null, scale: 
 export const SLOWER = [1, 2, 4];
 /** Webcam cho 30 khung hình mỗi giây khi đủ sáng, còn khoảng 17 khi thiếu sáng. */
 const RATES = [30, 17];
-/** Từ bản cấu hình này hiệu chỉnh tính theo lòng bàn tay. Trước đó tính theo từng màn hình, engine bây giờ không đọc được. */
+/** Từ bản cấu hình này tầm tay tính theo lòng bàn tay. Trước đó tính theo từng màn hình, engine bây giờ không đọc được. */
 const PALM_RANGE_VERSION = 3;
 
 /** Nạp một file TypeScript của app. `src` là app/src của bản cần chạy; bản lưu ở chỗ khác vẫn dùng thư viện của app/. */
 export const loadModule = async (src, path) => (await runnerImport(join(src, path), { configFile: false, logLevel: 'error', resolve: { alias: { zod: join(LIBRARIES, 'zod/index.js') } } })).module;
 
-export async function loadEngine(src, point) {
-  // Trước khi tách thành 5 engine, cùng những hàm này nằm trong core/.
-  const session = existsSync(join(src, 'engines')) ? 'engines/session.ts' : 'core/session.ts';
-  const [{ initialSession, stepSession }, { createProfiles }, { unpackHand }] = await Promise.all([session, 'shared/defaults.ts', 'shared/recording.ts'].map((path) => loadModule(src, path)));
-  const profile = createProfiles()[0];
-  return { initialSession, stepSession, unpackHand, profile: point ? { ...profile, pointer: { ...profile.pointer, point } } : profile };
+const now = () => performance.now();
+/** Bản có nhiều chế độ (trước cấu hình bản 6) chạy bằng chế độ mặc định, kiểu chạm ngón cái. */
+async function contextOf(src) {
+  if (!existsSync(join(src, 'shared/defaults.ts'))) return ({ side, range, displays, aspect }) => ({ config: { hand: side, speed: 1, displayId: null, range }, displays, aspect, isPaused: false, now });
+  const { createProfiles } = await loadModule(src, 'shared/defaults.ts');
+  const profile = { ...createProfiles()[0], fingers: 'touch' };
+  return ({ side, range, displays, aspect }) => ({ profile, displays, calibrations: range ? [{ point: 'palm', ...range }] : [], displaySensitivity: {}, hand: side, cameraId: '', aspect, isPaused: false, now });
 }
 
-/**
- * Chạy một đoạn với bộ thao tác mặc định, theo kiểu ngón `fingers`: 'touch' là chạm ngón cái, 'flick' là búng ngón ra.
- * Chỉ đếm chứ không áp dụng tạm dừng: dừng lệch nhau một lần là lệch mọi thứ sau đó.
- */
-export function play({ initialSession, stepSession, profile }, frames, fingers = 'touch') {
-  let state = initialSession();
-  const styled = { ...profile, fingers };
-  return frames.map(({ t, hands, aspect, displays, side, calibrations }) => {
-    const { state: next, commands, view, isPauseToggled, times } = stepSession(state, hands, t, {
-      profile: styled, displays, calibrations, displaySensitivity: {}, hand: side, cameraId: '', aspect, isPaused: false, now: () => performance.now(),
+const isScroll = (commands) => commands.some((c) => c.type === 'scroll');
+/** Việc của chuột đọc thẳng từ lệnh gửi đi, nên hai bản engine khác hẳn nhau vẫn so được. `other` là mọi thứ ngoài chuột trái, chuột phải, cuộn và phím Win. */
+const actsOf = (commands) => commands.flatMap((c) => {
+  if (c.type === 'apps') return ['apps'];
+  if (c.type !== 'button') return c.type === 'move' || c.type === 'scroll' ? [] : ['other'];
+  if (!c.isDown) return [];
+  return c.button === 'left' ? [c.clicks > 1 ? 'double' : 'left'] : [c.button];
+});
+
+/** `play` chạy một đoạn khung hình từ trạng thái trống và trả về phản ứng ở từng khung hình. */
+export async function loadEngine(src) {
+  const [{ initialSession, stepSession }, { unpackHand }, toContext] = await Promise.all([loadModule(src, 'engines/session.ts'), loadModule(src, 'shared/recording.ts'), contextOf(src)]);
+  const play = (frames) => {
+    let [state, wasScrolling] = [initialSession(), false];
+    return frames.map((frame) => {
+      const { state: next, commands, view, times } = stepSession(state, frame.hands, frame.t, toContext(frame));
+      const isScrolling = isScroll(commands);
+      // Một lần cuộn là nhiều lệnh nhỏ liền nhau: chỉ tính lúc bắt đầu.
+      const acts = [...actsOf(commands), ...(isScrolling && !wasScrolling ? ['scroll'] : [])];
+      [state, wasScrolling] = [next, isScrolling];
+      return { t: frame.t, commands, acts, phase: view.phase, touch: view.touch, times, cursor: next.cursor.position };
     });
-    state = next;
-    return { t, commands, view, isPauseToggled, times, cursor: next.cursor.position };
-  });
+  };
+  return { play, unpackHand };
 }
 
 export async function readEntries(file) {
@@ -54,15 +65,13 @@ export async function readEntries(file) {
   return entries;
 }
 
-/**
- * Lấy từ cấu hình lúc ghi những gì thuộc về bàn tay: tay nào, tầm tay đã đo, kiểu ngón. Còn lại dùng mặc định của bản đang chấm,
- * vì đổi mặc định cũng là một thay đổi cần chấm. Cấu hình ghi trước khi có kiểu búng thì tay đang chạm ngón cái.
- */
-const habitsOf = ({ version, hand, calibrations, profiles, profileId }) => ({
-  version, side: hand, calibrations: version >= PALM_RANGE_VERSION ? calibrations : [], fingers: profiles.find((p) => p.id === profileId)?.fingers ?? 'touch',
-});
+/** Lấy từ cấu hình lúc ghi những gì thuộc về bàn tay: tay nào, tầm tay đã đo cho tâm bàn tay. Còn lại dùng mặc định của bản đang chấm. */
+function habitsOf({ version, hand, range, calibrations = [] }) {
+  const measured = range ?? (version >= PALM_RANGE_VERSION ? calibrations.find((c) => c.point === 'palm') : null);
+  return { side: hand === 'left' ? 'left' : 'right', range: measured ? { right: measured.right, down: measured.down, rest: measured.rest } : null };
+}
 
-/** Cắt một lần ghi thành những đoạn liền nhau; bỏ lúc hiệu chỉnh vì khi đó tay không điều khiển gì. */
+/** Cắt một lần ghi thành những đoạn liền nhau; bỏ lúc hiệu chỉnh vì khi đó tay không điều khiển gì. `s` là số giây từ đầu file. */
 function runsOf(name, entries, unpackHand) {
   const runs = [];
   let [mode, displays, habits, last] = ['off', [], null, null];
@@ -71,23 +80,22 @@ function runsOf(name, entries, unpackHand) {
     if (e.type === 'start' || e.type === 'displays') displays = e.displays;
     if (e.type === 'mode') mode = e.mode;
     if (e.type !== 'frame' || mode === 'calibrating') continue;
-    const { version, fingers, side, calibrations } = habits;
-    if (last === null || e.t <= last || e.t - last > BREAK_MS || fingers !== runs.at(-1).fingers) runs.push({ name, version, fingers, frames: [] });
+    if (last === null || e.t <= last || e.t - last > BREAK_MS) runs.push({ name, frames: [] });
     last = e.t;
-    runs.at(-1).frames.push({ t: e.t, hands: e.hands.map(unpackHand), aspect: e.aspect, displays, side, calibrations, inferenceMs: e.inferenceMs });
+    runs.at(-1).frames.push({ t: e.t, s: (e.at - entries[0].at) / 1000, hands: e.hands.map(unpackHand), aspect: e.aspect, displays, ...habits, inferenceMs: e.inferenceMs });
   }
   return runs;
 }
 
-export async function readRecordings(folder, unpackHand) {
+export async function readRecordings(folder, unpackHand, since = '') {
   if (!existsSync(folder)) return [];
-  const files = readdirSync(folder).filter((f) => f.endsWith('.jsonl.gz')).sort();
+  const files = readdirSync(folder).filter((f) => f.endsWith('.jsonl.gz') && f >= since).sort();
   return (await Promise.all(files.map(async (f) => runsOf(f.slice(0, 19), await readEntries(join(folder, f)), unpackHand)))).flat();
 }
 
 const mix = (a, b, k) => a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k, z: p.z + (b[i].z - p.z) * k }));
 const between = (a, b, k) => ({ ...(k < 0.5 ? a : b), landmarks: mix(a.landmarks, b.landmarks, k), world: mix(a.world, b.world, k) });
-const frameOf = (t, hand) => ({ t, hands: [hand], aspect: ASPECT, displays: DISPLAYS, side: 'any', calibrations: [] });
+const frameOf = (t, hand) => ({ t, s: t / 1000, hands: [hand], aspect: ASPECT, displays: DISPLAYS, side: hand.side.toLowerCase(), range: null });
 
 /** Phát lại một cảnh chậm hơn `slower` lần ở nhịp `rate` khung hình mỗi giây, nội suy giữa hai khung hình đã quay. */
 function retime(frames, slower, rate) {
@@ -102,15 +110,15 @@ function retime(frames, slower, rate) {
 
 const scenes = () => JSON.parse(gunzipSync(readFileSync(join(import.meta.dirname, 'touches.json.gz'))));
 
-/** Tay ảo làm từng ngón, cả kiểu chạm lẫn kiểu búng, quay qua MediaPipe thật ở nhiều góc tay (xem virtual-hand/touches.mjs). */
-export const readActs = (unpackHand) => scenes().flatMap(({ fingers, finger, view, actsAt, frames }) => {
+/** Tay ảo làm từng cú chạm, quay qua MediaPipe thật ở nhiều góc tay (xem virtual-hand/touches.mjs). */
+export const readActs = (unpackHand) => scenes().flatMap(({ touch, view, actsAt, frames }) => {
   const hands = frames.map((f) => ({ t: f.t, hand: unpackHand(f.hand) }));
-  return SLOWER.flatMap((slower) => RATES.map((rate) => ({ fingers, finger, view, slower, rate, actsAt: actsAt * slower, frames: retime(hands, slower, rate) })));
+  return SLOWER.flatMap((slower) => RATES.map((rate) => ({ touch, view, slower, rate, actsAt: actsAt * slower, frames: retime(hands, slower, rate) })));
 });
 
-/** Bàn tay ảo ở thế nghỉ của một kiểu ngón, để dời đi theo ý muốn: khung hình cuối trước khi ngón làm việc. */
-export function restingHand(unpackHand, fingers) {
-  const { frames, startsAt } = scenes().find((s) => s.fingers === fingers);
+/** Bàn tay ảo ở thế nghỉ, để dời đi theo ý muốn: khung hình cuối trước khi ngón làm việc. */
+export function restingHand(unpackHand) {
+  const { frames, startsAt } = scenes()[0];
   return unpackHand(frames.findLast((f) => f.t <= startsAt).hand);
 }
 

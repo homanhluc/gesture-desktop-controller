@@ -2,6 +2,42 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 30/12/2026: con trỏ ở yên chỗ nó đứng, và chỉ đi khi tay đi
+
+Trước đó giơ tay lên là con trỏ nhảy về chỗ nghỉ, và phần lệch được trả theo thời gian nên tay đã dừng con trỏ vẫn bò tiếp. Giờ phần lệch chỉ được trả trong lúc tay đi.
+Cùng đợt: giữ con trỏ sau khi nhả (`HOLD`), lùi về sớm hơn khi khép chậm (`NOISE`), lọc ít hơn lúc tay nhanh (`FILTER`), vẽ đi trước một khung hình (`lookAhead`).
+
+Bản đầu bị người dùng chê "không mượt và không chính xác", và đúng thế: phần lệch được trả cả lúc tay chậm nên con trỏ đi chệch hướng tay, và lúc chậm vẫn quá nhạy. Bản hai:
+trả lệch chỉ khi tay nhanh, hệ số lúc chậm (`PRECISION.slowest`) 0,4 xuống 0,12, vùng chết 0,01 xuống 0,006, glide đổi từ chạy đều sang lò xo.
+
+| | Trước | Bản đầu | Bản hai |
+|---|---|---|---|
+| `aiming.mjs`, bốn lần đổi mẫu: tới đích, trung bình | 2168 ms | 2246 ms | 1566 ms |
+| riêng đích 24 px | 3124 ms | 3343 ms | 1976 ms |
+| lắc khi tay yên, p50 và p95 | 17 và 67 px | 10 và 53 px | 7 và 30 px |
+| bấm lệch chỗ đang ngắm, p95 | 97 px | 38 px | 29 px |
+| trôi trong nửa giây sau khi nhả, p95 | 168 px | 54 px | 36 px |
+| con trỏ đi sau tay, p50 và p95 | 105 và 158 ms | 68 và 124 ms | 69 và 116 ms |
+| đứng khựng giữa đường, phần thời gian, p50 | 9% | 14% | 7% |
+| tay đi hết màn, ngang và dọc | 1,44 và 0,56 lòng bàn tay | 1,39 và 0,51 | **1,49 và 0,56** |
+
+Các dòng của cột "Trước" lấy từ lần đo sớm hơn cùng ngày, ít bản ghi hơn một chút, trừ hai dòng `aiming.mjs` và dòng khựng.
+
+Đã thử mà bỏ:
+
+| Thử | Vì sao bỏ |
+|---|---|
+| đoán trước ngay trong bộ lọc, theo vận tốc | trễ còn 57 ms nhưng rung bị phóng to, con trỏ hay đi ngược hướng tay |
+| đi trước 1,5 tới 2 khung hình | tay dừng thì lố tới 38 px |
+| bỏ hẳn đi trước | trễ p50 88 ms, tới đích chậm hơn 5% |
+| dẫn bằng đầu ngón trỏ, hoặc cả ngón trỏ | nhiễu trên quãng đi được còn cao hơn, và lúc chụm nó bị kéo đi gấp 4 tới 7 lần: bấm lệch p95 358 tới 589 px |
+| dẫn bằng gốc và đốt giữa ngón trỏ, ngón giữa | nhiễu ngang tâm bàn tay nhưng chụm kéo đi nhiều hơn: đích 24 px 2521 ms so với 1935 ms |
+| lọc nhiều hơn hay ít hơn (`beta` 4 và 9) | không khác quá sai số |
+| đổi `DEFAULT_RANGE` | lệch tầm tay đo được của người dùng dưới 8% |
+
+**Xem lại khi** người dùng nói con trỏ ì hay phải với tay (giảm `PRECISION.fullSpeed`), dính sau khi bấm (giảm `HOLD`), chạy vọt sau khi nghỉ (giảm `CATCH_UP.fastest`).
+Dẫn bằng cổ tay, gốc ngón cái, gốc trỏ, gốc giữa thì `aiming.mjs` nhanh hơn 2–5%, sát sai số, nên chưa đổi.
+
 ## 30/12/2026: chưa chuyển sang Rust
 
 Câu hỏi: viết lại app bằng Rust có mượt hơn, nhanh hơn không. Kết luận: không. Phần viết bằng TypeScript gần như không tốn thời gian,

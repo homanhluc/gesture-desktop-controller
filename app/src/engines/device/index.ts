@@ -3,7 +3,6 @@ import type { PlatformInfo } from '../../shared/ipc';
 import { createNativeAdapter } from './adapters';
 import { InputController, type Guard } from './controller';
 import { createPortalAdapter } from './portal';
-import type { SwitchKey } from './types';
 
 /** Đưa lệnh tới từng hệ điều hành, và chỉnh phần cứng camera. Chỗ duy nhất biết đang chạy trên Windows, macOS, X11 hay Wayland. */
 export type { InputController } from './controller';
@@ -23,13 +22,9 @@ function startGuard(file: string, log: Options['log']): Guard {
   };
 }
 
-/** GNOME để Alt+Tab cho từng cửa sổ, còn chuyển ứng dụng thì dùng Super+Tab, giống Cmd+Tab của macOS. */
-export const switchKeyOf = ({ os, desktop }: Pick<PlatformInfo, 'os' | 'desktop'>): SwitchKey => (os === 'darwin' || desktop?.includes('GNOME') ? 'Super' : 'Alt');
-
 /** Chọn cách điều khiển theo nền tảng đang chạy, kiểm tra lúc chạy chứ không giả định theo bản phân phối. */
 export function createInput({ platform, guardFile, tokenFile, onChange, log }: Options): InputController {
-  const switchKey = switchKeyOf(platform);
-  if (platform.os === 'linux' && platform.session === 'wayland') return new InputController(createPortalAdapter(tokenFile, log), null, onChange, log, switchKey);
+  if (platform.os === 'linux' && platform.session === 'wayland') return new InputController(createPortalAdapter(tokenFile, log), null, onChange, log);
   const adapter = createNativeAdapter(platform.os);
-  return new InputController(adapter, adapter && startGuard(guardFile, log), onChange, log, switchKey);
+  return new InputController(adapter, adapter && startGuard(guardFile, log), onChange, log);
 }

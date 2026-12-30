@@ -1,17 +1,14 @@
 import koffi from 'koffi';
 import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
-import { KEYS, MODIFIERS, type MediaKey } from '../../shared/keys';
 import { InputError, type InputAdapter } from './types';
 
 const INPUT_MOUSE = 0;
 const INPUT_KEYBOARD = 1;
-const MOUSE = { move: 0x0001, wheel: 0x0800, hwheel: 0x1000, virtualDesk: 0x4000, absolute: 0x8000 };
-const BUTTONS: Record<Button, [down: number, up: number]> = { left: [0x0002, 0x0004], right: [0x0008, 0x0010], middle: [0x0020, 0x0040] };
+const MOUSE = { move: 0x0001, wheel: 0x0800, virtualDesk: 0x4000, absolute: 0x8000 };
+const BUTTONS: Record<Button, [down: number, up: number]> = { left: [0x0002, 0x0004], right: [0x0008, 0x0010] };
 const KEY = { extended: 0x0001, up: 0x0002 };
-/** Phím điều hướng dùng chung mã với bàn phím số nên phải kèm cờ extended. */
-const EXTENDED = new Set(['Left', 'Right', 'Up', 'Down', 'Home', 'End', 'PageUp', 'PageDown', 'Delete', 'Super']);
-const MEDIA: Record<MediaKey, number> = { playPause: 0xb3, next: 0xb0, previous: 0xb1, volumeUp: 0xaf, volumeDown: 0xae, mute: 0xad };
+const WIN_KEY = 0x5b;
 const WHEEL_DELTA = 120;
 const METRIC = { x: 76, y: 77, width: 78, height: 79 };
 const ABSOLUTE_RANGE = 65535;
@@ -53,13 +50,14 @@ export function toAbsolute(at: Point, desk: { x: number; y: number; width: numbe
 /** Windows qua SendInput. Tiến trình Electron đã khai báo per-monitor DPI aware nên mọi số đo đều là pixel vật lý. */
 export function createWin32Adapter(): InputAdapter {
   const desktop = () => ({ x: lib().metric(METRIC.x) as number, y: lib().metric(METRIC.y) as number, width: lib().metric(METRIC.width) as number, height: lib().metric(METRIC.height) as number });
-  const vk = (name: string) => (KEYS[name] ?? MODIFIERS[name])?.[0] ?? 0;
-  let remainder = { x: 0, y: 0 };
+
+  // mouseData chỉ nhận số nguyên nên phần lẻ được cộng dồn.
+  let remainder = 0;
 
   return {
     backend: 'win32',
     async start() {
-      remainder = { x: 0, y: 0 };
+      remainder = 0;
       try {
         lib();
       } catch (error) {
@@ -78,21 +76,22 @@ export function createWin32Adapter(): InputAdapter {
     button(button, isDown) {
       send([mouse({ dwFlags: BUTTONS[button][isDown ? 0 : 1] })]);
     },
-    scroll(dx, dy) {
-      const total = { x: remainder.x + dx * WHEEL_DELTA, y: remainder.y - dy * WHEEL_DELTA };
-      const whole = { x: Math.trunc(total.x), y: Math.trunc(total.y) };
-      remainder = { x: total.x - whole.x, y: total.y - whole.y };
-      const inputs = [
-        ...(whole.y !== 0 ? [mouse({ mouseData: whole.y >>> 0, dwFlags: MOUSE.wheel })] : []),
-        ...(whole.x !== 0 ? [mouse({ mouseData: whole.x >>> 0, dwFlags: MOUSE.hwheel })] : []),
-      ];
-      if (inputs.length > 0) send(inputs);
+    scroll(notches) {
+      // Windows tính số dương là cuộn lên. mouseData là DWORD nên số âm gửi dạng bù hai.
+      const units = remainder - notches * WHEEL_DELTA;
+      const whole = Math.trunc(units);
+      remainder = units - whole;
+      if (whole !== 0) send([mouse({ mouseData: whole >>> 0, dwFlags: MOUSE.wheel })]);
     },
-    key(name, isDown) {
-      if (vk(name)) send([keyboard(vk(name), (isDown ? 0 : KEY.up) | (EXTENDED.has(name) ? KEY.extended : 0))]);
-    },
-    media(key) {
-      send([keyboard(MEDIA[key], KEY.extended), keyboard(MEDIA[key], KEY.extended | KEY.up)]);
+    openApps() {
+      const up = keyboard(WIN_KEY, KEY.extended | KEY.up);
+      try {
+        send([keyboard(WIN_KEY, KEY.extended), up]);
+      } catch (error) {
+        // SendInput có thể chỉ nhận cú nhấn: gửi lại cú nhả để phím Win không kẹt.
+        lib().sendInput(1, [up], lib().size);
+        throw error;
+      }
     },
   };
 }

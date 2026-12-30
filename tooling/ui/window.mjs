@@ -11,6 +11,8 @@ const BUILD = join(import.meta.dirname, '../.cache/ui');
 export const SHOTS = join(BUILD, 'shots');
 
 export function build() {
+  // Ảnh của lần trước để lại thì dễ tưởng là ảnh mới.
+  rmSync(SHOTS, { recursive: true, force: true });
   mkdirSync(SHOTS, { recursive: true });
   copyFileSync(join(SOURCE, 'package.json'), join(BUILD, 'package.json'));
   if (!existsSync(join(BUILD, 'node_modules'))) symlinkSync(join(SOURCE, 'node_modules'), join(BUILD, 'node_modules'));
@@ -37,14 +39,12 @@ export async function openWindow() {
   const errors = [];
   ui.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   ui.on('pageerror', (error) => errors.push(String(error)));
-  await ui.waitForSelector('.guide li');
+  await ui.waitForSelector('.guide svg');
   await ui.evaluate(() => document.fonts.ready);
   const stub = (name, ...args) => app.evaluate((_, [method, rest]) => globalThis.stub[method](...rest), [name, args]);
   const saved = () => JSON.parse(readFileSync(join(data, 'config.json'), 'utf8'));
   return {
     ui, stub, errors, saved,
-    /** Chế độ đang chọn, đọc từ file cấu hình trên đĩa. */
-    profile: () => saved().profiles.find((p) => p.id === saved().profileId),
     config: (change) => ui.evaluate(async (part) => window.app.saveConfig({ ...(await window.app.getState()).config, ...part }), change),
     shot: (name, options) => ui.screenshot({ path: join(SHOTS, `${name}.png`), ...options }),
     async overlay(view, [width, height]) {
@@ -62,19 +62,23 @@ export const flaws = (page) => page.evaluate((tap) => {
   const box = (e) => e.getBoundingClientRect();
   const isShown = (e) => box(e).width > 0 && getComputedStyle(e).visibility !== 'hidden';
   const name = (e) => `“${(e.getAttribute('aria-label') || e.textContent).slice(0, 40)}”`;
-  // Ô chọn từng đoạn có viền dày 4 px quanh, cũng bấm được.
-  for (const e of document.querySelectorAll('button, select, summary, input[type=range], .picker label, .check, .segmented label')) {
+  for (const e of document.querySelectorAll('button, select, input[type=range], .segmented span')) {
     const { width, height } = box(e);
-    if (isShown(e) && (width < tap || height < tap - (e.closest('.segmented') ? 8 : 0))) found.add(`nhỏ: ${name(e)} ${width.toFixed(0)}×${height.toFixed(0)}`);
+    if (isShown(e) && (width < tap || height < tap)) found.add(`nhỏ: ${name(e)} ${width.toFixed(0)}×${height.toFixed(0)}`);
   }
-  for (const e of document.querySelectorAll('body *')) {
+  for (const e of document.querySelectorAll('main *')) {
     const style = getComputedStyle(e);
-    if (e.closest('svg, select, .picker') || ['VIDEO', 'CANVAS', 'INPUT', 'I'].includes(e.tagName) || !isShown(e)) continue;
-    if ((style.overflowX === 'hidden' && e.scrollWidth > e.clientWidth + 1) || (style.overflowY === 'hidden' && e.scrollHeight > e.clientHeight + 1)) found.add(`bị cắt: ${name(e)}`);
-    if (!['absolute', 'fixed'].includes(style.position) && box(e).right > box(e.parentElement).right + 2) found.add(`lòi ra ngoài: ${name(e)}`);
-    if (e.tagName === 'TR' && new Set([...e.cells].map((c) => Math.round(box(c).top))).size > 1) found.add(`hàng bảng bị vỡ: ${name(e)}`);
+    if (e.closest('svg, select, .segmented input') || ['VIDEO', 'CANVAS'].includes(e.tagName) || !isShown(e)) continue;
+    const { left, top, right, bottom } = box(e);
+    // Tay không cuộn được, nên thứ gì nằm ngoài cửa sổ là không với tới được.
+    if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) found.add(`ra ngoài cửa sổ: ${name(e)}`);
+    if (e.scrollWidth > e.clientWidth + 1 && style.display !== 'inline' && e.clientWidth > 0) found.add(`chữ tràn: ${name(e)}`);
+    if (!['absolute', 'fixed'].includes(style.position) && right > box(e.parentElement).right + 2) found.add(`lòi ra ngoài: ${name(e)}`);
   }
-  const blocks = [...document.querySelectorAll('.card, .row, .notice, .status > *, .stage footer > *, .desk footer > *, .view .label, .view .advice, .picker span, .picker i, .reach > *, .mode > *, h2, h3, .check')].filter(isShown);
+  for (const e of document.querySelectorAll('.stage, .notice')) if (isShown(e) && e.scrollHeight > e.clientHeight + 1) found.add(`không đủ chỗ: ${name(e)}`);
+  const notice = document.querySelector('.notice');
+  if (notice && box(notice).top < box(notice.parentElement).top - 1) found.add('thông báo cao hơn khung hình');
+  const blocks = [...document.querySelectorAll('.stage, .now, .command, .strip > *, .tabs button, .guide li, .guide li > *, .row, .row > *, .doing, .advice')].filter(isShown);
   blocks.forEach((a, i) => blocks.slice(i + 1).forEach((b) => {
     const [x, y] = [box(a), box(b)];
     const isApart = a.contains(b) || b.contains(a) || x.left >= y.right - 1 || y.left >= x.right - 1 || x.top >= y.bottom - 1 || y.top >= x.bottom - 1;

@@ -1,18 +1,17 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import { configSchema } from '../shared/config';
-import type { API_METHODS, AppApi, EngineMessage } from '../shared/ipc';
+import { CONTROL_ACTIONS, type API_METHODS, type AppApi, type EngineMessage } from '../shared/ipc';
 
 type Method = (typeof API_METHODS)[number];
 export type Handlers = Pick<AppApi, Method>;
 
 const none = z.tuple([]);
 const ARGUMENTS: Record<Method, z.ZodType<unknown[]>> = {
-  getState: none, resetConfig: none, refreshDisplays: none, requestPermission: none, setupShortcuts: none, removeShortcuts: none, listCameras: none, markProblem: none, readLog: none, clearLog: none, openLogFolder: none,
-  control: z.tuple([z.enum(['start', 'stop', 'pause', 'resume', 'emergencyStop', 'test', 'calibrate', 'cancelCalibration'])]),
-  // Cấu hình sai không phải lỗi gọi hàm: saveConfig tự kiểm tra và trả về từng chỗ sai để giao diện hiển thị.
+  getState: none, setupShortcuts: none, markProblem: none,
+  control: z.tuple([z.enum(CONTROL_ACTIONS)]),
+  // Cấu hình sai không phải lỗi gọi hàm: saveConfig tự kiểm tra và trả về từng chỗ sai.
   saveConfig: z.tuple([z.unknown()]),
-  selectDisplay: z.tuple([z.string().max(200)]),
   dismissNotice: z.tuple([z.number().int()]),
 };
 

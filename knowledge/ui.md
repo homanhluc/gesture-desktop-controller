@@ -1,38 +1,60 @@
 # Giao diện: cửa sổ chính và lớp phủ
 
-`app/src/renderer/ui/` là cửa sổ chính. `app/src/renderer/overlay/` là lớp phủ trên màn hình: thanh trạng thái, bảng đổi màn, màn hiệu chỉnh.
-Lời văn ở `app/src/shared/locales/`, tên việc và lời giải thích ghép ở `app/src/shared/describe.ts`.
+`app/src/renderer/ui/` là cửa sổ chính. `app/src/renderer/overlay/` là lớp phủ trên màn hình: thanh trạng thái và màn hiệu chỉnh.
+Màu, cỡ chữ, bo góc dùng chung ở `ui/tokens.css`. Lời văn ở `app/src/shared/locales/`.
+
+| File trong `renderer/ui/` | Việc |
+|---|---|
+| `situation.ts` | trạng thái app ra hai câu: đang có chuyện gì, phải làm gì tiếp. Thêm trạng thái hay mã lỗi thì sửa ở đây |
+| `Stage.tsx` | hình camera và bàn tay sống; không chạy thì là hình thế tay; thông báo |
+| `Hand.tsx` | hình minh hoạ, vẽ từ toạ độ khớp ngón nên đổi thế tay chỉ là đổi vài con số |
+| `Guide.tsx`, `Settings.tsx` | hai trang bên phải |
 
 ## Thoải mái, áp vào giao diện
 
-Người dùng bấm bằng con trỏ điều khiển bằng tay, có khi đang nằm và nhìn từ xa.
+Người dùng bấm bằng con trỏ điều khiển bằng tay, có khi đang nằm và nhìn từ cách cả mét.
 
-- Chỗ bấm cao và rộng từ 44 px (`--tap` trong `ui.css`), cả thẻ cử chỉ là một nút chứ không chỉ mũi tên nhỏ.
-- Không việc nào bắt phải kéo chính xác hay gõ phím. Thanh kéo nào cũng có nút trừ và cộng, danh sách việc thấy hết một lượt không phải cuộn.
-- Đổi là lưu và dùng được ngay, không có nút Lưu. Chỉ "Về mặc định" hỏi lại, vì nó bỏ cả bộ đã chỉnh.
-- Việc chắc chắn vướng thì không mời chọn, và nói rõ vướng với cử chỉ nào (`choices`, `canAssign`, `blockerOf` trong `ui/assign.ts`).
+- **Tay không cuộn trang được**, nên mọi thứ phải vừa một màn ở cả cỡ nhỏ nhất. Thiếu chỗ thì hình co lại, chữ và nút thì không. Vì vậy Cài đặt nằm ở trang riêng cạnh Cách dùng.
+- Chỗ bấm cao và rộng từ 44 px, chữ nhỏ nhất 17 px.
+- Không việc nào bắt phải kéo chính xác hay gõ phím. Thanh kéo có nút trừ và cộng.
+- Đổi là lưu và dùng được ngay, không có nút Lưu.
 - Hiệu chỉnh: mỗi bước một câu, không đếm ngược, làm sai chỉ nhắc nhẹ rồi đi tiếp, lúc nào cũng có đường thoát.
 - Ngưỡng nhận diện không đưa ra giao diện. Người dùng không biết kéo nó về đâu; nhận sai thì sửa engine.
+- Hỏng mà app không tự thử lại thì có một nút Bật lại, thay cho việc bắt tắt rồi bật.
+
+## Hình
+
+Ba chấm là ba đầu ngón có nghĩa: trên hình camera, trên hình minh hoạ, trên thanh trạng thái. Chạm nhau thì nhập lại và sáng vàng.
+Vàng chỉ dành cho việc chính, thứ đang chọn và ngón đang chạm; dùng vào chỗ khác là mất nghĩa.
+Nửa trái xanh đậm vừa để hình camera nổi mà không chói; nửa phải sáng, vì chữ đậm trên nền sáng dễ đọc từ xa hơn, và phòng phải đủ sáng thì camera mới thấy tay.
+Đang dẫn con trỏ bình thường thì thanh trạng thái chỉ còn ba chấm; chữ mọc ra bên phải khi có chuyện, để ba chấm không nhảy chỗ.
+
+Chụm ba ngón có hai việc: giữ yên thì chọn ứng dụng, kéo thì cuộn. Trong lúc chờ, nhãn trên hình camera và vòng quanh ba chấm đầy dần, kèm câu nói cả hai đường.
+Trong phần hướng dẫn hai dòng này cùng một thế tay, nên phân biệt bằng mũi tên và đồng hồ.
 
 ## Chỗ dễ vấp
 
-- Danh sách việc là `<select>` kiểu `appearance: base-select`. Đóng danh sách thì trình duyệt trả focus về `<select>` sau khi `onChange` đã chạy,
-  nên mở ô ghi phím tắt ngay trong đó là ô mất focus và tự đóng. Vì vậy có `setTimeout` trong `Guide.tsx`.
-- Màn hiệu chỉnh nhận khoảng 30 view mỗi giây. DOM dựng một lần (`calibrationStage`) rồi chỉ sửa từng phần; dựng lại cả trang thì các chuyển động
-  êm đứng khựng, và trình đọc màn hình đọc đi đọc lại một câu.
-- Đừng lấy tên engine làm class: `pointer` trùng với khối Con trỏ và từng làm vỡ hàng "Đặt con trỏ" trong bảng số đo.
-- Mã lỗi từ engine (`camera.detail`, `input.reason`) hiện thẳng ở dòng dưới trạng thái, nên thêm mã mới là phải thêm lời ở cả hai ngôn ngữ.
+- Danh sách chọn màn và camera là `<select>` kiểu `appearance: base-select`: danh sách của hệ thống có hàng quá thấp để bấm bằng tay.
+- `Live` tới 30 lần mỗi giây. Bàn tay vẽ thẳng lên canvas, phần còn lại đi qua `useLive`, chỉ vẽ lại khi giá trị đổi.
+- `Live.act` chỉ có ở đúng một khung hình, nên `Stage.tsx` tự giữ tên việc lại gần một giây.
+- Vạch chờ là animation CSS chạy khi `phase` là `pressed` và `touch` là `both`, dài đúng `APPS_HOLD_MS`; engine không gửi tiến độ. Phần tử mà bị dựng lại giữa chừng
+  thì vạch chạy lại từ đầu. Nó vẫn chạy khi máy bật giảm chuyển động, vì nó là thông tin chứ không phải trang trí.
+- Số giây trong lời văn là `{seconds}`, điền từ `APPS_HOLD_MS`, nên đổi thời gian giữ thì lời tự theo.
+- Vừa bấm xong, tay thoáng ở phase `tracking` như đang nghỉ. Dòng Nghỉ chờ 0,3 giây mới sáng (`ui.css`), bỏ đi là nó nháy sau mỗi cú bấm.
+- Màn hiệu chỉnh và thanh trạng thái dựng DOM một lần rồi chỉ sửa từng phần; dựng lại thì các chuyển động êm đứng khựng, và trình đọc màn hình
+  đọc đi đọc lại một câu.
+- Mã lỗi từ engine (`input.reason`) hiện thẳng ở dòng dưới trạng thái, nên thêm mã mới là phải thêm lời ở cả hai ngôn ngữ. `locales.test.ts` tìm mã trong
+  mã nguồn và kêu nếu thiếu, và kêu cả lời không còn ai dùng.
 - Đổi cấu trúc cấu hình thì tăng `CONFIG_VERSION` và nâng cấp file cũ trong `main/store.ts`. Thứ người dùng đã chỉnh phải còn nguyên.
 
 ## Chấm
 
 ```bash
-npm --prefix tooling run ui                   # khoảng 1 phút; chỉ vài ca: -- live calibration
+npm --prefix tooling run ui                   # khoảng 2 phút; chỉ vài ca: -- live calibration
 ```
 
-Giao diện thật chạy với tiến trình chính giả (`tooling/ui/stub.ts`), nên dựng được mọi trạng thái mà không cần camera hay bàn tay.
-Đường đi thật từ nút bấm tới engine thì có ca `calibrate` và `calibrateCancel` của e2e.
+Giao diện thật chạy với tiến trình chính giả (`tooling/ui/stub.ts`), nên dựng được mọi trạng thái mà không cần camera hay bàn tay. Căn phòng và bàn tay
+trong ảnh là hình vẽ. Đường đi thật từ nút bấm tới engine thì có ca `calibrate` và `calibrateCancel` của e2e.
 
-Script thấy được chỗ bấm nhỏ, chữ bị cắt, bảng vỡ, phần tử lòi ra hay đè nhau. Nó không thấy cái xấu hay cái khó hiểu, và từng báo đạt trong khi
-bảng số đo đang vỡ. Mở vài ảnh trong `tooling/.cache/ui/shots` ra xem rồi hãy nói là xong.
-Ảnh chụp cả trang hẹp hơn bố cục 15 px vì thanh cuộn, nên mép phải hơi cụt trong ảnh chưa phải là lỗi.
+Script thấy được chỗ bấm nhỏ, chữ tràn, phần tử ra ngoài cửa sổ hay đè nhau. Nó không thấy cái xấu hay cái khó hiểu. Mở vài ảnh trong
+`tooling/.cache/ui/shots` ra xem rồi hãy nói là xong.

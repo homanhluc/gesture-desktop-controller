@@ -1,72 +1,80 @@
 import { useEffect, useRef, useState } from 'react';
-import { ENGINES, type Live } from '../../shared/ipc';
-import type { PointerPoint } from '../../shared/points';
-import { Check } from './fields';
-import { BONES, placeOf } from './Glyph';
+import { clamp } from '../../shared/geometry';
+import type { Live } from '../../shared/ipc';
+import { APPS_HOLD_MS, type Touch } from '../../shared/gestures';
+import { Hand, type Pose } from './Hand';
 import { useApp, useLive } from './store';
 
+/** Độ sáng ngoài khoảng này thì model hay mất tay. */
 const LIGHT = { dark: 0.2, bright: 0.82 };
-const INK = '#eef2ea';
-const SIGNAL = '#ff7a45';
-const ZONE = 'rgb(255 122 69 / 16%)';
+/** Cú bấm chỉ dài một khung hình, nên giữ tên nó lại đủ lâu để đọc. */
+const ACT_SHOWN_MS = 900;
+const [INK, BONE, FAINT, SUN] = ['#0c333d', '#f2f8f8', 'rgb(242 248 248 / 35%)', '#ffcf40'];
+/** Đang chụm ba ngón mà chưa kéo: giữ tiếp là chọn ứng dụng, kéo là cuộn. */
+const HOLDING = 'touch.both';
+/** Các đốt xương nối 21 điểm của MediaPipe. */
+const REST_OF_HAND = [[13, 14, 15, 16], [17, 18, 19, 20], [0, 5, 9, 13, 17, 0]];
+const WORKING_FINGERS = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]];
+/** Cỡ nét vẽ dưới đây hợp với hình cao chừng này; hình to nhỏ khác đi thì nét theo. */
+const DRAWN_FOR = 360;
+const [THUMB, INDEX, MIDDLE] = [4, 8, 12];
+const TOUCHING: Record<Touch, readonly number[]> = { index: [THUMB, INDEX], middle: [THUMB, MIDDLE], both: [THUMB, INDEX, MIDDLE] };
 
-function draw(canvas: HTMLCanvasElement, live: Live, point: PointerPoint): void {
+/** Việc tay đang làm ở khung hình này. Chụm ba ngón đã xong việc mà chưa thả thì không còn gì để báo. */
+function doingIn({ phase, touch }: Live): string | null {
+  if (phase === 'paused') return null;
+  if (phase === 'dragging') return 'act.drag';
+  if (phase === 'scrolling') return 'act.scroll';
+  return touch && (touch !== 'both' || phase === 'pressed') ? `touch.${touch}` : null;
+}
+
+function draw(canvas: HTMLCanvasElement, { hand, touch }: Live): void {
   const scale = window.devicePixelRatio;
   const { clientWidth, clientHeight } = canvas;
-  if (canvas.width !== clientWidth * scale) [canvas.width, canvas.height] = [clientWidth * scale, clientHeight * scale];
+  const [width, height] = [Math.round(clientWidth * scale), Math.round(clientHeight * scale)];
+  if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   const g = canvas.getContext('2d')!;
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.clearRect(0, 0, clientWidth, clientHeight);
-  if (live.zone) {
-    g.beginPath();
-    for (const p of live.zone) g.lineTo(p.x * clientWidth, p.y * clientHeight);
-    g.closePath();
-    g.fillStyle = ZONE;
-    g.fill();
-    g.strokeStyle = SIGNAL;
-    g.lineWidth = 2;
-    g.stroke();
-  }
-  if (!live.hand) return;
+  if (!hand) return;
   // Lật gương để tay phải của người dùng nằm bên phải hình.
-  const points = live.hand.map((p) => ({ x: (1 - p.x) * clientWidth, y: p.y * clientHeight }));
-  g.strokeStyle = INK;
-  g.lineWidth = 3;
+  const points = hand.map((p) => ({ x: (1 - p.x) * clientWidth, y: p.y * clientHeight }));
+  const unit = clamp(clientHeight / DRAWN_FOR, 0.6, 1.6);
   g.lineJoin = g.lineCap = 'round';
-  for (const bone of BONES) {
+  const bones = (chains: readonly (readonly number[])[], color: string, lineWidth: number) => {
+    g.strokeStyle = color;
+    g.lineWidth = lineWidth * unit;
     g.beginPath();
-    bone.forEach((i, n) => (n === 0 ? g.moveTo(points[i]!.x, points[i]!.y) : g.lineTo(points[i]!.x, points[i]!.y)));
+    for (const chain of chains) chain.forEach((i, n) => g[n === 0 ? 'moveTo' : 'lineTo'](points[i]!.x, points[i]!.y));
     g.stroke();
-  }
-  g.fillStyle = INK;
-  for (const p of points) {
-    g.beginPath();
-    g.arc(p.x, p.y, 4, 0, Math.PI * 2);
-    g.fill();
-  }
-  const tip = placeOf(points, point);
-  g.fillStyle = g.strokeStyle = SIGNAL;
-  g.beginPath();
-  g.arc(tip.x, tip.y, live.phase === 'pressed' || live.phase === 'dragging' || live.phase === 'switching' ? 12 : 8, 0, Math.PI * 2);
-  g.fill();
-  if (live.hold > 0) {
-    g.lineWidth = 4;
-    g.beginPath();
-    g.arc(tip.x, tip.y, 20, -Math.PI / 2, -Math.PI / 2 + live.hold * Math.PI * 2);
-    g.stroke();
-  }
+  };
+  bones(REST_OF_HAND, FAINT, 3);
+  bones(WORKING_FINGERS, BONE, 5);
+  const touching = touch ? TOUCHING[touch] : [];
+  const dots = (tips: readonly number[], color: string, radius: number) => {
+    g.fillStyle = color;
+    for (const tip of tips) {
+      g.beginPath();
+      g.arc(points[tip]!.x, points[tip]!.y, radius * unit, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+  // Viền vẽ trước cho mọi đầu ngón, để hai đầu ngón đang chạm nhập làm một đốm sáng.
+  dots([THUMB, INDEX, MIDDLE].filter((tip) => !touching.includes(tip)), INK, 11);
+  dots([THUMB, INDEX, MIDDLE].filter((tip) => !touching.includes(tip)), BONE, 8);
+  dots(touching, INK, 18);
+  dots(touching, SUN, 14);
 }
 
-/** Cửa sổ này tự mở luồng hình riêng từ cùng camera, chỉ khi người dùng muốn xem. Hình không đi qua đâu khác. */
+/** Cửa sổ này tự mở luồng hình riêng từ cùng camera. Hình không đi qua đâu khác. */
 function Preview() {
   const video = useRef<HTMLVideoElement>(null);
-  const { state } = useApp();
+  const { state: { camera } } = useApp();
   useEffect(() => {
     let stream: MediaStream | null = null;
     let isClosed = false;
-    const label = state.camera.label;
-    const id = state.camera.devices.find((d) => d.label === label)?.id;
-    navigator.mediaDevices.getUserMedia({ video: { ...(id && { deviceId: { exact: id } }), width: state.camera.width, height: state.camera.height } }).then((opened) => {
+    const id = camera.devices.find((d) => d.label === camera.label)?.id;
+    navigator.mediaDevices.getUserMedia({ video: { ...(id && { deviceId: { exact: id } }), width: camera.width, height: camera.height } }).then((opened) => {
       if (isClosed) return opened.getTracks().forEach((track) => track.stop());
       stream = opened;
       if (video.current) video.current.srcObject = opened;
@@ -75,71 +83,70 @@ function Preview() {
       isClosed = true;
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, [state.camera.label]);
+  }, [camera.label]);
   return <video ref={video} autoPlay muted playsInline />;
 }
 
-const tenth = (v: number) => Math.round(v * 10) / 10;
+/** Tên việc vừa làm hoặc đang làm, ngay trên hình tay. */
+function Doing() {
+  const { t } = useApp();
+  const [act, setAct] = useState<{ name: string; n: number } | null>(null);
+  const holding = useLive(doingIn, null);
+  useEffect(() => {
+    let timer: number | undefined;
+    const stop = window.app.onLive((live) => {
+      if (!live.act) return;
+      const name = `act.${live.act}`;
+      setAct((last) => ({ name, n: (last?.n ?? 0) + 1 }));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(setAct, ACT_SHOWN_MS, null);
+    });
+    return () => { stop(); window.clearTimeout(timer); };
+  }, []);
+  // Vạch chờ phải chạy một mạch từ lúc chụm, nên nó không nhường chỗ cho tên cú bấm ngay trước đó.
+  if (holding === HOLDING) return <p className="doing"><i className="hold" style={{ animationDuration: `${APPS_HOLD_MS}ms` }} /><span>{t(HOLDING)}</span></p>;
+  const name = holding?.startsWith('act.') ? holding : (act?.name ?? holding);
+  // Bấm liền hai lần thì `n` đổi, nên nhãn nảy lại và thấy được là có cú mới.
+  return name && <p key={act?.n} className="doing">{t(name)}</p>;
+}
 
-/** Từng engine mất bao lâu cho một khung hình. Chỉ đọc số khi đang mở. */
-function Engines() {
-  const { state, t } = useApp();
-  const text = useLive((l) => JSON.stringify([...ENGINES.map((e) => l.metrics.engines[e]), { ms: l.metrics.latencyMs, p95: l.metrics.latencyP95 }].map(({ ms, p95 }) => [tenth(ms), tenth(p95)])), '[]');
-  const rows = JSON.parse(text) as [ms: number, p95: number][];
-  const slowest = ENGINES[rows.slice(0, -1).reduce((top, [ms], i) => (ms > rows[top]![0] ? i : top), 0)];
-  const format = (v: number) => `${v.toLocaleString(state.config.language)} ms`;
+function View() {
+  const { state: { camera: { width, height } }, t } = useApp();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [light, setLight] = useState<'dark' | 'bright' | null>(null);
+  useEffect(() => window.app.onLive((live) => {
+    if (canvas.current) draw(canvas.current, live);
+    if (live.brightness !== null) setLight(live.brightness < LIGHT.dark ? 'dark' : live.brightness > LIGHT.bright ? 'bright' : null);
+  }), []);
   return (
-    <table className="engines">
-      <thead><tr><td /><th scope="col">{t('metrics.typical')}</th><th scope="col">{t('metrics.slow')}</th></tr></thead>
-      <tbody>
-        {[...ENGINES, 'total' as const].map((name, i) => rows[i] && (
-          <tr key={name} className={name === slowest ? 'slowest' : undefined}>
-            <th scope="row">{t(name === 'total' ? 'metrics.total' : `engine.${name}`)}{name === slowest && <em>{t('metrics.slowest')}</em>}</th>
-            <td>{format(rows[i][0])}</td><td>{format(rows[i][1])}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="view" style={{ '--ratio': width / height || 16 / 9 } as object}>
+      <Preview />
+      <canvas ref={canvas} />
+      <Doing />
+      {light && <p className="advice" role="status">{t(`camera.${light}`)}</p>}
+    </div>
   );
 }
 
-export function Stage() {
-  const { state, profile, t } = useApp();
-  const { enabled: hasPointer, mode, point } = profile.pointer;
-  const [hasPreview, setPreview] = useState(true);
-  const [hasNumbers, setNumbers] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const label = useLive((l) => (l.label ? `${l.label}|${Math.round(l.confidence * 20) * 5}` : ''), '');
-  const line = useLive((l) => [l.metrics.fps, l.metrics.engines.vision.ms, l.metrics.latencyMs].map((v) => v.toFixed(0)).join('|'), '');
-  const [light, setLight] = useState<number | null>(null);
-  useEffect(() => window.app.onLive((live) => {
-    if (canvas.current) draw(canvas.current, live, point);
-    if (live.brightness !== null) setLight(Math.round(live.brightness * 20) / 20);
-  }), [point]);
+/** Từng thông báo một: bấm xong cái này mới hiện cái trước nó. */
+function Notice() {
+  const { state: { notices }, t } = useApp();
+  const notice = notices.at(-1);
+  return notice && (
+    <div className="notice" role="status">
+      <p>{t(`notice.${notice.code}`, { detail: notice.detail ?? '', seconds: APPS_HOLD_MS / 1000 })}</p>
+      <button type="button" onClick={() => void window.app.dismissNotice(notice.id)}>{t('action.dismiss')}</button>
+    </div>
+  );
+}
 
-  const isRunning = state.camera.status === 'running';
-  const [gesture, confidence] = label.split('|');
-  const [fps, inference, latency] = line.split('|');
-  const advice = light === null ? null : light < LIGHT.dark ? 'camera.dark' : light > LIGHT.bright ? 'camera.bright' : null;
+/** Đang chạy thì là hình camera; không thì là hình thế tay, đổi theo việc đang trỏ tới trong phần hướng dẫn. */
+export function Stage({ pose }: { pose: Pose }) {
+  const { state: { camera } } = useApp();
   return (
-    <section className="stage" aria-label={t('camera.choose')}>
-      <div className="view" style={{ aspectRatio: isRunning ? state.camera.width / state.camera.height : 16 / 9 }}>
-        {isRunning && hasPreview && <Preview />}
-        <canvas ref={canvas} hidden={!isRunning} />
-        {!isRunning && <p className="empty">{t(`camera.${state.camera.status}`)}</p>}
-        {isRunning && gesture && <p className="label">{t(`gesture.${gesture}`)} <b>{confidence}%</b></p>}
-        {isRunning && advice && <p className="advice">{t(advice)}</p>}
-      </div>
-      <footer>
-        {isRunning && hasPointer && mode === 'absolute' && <p>{t('calibration.zone')}</p>}
-        <Check label={t('camera.preview')} value={hasPreview} onChange={setPreview} />
-        {isRunning && fps && (
-          <details onToggle={(e) => setNumbers(e.currentTarget.open)}>
-            <summary>{t('metrics.line', { fps, inference: inference!, latency: latency! })}</summary>
-            {hasNumbers && <Engines />}
-          </details>
-        )}
-      </footer>
-    </section>
+    <div className="stage">
+      {camera.status === 'running' ? <View /> : <Hand pose={pose} />}
+      <Notice />
+    </div>
   );
 }

@@ -1,34 +1,40 @@
 # pointer: chỗ bàn tay ra chỗ con trỏ
 
-Mọi thông số tính theo "quãng chuẩn": quãng đầu ngón trỏ đi được khi tì khuỷu tay và chỉ xoay cổ tay. Đổi điểm dẫn hay hiệu chỉnh tầm tay
-chỉ đổi phép quy về quãng chuẩn (`range.ts`), phần làm mượt và ngắm mịn giữ nguyên.
+Con trỏ bám theo tâm bàn tay trong một vùng phủ vừa màn đang điều khiển. Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để
+tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" (`REACH`): đổi tầm tay chỉ đổi phép quy về quãng chuẩn trong `range.ts`.
 
-## Các số kéo nhau
+## Ba lời hứa
 
-`node tooling/score.mjs` in năm số của engine này: tầm tay, cổ tay phải đi, con trỏ tới nơi muộn bao lâu, lắc khi tay yên, bấm lệch.
-Tăng độ nhạy thì tay đi ngắn hơn nhưng lắc và bấm lệch tăng theo. Tăng `smoothing` thì bớt lắc nhưng con trỏ tới nơi muộn. `PRECISION` cho con trỏ đi ít
-hơn lúc nhích chậm: ngắm dễ hơn, đổi lại cổ tay phải đi nhiều hơn. Chấm xong mà chỉ một số tốt lên thì thường là số khác đang trả giá.
+1. **Tay không đi thì con trỏ không đi.** Giơ tay lên, mở nắm tay, đặt tay chỗ khác: con trỏ ở yên. Phần lệch giữa chỗ nó đứng với chỗ tay đang chỉ chỉ được trả
+   lúc tay đi nhanh (`CATCH_UP`), sao cho tay tới hết tầm là con trỏ cũng tới mép. Tay chậm là đang ngắm: hai trục chung một hệ số, đi đúng hướng tay.
+2. **Bấm là trúng chỗ đang ngắm.** Chạm rồi thì lùi về chỗ trước lúc ngón khép (`settle.ts`). Nhả rồi thì con trỏ còn ở đó cho tới khi tay đi hẳn (`HOLD`).
+3. **Tới mép thì chạm đúng pixel cuối**, vì góc nóng và thanh ẩn nằm ở đó. Tay đi quá tầm thì kéo cả vùng theo, nên quay lại là con trỏ rời mép ngay.
 
-Quãng mặc định của từng điểm (`TRAVEL` trong `range.ts`) đo trên tay của một người. Người khác thấy phải với thì hiệu chỉnh tầm tay trước khi sửa code.
+## Đường đi của một khung hình
 
-## Vì sao làm vậy
-
-- **Mặc định dẫn bằng tâm bàn tay.** Ngón cái tham gia mọi cú chạm nên dẫn bằng nó thì bấm là kéo con trỏ đi. Số so sánh ở `decisions.md`.
-- **Vẫn dẫn bằng ngón được**, nhờ khép ngón thì chỉ ghìm phần ngón chứ không ghìm cả bàn tay (`control.ts`). Ghìm cả bàn tay thì lần nào khép ngón
-  con trỏ cũng khựng, và không kéo thả được. Riêng ngón cái còn bị ghìm suốt lúc bàn tay đứng yên (`FLEX`).
-- **Chạm rồi thì lùi về chỗ trước lúc khép** (`settle.ts`). Bỏ bước lùi, dẫn bằng ngón cái: bấm lệch p50 4,6 lên 12,1 px, p95 44 lên 85 px.
-- **Vùng điều khiển đi theo chỗ đặt tay** (`cursor.ts`, `origin`), không cố định trong khung hình. Nhờ vậy nằm, ngồi, hay để tay thấp đều dùng được.
-- **Đầu ngón ra ngoài khung hình một chút thì con trỏ vẫn đi**, chỉ dừng khi lòng bàn tay ra ngoài. MediaPipe vẫn đoán đủ mượt phần khuất.
-- **Tới mép thì phải chạm đúng pixel cuối**, vì góc nóng và thanh ẩn nằm ở đó.
+`stepCursor`: lọc nhiễu (`oneEuro.ts`), vùng chết, chỗ đặt tay (`aim`), rồi quãng đi (`followHand`). `session.ts` lùi về chỗ ngắm nếu vừa chạm, rồi `lookAhead` vẽ con
+trỏ đi trước một khung hình để bù trễ. `position` là chỗ thật và là chỗ bấm; phần đi trước (`ahead`) chỉ để vẽ. `engines/device/glide.ts` kéo con
+trỏ thật theo như lò xo, mỗi bước 8 ms.
 
 ## Bắt đầu ở đâu
 
 | Triệu chứng | Chỗ |
 |---|---|
-| rung lúc ngắm | `PRECISION`, `DEAD_ZONE_PALMS`, `cutoffFor` trong `cursor.ts` |
-| trễ, ì | `BETA` và `cutoffFor` trong `cursor.ts`; còn khựng theo nhịp camera thì là `engines/device/glide.ts` |
-| bấm lệch, con trỏ trôi lúc chạm | `trackControl` trong `control.ts`, `MAX_REWIND` trong `settle.ts` |
-| phải với tay, mỏi cổ tay | `range.ts`, `PRECISION` trong `cursor.ts`, `EASE` trong `calibration.ts` |
-| khựng giữa chừng rồi đi tiếp | thường là engine `gesture` tưởng tay đã đổi thế: `POINTING` trong `gesture.ts` |
+| rung lúc ngắm | `PRECISION`, `DEAD_ZONE_PALMS`, `FILTER` trong `cursor.ts` |
+| trễ | `FILTER`, `lookAhead` trong `cursor.ts` |
+| khựng theo nhịp camera | `SPRING_MS` trong `engines/device/glide.ts` |
+| ì, đưa tay chậm mà con trỏ tới thiếu | giảm `PRECISION.fullSpeed`; ngắm đích nhỏ sẽ khó hơn |
+| bấm lệch | `NOISE` và `MAX_REWIND` trong `settle.ts` |
+| trôi sau khi bấm, hoặc ngược lại là dính sau khi bấm | `HOLD` trong `cursor.ts` |
+| phải với tay, mỏi cổ tay | hiệu chỉnh tầm tay trước, rồi mới tới `range.ts`, `PRECISION`, `EASE` trong `calibration.ts` |
+| sau khi nghỉ con trỏ chạy nhanh hay chậm bất thường | `CATCH_UP`, `LANDING` trong `cursor.ts` |
 
-Chấm một điểm dẫn khác: `node tooling/score.mjs --point thumb`.
+## Đo
+
+- `node tooling/score/aiming.mjs [app/src cần chấm ...]`: một người dùng mô phỏng nhìn con trỏ trễ 170 ms rồi chỉnh tay tới đích, trên nhiễu của tay thật lúc giữ yên. Dùng số
+  này để **chọn**. Đổi mẫu ngẫu nhiên thì trung bình xê dịch chừng 2–4%, nên hơn kém nhau dưới mức đó thì coi như bằng. Chỉ để so các bản, không phải thời gian của người thật.
+- `node tooling/score/pointer.mjs [app/src cần chấm ...]`: phát lại bản ghi, dùng làm **hàng rào**. Nó từng khen một bản làm ngắm đích nhỏ kém đi, nên đừng chọn chỉ theo nó.
+
+- "Lắc" ở mức 95% vẫn cao vì trong nửa giây đó tay thật có xê dịch tới 0,05 lòng bàn tay, tức khoảng 70 px. Nhìn số giữa.
+- "Bấm lệch" ở mức 95% là những cú bấm lúc con trỏ còn đang chạy, nên chỗ đang ngắm là chỗ nào cũng không rõ. Tay đã dừng rồi mới bấm thì 90% số cú lệch không quá 6 px.
+- Bản ghi cho biết tay đi đâu chứ không cho biết người dùng nhìn thấy gì: họ đã chỉnh tay theo con trỏ của bản cũ. `aiming.mjs` bù một phần chỗ đó; chắc chắn thì vẫn phải nhờ họ dùng thử.

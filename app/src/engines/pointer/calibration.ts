@@ -1,6 +1,6 @@
-import { isUsableRange } from '../../shared/config';
+import { isUsableRange, type Range } from '../../shared/config';
 import { clamp, distance, type Point } from '../../shared/geometry';
-import { shareOf, type Range } from './range';
+import { shareOf } from './range';
 
 /** Các bước hiệu chỉnh: tay nghỉ, rồi đưa tay về bốn phía tới chỗ còn dễ chịu. */
 export const CALIBRATION_STEPS = ['rest', 'left', 'right', 'up', 'down'] as const;

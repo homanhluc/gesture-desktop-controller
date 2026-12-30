@@ -24,7 +24,8 @@ Kẹt một nút là người dùng mất quyền dùng chuột của chính h�
 |---|---|
 | mất tay quá 150 ms | engine `gesture` báo `isLost`, `action` buông thứ đang giữ |
 | camera hoặc cửa sổ engine đứng 250 ms | `main/controller.ts` phát khung hình trống |
-| tạm dừng, dừng, đổi màn, đổi chế độ, hiệu chỉnh, rút màn hình | `InputController.releaseAll()` |
+| tạm dừng, dừng (kể cả bằng phím tắt), đổi màn, đổi tầm tay, hiệu chỉnh, rút màn hình | `InputController.releaseAll()` |
+| lệnh nhả cũng bị từ chối (Windows chặn lúc đang ở cửa sổ quyền admin) | `InputController` vẫn nhớ nút đó: canh chừng còn biết, bật lại thì nhả |
 | gửi lệnh bị lỗi, lỗi không bắt được | `InputController` nhả rồi báo lỗi |
 | app bị giết | X11, Windows, macOS: tiến trình canh chừng `guard.ts`. Wayland: đóng D-Bus là compositor tự nhả |
 
@@ -34,7 +35,10 @@ Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để 
 
 - **Portal xử lý mỗi lời gọi ở một luồng riêng**, hai lệnh gửi liền nhau có thể tới ngược thứ tự. Đo 150 lần: di chuột rồi bấm đúng chỗ 0 lần, Ctrl+C đúng
   73 lần. Xếp hàng chờ nhau (`notify` trong `portal.ts`): 150 và 149. Lệnh mới nào cũng phải đi qua hàng đó.
-- **GNOME: Super+Tab đổi ứng dụng, Alt+Tab đổi cửa sổ.** macOS là Cmd+Tab, chỗ khác Alt+Tab. Chọn ở `switchKeyOf`.
+- **Cuộn (`scroll`) chỉ dọc, tính bằng nấc con lăn, số dương là xuống.** X11 (XTEST chỉ có nút 4/5 nguyên nấc), Windows (120 đơn vị một nấc)
+  và macOS (40 điểm ảnh một nấc) cộng dồn phần lẻ; portal gửi thẳng số lẻ, 10 đơn vị một nấc.
+- **Mở chỗ chọn ứng dụng (`openApps`) là một cú nhấn rồi nhả ngay**, không giữ phím nào: Super trên Linux và Windows, Ctrl+mũi tên lên trên macOS.
+  Nhấn lỗi giữa chừng vẫn phải gửi cú nhả. Trên macOS phím mũi tên kèm thêm cờ Fn như phím thật (**Not tested** trên máy thật).
 - **Wayland không cho app đăng ký phím tắt toàn hệ thống.** App thêm phím vào cài đặt bàn phím của GNOME khi người dùng bấm nút, không tự làm.
 - **Trên Wayland cửa sổ app chạy qua XWayland** (`--ozone-platform=x11`), vì chỉ ở đó nó mới tự đặt vị trí và nằm trên cùng được. Chuột vẫn đi qua portal.
 - **Wayland không cho đọc vị trí chuột.** App chỉ biết con trỏ ở đâu lúc nó đi qua cửa sổ của app, còn lại tự nhớ chỗ mình vừa đặt.

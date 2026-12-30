@@ -1,25 +1,49 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { displayAt, type Display } from '../src/engines/pointer/topology';
-import { Controller, STALL_MS } from '../src/main/controller';
 import { InputController } from '../src/engines/device/controller';
 import { InputError, type InputAdapter } from '../src/engines/device/types';
+import type { HandSample } from '../src/engines/gesture';
+import { displayAt, type Display } from '../src/engines/pointer/topology';
+import { Controller, STALL_MS } from '../src/main/controller';
 import { MetricsWindow } from '../src/main/metrics';
-import type { Config } from '../src/shared/config';
+import { defaultConfig, type Config, type Range } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
-import type { CalibrationView, EngineCommand, NoticeCode } from '../src/shared/ipc';
-import { defaultConfig } from '../src/main/store';
+import type { CalibrationView, EngineCommand } from '../src/shared/ipc';
 import { layout, LAYOUTS } from './displays';
-import { Player } from './player';
 
 const REAL = LAYOUTS['bố cục máy thật']!;
+const ASPECT = 16 / 9;
+const FRAME_MS = 33;
+/** Chiều dài lòng bàn tay, theo chiều cao khung hình. */
+const PALM = 0.15;
+
+/** open: xoè, không ngón nào chạm. index, middle, both: đầu ngón cái tới chạm. fist: nắm lại nghỉ. */
+type Pose = 'open' | 'index' | 'middle' | 'both' | 'fist';
+const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
+
+/**
+ * Bàn tay dựng theo đúng những gì engine đo: toạ độ tính bằng lòng bàn tay, gốc ở cổ tay, x sang phải của người dùng, y xuống dưới.
+ * `at` là chỗ cổ tay trong khung hình đã lật gương.
+ */
+function handAt(pose: Pose, at: Point): HandSample {
+  // Chụm ba thì hai đầu ngón sát nhau, bình thường thì tách ra để ngón này chạm không tính cho ngón kia.
+  const [index, middle] = pose === 'both' ? [-0.15, -0.05] : [-0.35, 0];
+  const heights = pose === 'fist' ? [-1.5, -1.2, -0.9] : [-1.5, -1.8, -2];
+  const points = Array.from({ length: 21 }, (): [number, number] => [0, 0]);
+  [points[5], points[9], points[13], points[17]] = [[-0.3, -1], [0, -1], [0.2, -1], [0.4, -1]];
+  points[4] = THUMB[pose];
+  heights.forEach((y, i) => { [points[6 + i], points[10 + i]] = [[index, y], [middle, y]]; });
+  return {
+    side: 'Right', label: 'None', score: 1,
+    landmarks: points.map(([x, y]) => ({ x: 1 - (at.x * ASPECT + x * PALM) / ASPECT, y: at.y + y * PALM, z: 0 })),
+    world: points.map(([x, y]) => ({ x: x * 0.1, y: y * 0.1, z: 0 })),
+  };
+}
 
 /** Hệ điều hành giả ghi lại đúng những gì app gửi ra; đồng hồ đi theo khung hình. */
 class Rig {
   readonly sent: string[] = [];
   readonly guarded: string[][] = [];
   readonly engine: EngineCommand[] = [];
-  readonly notices: NoticeCode[] = [];
-  readonly switched: string[] = [];
   calibration: CalibrationView | null = null;
   config: Config = defaultConfig();
   displays: readonly Display[] = REAL;
@@ -28,40 +52,70 @@ class Rig {
   grant: Promise<void> = Promise.resolve();
   readonly input: InputController;
   readonly controller: Controller;
-  readonly player: Player;
+  private t = 1000;
+  private pose: Pose = 'open';
+  private at: Point = { x: 0.5, y: 0.75 };
 
-  constructor(profile?: string, at: Point = { x: 0.5, y: 0.5 }) {
-    if (profile) this.config = { ...this.config, profileId: profile };
+  constructor() {
     const adapter: InputAdapter = {
       backend: 'x11', start: () => this.grant, stop: async () => {}, position: () => this.mouse,
       move: (p) => { if (this.isBroken) throw new InputError('error', 'hỏng'); this.mouse = p; this.sent.push('move'); },
       button: (b, isDown) => { this.sent.push(`${b}:${isDown ? 'xuống' : 'lên'}`); },
-      scroll: () => { this.sent.push('scroll'); }, key: (k, isDown) => { this.sent.push(`${k}:${isDown ? 'xuống' : 'lên'}`); }, media: (k) => { this.sent.push(k); },
+      openApps: () => { this.sent.push('apps'); },
     };
-    this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {}, 'Super');
+    this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {});
     this.controller = new Controller({
-      input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (c) => { this.config = c; }, displays: () => this.displays, pointer: () => null, now: () => Date.now(),
+      input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (next) => this.apply(next), displays: () => this.displays, pointer: () => null, now: () => Date.now(),
       out: {
-        engine: (c) => { this.engine.push(c); }, stateChanged: () => {}, live: () => {}, frame: () => {}, switched: (d) => { this.switched.push(d.id); },
-        calibration: (v) => { this.calibration = v; }, notice: (n) => { this.notices.push(n); }, log: () => {},
+        engine: (c) => { this.engine.push(c); }, stateChanged: () => {}, live: () => {}, frame: () => {},
+        calibration: (v) => { this.calibration = v; }, log: () => {},
       },
     });
-    this.player = new Player({ profile: this.config.profiles[0]!, at });
-    const advance = this.player.feed.bind(this.player);
-    this.player.feed = (hands) => {
-      advance(hands);
-      vi.advanceTimersByTime(33);
-      this.controller.onEngine({ type: 'frame', frame: { t: this.player.t, arrivedAt: Date.now(), aspect: 16 / 9, hands: [...hands], inferenceMs: 10, brightness: null } });
-    };
   }
-  camera(status: 'running' | 'lost' | 'denied') { this.controller.onEngine({ type: 'camera', status, label: 'cam', width: 1280, height: 720, fps: 30, detail: null, id: 'cam' }); }
+
+  /** Đổi cài đặt như main/index làm. */
+  apply(next: Config) {
+    const before = this.config;
+    this.config = next;
+    this.controller.configChanged(before, next);
+  }
+  change(change: Partial<Config>) { this.apply({ ...this.config, ...change }); }
+
+  camera(status: 'running' | 'lost' | 'denied') { this.controller.onEngine({ type: 'camera', status, label: 'cam', width: 1280, height: 720, fps: 30, detail: null }); }
+
+  private feed(hands: HandSample[]) {
+    this.t += FRAME_MS;
+    vi.advanceTimersByTime(FRAME_MS);
+    this.controller.onEngine({ type: 'frame', frame: { t: this.t, arrivedAt: Date.now(), aspect: ASPECT, hands, inferenceMs: 10, brightness: null } });
+  }
+  /** Giữ một thế tay, tuỳ chọn vừa giữ vừa đưa tay tới `to`. */
+  show(pose: Pose, ms: number, to: Point = this.at) {
+    const from = this.at;
+    const count = Math.max(1, Math.round(ms / FRAME_MS));
+    for (let i = 1; i <= count; i++) {
+      const k = i / count;
+      this.feed([handAt(pose, { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k })]);
+    }
+    [this.pose, this.at] = [pose, to];
+    return this;
+  }
+  hold(ms: number) { return this.show(this.pose, ms); }
+  move(to: Point, ms: number) { return this.show(this.pose, ms, to); }
+  lose(ms: number) {
+    for (let t = 0; t < ms; t += FRAME_MS) this.feed([]);
+    return this;
+  }
+  /** Tay đứng yên một nhịp rồi mới chạm: engine bỏ qua cú chạm lúc cả bàn tay còn đang lao đi. */
+  tap(pose: Pose) { return this.hold(200).show(pose, 130).show('open', 200); }
+  /** Chạm ngón trỏ, giữ cho tới lúc nhấn xuống, rồi mới đưa tay đi. */
+  drag(to: Point) { return this.hold(200).show('index', 400).move(to, 300); }
+
   async on() {
     await this.controller.start();
     this.camera('running');
-    this.player.to('point').hold(600);
-    return this;
+    return this.show('open', 600);
   }
-  get buttons() { return this.sent.filter((s) => s.startsWith('left') || s.startsWith('right')); }
+  get buttons() { return this.sent.filter((s) => s !== 'move'); }
 }
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }); });
@@ -69,19 +123,30 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('[A1] bật và tắt', () => {
   it('chưa bật thì khung hình không điều khiển gì và camera không được mở', () => {
-    const rig = new Rig();
-    rig.player.to('point').hold(500).to('pinch').hold(200);
+    const rig = new Rig().show('open', 500).show('index', 200);
     expect(rig.sent).toEqual([]);
     expect(rig.engine).toEqual([]);
   });
 
   it('bật thì mở camera, di chuyển và bấm được; tắt thì đóng camera', async () => {
     const rig = await new Rig().on();
-    rig.player.move({ x: 0.6, y: 0.5 }, 300).to('pinch').hold(150).to('point').hold(200);
+    rig.move({ x: 0.6, y: 0.75 }, 300).tap('index');
     expect(rig.sent).toContain('move');
     expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
     await rig.controller.stop();
-    expect(rig.engine.map((c) => c.type)).toEqual(['start', 'stop']);
+    expect(rig.engine).toEqual([{ type: 'start', cameraId: null }, { type: 'stop' }]);
+  });
+
+  it('ngón giữa là chuột phải, chụm ba là mở chỗ chọn ứng dụng, nắm tay hay hạ tay không sinh thao tác', async () => {
+    const rig = await new Rig().on();
+    rig.tap('middle');
+    expect(rig.buttons).toEqual(['right:xuống', 'right:lên']);
+    rig.sent.length = 0;
+    rig.hold(600).tap('both');
+    expect(rig.buttons).toEqual(['apps']);
+    rig.sent.length = 0;
+    rig.show('fist', 1000).lose(1000);
+    expect(rig.buttons).toEqual([]);
   });
 
   it('không có quyền điều khiển thì không bật camera', async () => {
@@ -117,63 +182,81 @@ describe('[A1] bật và tắt', () => {
     expect(rig.engine.map((c) => c.type)).toEqual(['start']);
   });
 
-  it('chế độ thử: xử lý đủ nhưng không gửi gì ra hệ điều hành', () => {
-    const rig = new Rig();
-    rig.controller.test();
-    rig.camera('running');
-    rig.player.to('point').hold(500).move({ x: 0.7, y: 0.5 }, 300).to('pinch').hold(200);
-    expect(rig.sent).toEqual([]);
+  it('tạm dừng thì không gửi gì, bật lại thì điều khiển tiếp', async () => {
+    const rig = await new Rig().on();
+    rig.controller.toggle();
+    rig.sent.length = 0;
+    rig.move({ x: 0.6, y: 0.75 }, 300).tap('index').tap('both');
+    expect([rig.controller.mode, rig.sent]).toEqual(['paused', []]);
+    rig.controller.toggle();
+    rig.hold(600).tap('index');
+    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
   });
 });
 
 describe('[S1][S2][S3] luôn nhả chuột', () => {
   const dragging = async () => {
     const rig = await new Rig().on();
-    rig.player.to('pinch').hold(120).move({ x: 0.7, y: 0.5 }, 300);
+    rig.drag({ x: 0.7, y: 0.75 });
     expect(rig.buttons).toEqual(['left:xuống']);
     return rig;
   };
+  const RELEASED = ['left:xuống', 'left:lên'];
 
-  it('dừng khẩn cấp nhả ngay trong cùng một nhịp, trước mọi việc khác', async () => {
+  it('phím tắt dừng nhả ngay trong cùng một nhịp, trước mọi việc khác', async () => {
     const rig = await dragging();
-    void rig.controller.emergencyStop();
+    void rig.controller.stop();
     expect(rig.sent.at(-1)).toBe('left:lên');
     expect(rig.controller.mode).toBe('off');
-    await vi.runAllTimersAsync();
-    expect(rig.notices).toContain('emergencyStopped');
+  });
+
+  it('mất tay: nhả sau một quãng ngắn, còn hụt một khung hình thì không', async () => {
+    const rig = await dragging();
+    rig.lose(66);
+    expect(rig.buttons).toEqual(['left:xuống']);
+    rig.lose(200);
+    expect(rig.buttons).toEqual(RELEASED);
   });
 
   it('engine treo, không còn khung hình: tự nhả trong nửa giây', async () => {
     const rig = await dragging();
     vi.advanceTimersByTime(STALL_MS + 250);
-    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    expect(rig.buttons).toEqual(RELEASED);
   });
 
-  it('mất camera: nhả ngay; camera quay lại mà tay vẫn chụm thì không nhấn lại', async () => {
+  it('mất camera: nhả ngay; camera quay lại mà ngón vẫn chạm thì không nhấn lại', async () => {
     const rig = await dragging();
     rig.camera('lost');
-    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    expect(rig.buttons).toEqual(RELEASED);
     expect(rig.controller.status).toBe('cameraDisconnected');
     rig.camera('running');
-    rig.player.hold(1500);
-    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
-    expect(rig.notices).toContain('cameraRecovered');
+    rig.hold(1500);
+    expect(rig.buttons).toEqual(RELEASED);
   });
 
-  it('tạm dừng bằng phím tắt: nhả ngay; bật lại mà tay vẫn chụm thì không nhấn lại', async () => {
+  it('tiến trình engine chết: nhả ngay; hỏng quá nhiều lần thì tắt hẳn', async () => {
+    const rig = await dragging();
+    rig.controller.onEngineCrash(true);
+    expect(rig.buttons).toEqual(RELEASED);
+    expect(rig.engine.map((c) => c.type)).toEqual(['start', 'start']);
+    rig.controller.onEngineCrash(false);
+    expect([rig.controller.mode, rig.controller.status]).toEqual(['off', 'error']);
+  });
+
+  it('tạm dừng bằng phím tắt: nhả ngay; bật lại mà ngón vẫn chạm thì không nhấn lại', async () => {
     const rig = await dragging();
     rig.controller.toggle();
-    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    expect(rig.buttons).toEqual(RELEASED);
     rig.controller.toggle();
-    rig.player.hold(1500);
-    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    rig.hold(1500);
+    expect(rig.buttons).toEqual(RELEASED);
   });
 
   it('rút màn hình khi đang kéo: nhả ngay, không chờ khung hình kế tiếp', async () => {
     const rig = await dragging();
     rig.displays = layout('eDP-1 1920x1200+0+0 primary');
     rig.controller.displaysChanged();
-    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    expect(rig.buttons).toEqual(RELEASED);
   });
 
   it('canh chừng được báo trước khi nhấn và sau khi nhả', async () => {
@@ -183,103 +266,124 @@ describe('[S1][S2][S3] luôn nhả chuột', () => {
     expect(rig.guarded.at(-1)).toEqual([]);
   });
 
-  it('hệ điều hành từ chối lệnh: báo lỗi chứ không làm sập vòng lặp', async () => {
-    const rig = await new Rig().on();
+  it('hệ điều hành từ chối lệnh: báo lỗi chứ không làm sập vòng lặp, và vẫn nhả', async () => {
+    const rig = await dragging();
     rig.isBroken = true;
-    rig.player.move({ x: 0.7, y: 0.5 }, 300);
+    rig.move({ x: 0.4, y: 0.75 }, 300);
     expect(rig.controller.status).toBe('error');
-  });
-});
-
-describe('[B6] tạm dừng bằng cử chỉ', () => {
-  it('giữ bàn tay xoè lâu chỉ đổi trạng thái một lần', async () => {
-    const rig = await new Rig().on();
-    rig.player.to('palm').hold(5000);
-    expect(rig.controller.mode).toBe('paused');
-    rig.sent.length = 0;
-    rig.player.to('point').hold(500).move({ x: 0.7, y: 0.5 }, 300).to('pinch').hold(200);
-    expect(rig.sent).toEqual([]);
-    rig.player.to('point').hold(300).to('palm').hold(1800);
-    expect(rig.controller.mode).toBe('on');
+    expect(rig.buttons).toEqual(RELEASED);
   });
 });
 
 describe('dùng chung với chuột thật', () => {
-  const awayAndBack = async (mode: 'absolute' | 'relative') => {
-    const rig = new Rig();
-    rig.config = { ...rig.config, profiles: rig.config.profiles.map((p) => ({ ...p, pointer: { ...p.pointer, mode } })) };
-    await rig.on();
-    expect(rig.controller.targetId).toBe('eDP-1');
-    rig.player.lose(600);
-    rig.mouse = { x: 2400, y: 900 };
-    rig.player.lose(100).to('point', 33).hold(500).move({ x: 0.505, y: 0.5 }, 66);
-    return rig;
-  };
-
-  it('tay rời đi, người dùng đưa chuột thật sang màn khác: tay quay lại điều khiển màn đó', async () => {
-    const rig = await awayAndBack('absolute');
-    expect(rig.controller.targetId).toBe('DP-1');
-    expect(displayAt(REAL, rig.mouse)?.id).toBe('DP-1');
-  });
-
-  it('kiểu touchpad: đi tiếp từ đúng chỗ con trỏ thật đang đứng', async () => {
-    const rig = await awayAndBack('relative');
-    expect(Math.hypot(rig.mouse.x - 2400, rig.mouse.y - 900)).toBeLessThan(80);
+  it('tay rời đi, người dùng đưa chuột thật chỗ khác: tay quay lại thì con trỏ thật về đúng chỗ app đang tính', async () => {
+    const rig = await new Rig().on();
+    rig.move({ x: 0.55, y: 0.75 }, 300).hold(300);
+    const before = rig.mouse;
+    rig.lose(600);
+    rig.mouse = { x: 300, y: 1800 };
+    rig.lose(100).hold(600);
+    // Con trỏ được phép lệch chỗ tay chỉ một quãng ngắm mịn (chừng 0,2 lòng bàn tay).
+    expect(Math.hypot(rig.mouse.x - before.x, rig.mouse.y - before.y)).toBeLessThan(300);
+    expect(Math.hypot(before.x - 300, before.y - 1800)).toBeGreaterThan(600);
   });
 });
 
 describe('[C3][C4] chọn màn', () => {
-  const withMode = (rig: Rig, displays: Partial<Config['profiles'][number]['displays']>) => {
-    const before = rig.config;
-    rig.config = { ...before, profiles: before.profiles.map((p) => (p.id === before.profileId ? { ...p, displays: { ...p.displays, ...displays } } : p)) };
-    rig.controller.configChanged(before, rig.config);
-  };
+  const on = (rig: Rig) => displayAt(REAL, rig.mouse)?.id;
 
-  it('đổi màn mục tiêu trong cài đặt khi đang chạy có hiệu lực ngay', async () => {
+  it('đổi màn trong cài đặt khi đang chạy có hiệu lực ngay', async () => {
     const rig = await new Rig().on();
-    withMode(rig, { mode: 'single', target: 'DP-1' });
-    rig.player.move({ x: 0.6, y: 0.5 }, 300);
-    expect(rig.controller.targetId).toBe('DP-1');
-    withMode(rig, { mode: 'single', target: 'HDMI-1' });
-    rig.player.move({ x: 0.5, y: 0.5 }, 300);
-    expect(rig.controller.targetId).toBe('HDMI-1');
-    expect(rig.mouse.y).toBeGreaterThanOrEqual(554);
-    expect(rig.mouse.y).toBeLessThan(1634);
+    rig.move({ x: 0.55, y: 0.75 }, 200);
+    expect(on(rig)).toBe('eDP-1');
+    for (const id of ['DP-1', 'HDMI-1']) {
+      rig.change({ displayId: id });
+      rig.move({ x: 0.5, y: 0.75 }, 200).move({ x: 0.55, y: 0.75 }, 200);
+      expect(on(rig)).toBe(id);
+    }
   });
 
-  it('bấm chọn màn trong app: con trỏ sang giữa màn đó và có phản hồi', async () => {
+  it('đổi màn khi đang kéo thì nhả', async () => {
     const rig = await new Rig().on();
-    withMode(rig, { mode: 'switching' });
-    rig.player.hold(100);
-    rig.controller.selectDisplay('DP-1');
-    rig.player.hold(200);
-    expect(rig.switched).toEqual(['DP-1']);
-    expect(rig.controller.targetId).toBe('DP-1');
+    rig.drag({ x: 0.6, y: 0.75 });
+    rig.change({ displayId: 'DP-1' });
+    rig.hold(100);
+    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+  });
+
+  it('màn đang chọn bị rút thì về màn chính', async () => {
+    const rig = new Rig();
+    rig.change({ displayId: 'DP-1' });
+    await rig.on();
+    rig.move({ x: 0.55, y: 0.75 }, 200);
+    expect(on(rig)).toBe('DP-1');
+    rig.displays = REAL.filter((d) => d.id !== 'DP-1');
+    rig.controller.displaysChanged();
+    rig.move({ x: 0.5, y: 0.75 }, 200).move({ x: 0.55, y: 0.75 }, 200);
+    expect(on(rig)).toBe('eDP-1');
+  });
+});
+
+describe('đổi cài đặt khi đang chạy', () => {
+  const RANGE: Range = { right: { x: 1.3, y: 0 }, down: { x: 0, y: 0.5 }, rest: { x: 0.2, y: 0.2 } };
+
+  it('đổi tầm tay: nhả nút, con trỏ bắt đầu lại từ chỗ nghỉ mới', async () => {
+    const rig = await new Rig().on();
+    rig.drag({ x: 0.6, y: 0.75 });
+    rig.change({ range: RANGE });
+    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    rig.show('open', 600);
+    const { x, y, width, height } = REAL.find((d) => d.isPrimary)!.pixels;
+    expect(rig.mouse).toEqual({ x: x + RANGE.rest.x * width, y: y + RANGE.rest.y * height });
+  });
+
+  it('đổi camera thì mở lại camera, đang tắt thì thôi', async () => {
+    const off = new Rig();
+    off.change({ cameraId: 'cam-2' });
+    expect(off.engine).toEqual([]);
+    const rig = await new Rig().on();
+    rig.change({ cameraId: 'cam-2' });
+    expect(rig.engine).toEqual([{ type: 'start', cameraId: null }, { type: 'start', cameraId: 'cam-2' }]);
   });
 });
 
 describe('[D3] hiệu chỉnh qua toàn bộ luồng', () => {
-  it('chỉ lần lượt năm mục tiêu: lưu hiệu chỉnh, trả về trạng thái trước, và không gửi lệnh nào', async () => {
-    const rig = new Rig('airMouse', { x: 0.3, y: 0.3 });
-    rig.controller.calibrate('eDP-1');
+  /** Chỗ cổ tay cách chỗ nghỉ chừng này lòng bàn tay. */
+  const spot = (x: number, y: number): Point => ({ x: 0.5 + (x * PALM) / ASPECT, y: 0.75 + y * PALM });
+  const calibrating = (rig = new Rig()) => {
+    rig.controller.calibrate();
     rig.camera('running');
-    const spots: Point[] = [{ x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 }, { x: 0.7, y: 0.65 }, { x: 0.3, y: 0.65 }, { x: 0.5, y: 0.475 }];
-    rig.player.to('point').hold(500);
-    for (const spot of spots) rig.player.move(spot, 400).hold(1300);
-    expect(rig.config.calibrations).toHaveLength(1);
-    expect(rig.controller.calibrations()).toMatchObject({ 'eDP-1': 'valid', 'DP-1': 'none', desktop: 'none' });
-    vi.advanceTimersByTime(2000);
-    expect(rig.controller.mode).toBe('off');
-    expect(rig.calibration).toBeNull();
-    expect(rig.sent).toEqual([]);
+    return rig.show('open', 600);
+  };
+
+  it('tay nghỉ rồi trái, phải, lên, xuống: lưu tầm tay, trả về trạng thái trước, không gửi lệnh nào', () => {
+    const rig = calibrating();
+    expect(rig.calibration?.step).toBe('rest');
+    rig.hold(2500);
+    for (const [x, y] of [[-0.6, 0], [0.6, 0], [0, -0.4], [0, 0.4]] as const) rig.move(spot(x, y), 400).hold(1100);
+    expect(rig.config.range?.right.x).toBeCloseTo(1.2 * 0.9, 1);
+    expect(rig.config.range?.down.y).toBeCloseTo(0.8 * 0.9, 1);
+    vi.advanceTimersByTime(3000);
+    expect([rig.controller.mode, rig.calibration, rig.sent]).toEqual(['off', null, []]);
   });
 
-  it('đổi bố cục màn hình: hiệu chỉnh cũ bị đánh dấu và có thông báo', async () => {
-    const rig = new Rig();
-    rig.config = { ...rig.config, calibrations: [{ scope: 'desktop', cameraId: 'cam', aspect: 16 / 9, layout: 'khác', matrix: [1, 0, 0, 0, 1, 0], gain: 900, error: 1, createdAt: '' }] };
-    await rig.on();
-    rig.controller.displaysChanged();
-    expect(rig.notices).toContain('calibrationStale');
-    expect(rig.controller.calibrations().desktop).toBe('layoutChanged');
+  it('chụm ba đầu ngón là thôi: đóng, không lưu, không mở chỗ chọn ứng dụng', async () => {
+    const off = calibrating();
+    off.show('both', 200);
+    expect([off.controller.mode, off.calibration, off.config.range, off.sent]).toEqual(['off', null, null, []]);
+
+    const on = await new Rig().on();
+    on.sent.length = 0;
+    calibrating(on).show('both', 200);
+    expect([on.controller.mode, on.calibration]).toEqual(['on', null]);
+    on.hold(300).show('open', 300);
+    expect(on.buttons).toEqual([]);
+  });
+
+  it('bấm phím bật tắt khi đang đo là thôi đo, lớp phủ không nằm lại', async () => {
+    const rig = await new Rig().on();
+    calibrating(rig);
+    rig.controller.toggle();
+    expect([rig.controller.mode, rig.calibration]).toEqual(['on', null]);
   });
 });

@@ -4,7 +4,7 @@ import type { Command } from '../engines/session';
 import type { Display } from '../engines/pointer';
 import type { Config } from './config';
 import type { Point, Vec3 } from './geometry';
-import type { Label } from './gestures';
+import type { Touch } from './gestures';
 import type { CameraStatus, ControlMode, NoticeCode, PlatformInfo } from './ipc';
 
 /** Bàn tay nén gọn: toạ độ nhân 10 000 rồi làm tròn, đủ chính xác tới 0,1 px ở 1280×720. */
@@ -22,7 +22,7 @@ export type RecordEntry =
   | { type: 'mark' }
   | {
     type: 'frame'; t: number; aspect: number; inferenceMs: number; latencyMs: number; brightness: number | null; hands: PackedHand[];
-    phase: Phase; label: Label | null; confidence: number; cursor: Point | null; commands: readonly Command[];
+    phase: Phase; touch: Touch | null; cursor: Point | null; commands: readonly Command[];
   };
 
 const SCALE = 1e4;
