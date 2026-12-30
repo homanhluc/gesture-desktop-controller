@@ -4,7 +4,7 @@ import type { Display } from '../pointer';
 import type { Button } from '../../shared/config';
 import type { Point, Rect } from '../../shared/geometry';
 import { InputError, type InputAdapter } from './types';
-import { SUPER_KEYSYM } from './x11';
+import { CLOSE_KEYSYMS, SUPER_KEYSYM } from './x11';
 
 const DESTINATION = 'org.freedesktop.portal.Desktop';
 const PATH = '/org/freedesktop/portal/desktop';
@@ -67,6 +67,11 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
     queue = queue.then(() => (handle === session ? call(REMOTE, member, signature, [handle, [], ...args]) : undefined)).catch((error: Error) => onError(error.message));
   };
 
+  const chord = (...keysyms: readonly number[]) => {
+    for (const keysym of keysyms) notify('NotifyKeyboardKeysym', 'oa{sv}iu', keysym, 1);
+    for (const keysym of keysyms.toReversed()) notify('NotifyKeyboardKeysym', 'oa{sv}iu', keysym, 0);
+  };
+
   async function request(iface: string, member: string, signature: string, args: unknown[], options: Option[]): Promise<Dict> {
     const token = `gdc${++requests}`;
     const path = `${PATH}/request/${bus!.name!.slice(1).replaceAll('.', '_')}/${token}`;
@@ -82,6 +87,8 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
   }
 
   async function connect(): Promise<void> {
+    // Phiên trước bị hệ thống đóng thì kết nối của nó vẫn còn mở.
+    bus?.connection.end();
     const client = (dbus as unknown as { createClient(): Bus }).createClient();
     bus = client;
     client.connection.on('error', (error: Error) => onError(`D-Bus: ${error.message}`));
@@ -144,10 +151,8 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
     },
     button: (button, isDown) => notify('NotifyPointerButton', 'oa{sv}iu', BUTTONS[button], isDown ? 1 : 0),
     scroll: (notches) => notify('NotifyPointerAxis', 'oa{sv}dd', 0, notches * UNITS_PER_NOTCH),
-    openApps() {
-      notify('NotifyKeyboardKeysym', 'oa{sv}iu', SUPER_KEYSYM, 1);
-      notify('NotifyKeyboardKeysym', 'oa{sv}iu', SUPER_KEYSYM, 0);
-    },
+    openApps: () => chord(SUPER_KEYSYM),
+    closeApp: () => chord(...CLOSE_KEYSYMS),
     updateDisplays(current) {
       displays = current;
       matched = matchStreams(current, streams);

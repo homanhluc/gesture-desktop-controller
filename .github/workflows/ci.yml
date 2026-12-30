@@ -1,0 +1,28 @@
+# Mỗi lần đẩy code: clone mới có cài và mở được trên Ubuntu, Windows, macOS không.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # --stop: app nạp hết code và thư viện gốc rồi tự thoát.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node installs/run.mjs --stop

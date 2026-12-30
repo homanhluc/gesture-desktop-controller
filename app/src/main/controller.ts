@@ -59,7 +59,8 @@ export class Controller {
   }
 
   async start(): Promise<void> {
-    if (this.modeNow === 'on') return;
+    // Đang bật mà hệ điều hành vừa từ chối lệnh thì bấm Bật lại là xin lại quyền.
+    if (this.modeNow === 'on' && this.deps.input.isReady) return;
     // Bấm phím bật tắt lúc đang đo là thôi đo; bật thẳng thì lớp phủ hiệu chỉnh nằm lại che kín màn hình.
     if (this.modeNow === 'calibrating') return this.closeCalibration();
     if (this.modeNow === 'paused') return this.resume();
@@ -222,10 +223,12 @@ export class Controller {
 
   private stepCalibration(t: number): void {
     if (!this.calibration || this.calibration.doneAt) return;
-    const { hand, isPointing, lastSeen, contact } = this.session.gesture;
+    const { hand, aiming, lastSeen, contact } = this.session.gesture;
     // Chụm ba đầu ngón là thôi, để người đang nằm khỏi phải với tới bàn phím.
     if (contact?.touch === 'both') return this.closeCalibration();
-    const at = hand && isPointing && lastSeen === t ? { control: hand.center, palm: hand.palm } : null;
+    // Đo đúng điểm mà con trỏ đi theo, không thì tầm tay lệch với lúc dùng.
+    const control = this.view?.control;
+    const at = hand && control && aiming.isOn && lastSeen === t ? { control, palm: hand.palm } : null;
     const state = stepCalibration(this.calibration.state, at, t);
     this.calibration = { ...this.calibration, state, doneAt: state.range ? this.deps.now() : null };
     if (state.range) this.saveRange(state.range);

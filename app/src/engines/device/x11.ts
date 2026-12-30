@@ -8,6 +8,8 @@ const BUTTONS: Record<Button, number> = { left: 1, right: 3 };
 const WHEEL = { up: 4, down: 5 };
 /** Keysym của phím Win bên trái, dùng chung cho X11 và portal của Wayland. */
 export const SUPER_KEYSYM = 0xffeb;
+/** Alt trái và F4: phím tắt đóng cửa sổ mặc định trên Linux. */
+export const CLOSE_KEYSYMS = [0xffe9, 0xffc1] as const;
 
 export interface X11Monitor { name: string; isPrimary: boolean; x: number; y: number; width: number; height: number }
 
@@ -62,6 +64,17 @@ export function createX11Adapter(): InputAdapter {
   let display: unknown = null;
   // XTEST chỉ có nấc cuộn nguyên nên phần lẻ được cộng dồn.
   let remainder = 0;
+  /** Nhấn lần lượt rồi nhả ngược lại; nhấn hỏng giữa chừng vẫn nhả đủ. */
+  const chord = (...keysyms: readonly number[]) => {
+    const codes = keysyms.map((keysym) => lib().keycode(display, keysym) as number);
+    if (codes.includes(0)) return;
+    try {
+      for (const code of codes) lib().fakeKey(display, code, 1, 0);
+    } finally {
+      for (const code of codes.toReversed()) lib().fakeKey(display, code, 0, 0);
+      lib().flush(display);
+    }
+  };
 
   return {
     backend: 'x11',
@@ -109,15 +122,7 @@ export function createX11Adapter(): InputAdapter {
       }
       lib().flush(display);
     },
-    openApps() {
-      const code = lib().keycode(display, SUPER_KEYSYM);
-      if (code === 0) return;
-      try {
-        lib().fakeKey(display, code, 1, 0);
-      } finally {
-        lib().fakeKey(display, code, 0, 0);
-        lib().flush(display);
-      }
-    },
+    openApps: () => chord(SUPER_KEYSYM),
+    closeApp: () => chord(...CLOSE_KEYSYMS),
   };
 }

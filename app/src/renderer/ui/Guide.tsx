@@ -1,8 +1,8 @@
-import { APPS_HOLD_MS } from '../../shared/gestures';
+import { CLOSE_HOLD_MS } from '../../shared/gestures';
 import { Hand, type Pose } from './Hand';
 import { useApp, useLive } from './store';
 
-const POSES: readonly Pose[] = ['move', 'index', 'middle', 'scroll', 'both', 'rest'];
+const POSES: readonly Pose[] = ['move', 'index', 'middle', 'scroll', 'burst', 'both', 'rest'];
 
 /** Các việc làm được và cách nghỉ. Tay đang làm việc nào thì dòng đó sáng lên. */
 export function Guide({ onPoint }: { onPoint: (pose: Pose | null) => void }) {
@@ -15,7 +15,7 @@ export function Guide({ onPoint }: { onPoint: (pose: Pose | null) => void }) {
           <Hand pose={pose} />
           <div>
             <h2>{t(`guide.${pose}`)}</h2>
-            <p>{t(`guide.${pose}.how`, { seconds: APPS_HOLD_MS / 1000 })}{pose === 'both' && ` ${t(platform.os === 'darwin' ? 'guide.both.mac' : 'guide.both.win')}`}</p>
+            <p>{t(`guide.${pose}.how`, { seconds: CLOSE_HOLD_MS / 1000 })}{pose === 'burst' && ` ${t(platform.os === 'darwin' ? 'guide.burst.mac' : 'guide.burst.win')}`}</p>
           </div>
         </li>
       ))}

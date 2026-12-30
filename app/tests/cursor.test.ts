@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { initialCursor, lookAhead, stepCursor, type CursorContext, type CursorState } from '../src/engines/pointer/cursor';
+import { initialCursor, stepCursor, type CursorContext } from '../src/engines/pointer/cursor';
 import { settle, type Trail } from '../src/engines/pointer/settle';
 import { usable, type Display } from '../src/engines/pointer/topology';
 import type { Range } from '../src/shared/config';
-import { contains, distance, type Point, type Rect } from '../src/shared/geometry';
+import { contains, distance, type Point } from '../src/shared/geometry';
 import { LAYOUTS } from './displays';
 
 const FRAME_MS = 33;
@@ -19,7 +19,7 @@ function run(path: Point[], ctx: CursorContext, start = initialCursor()) {
   const positions: Point[] = [];
   let state = start;
   path.forEach((control, i) => {
-    state = stepCursor(state, { t: start.t + (i + 1) * FRAME_MS, control, palm: PALM, isFrozen: false, follow: 1, isDragging: false }, ctx);
+    state = stepCursor(state, { t: start.t + (i + 1) * FRAME_MS, control, tip: null, palm: PALM, isFrozen: false, follow: 1, isDragging: false }, ctx);
     positions.push(state.position!);
   });
   return { state, positions };
@@ -69,36 +69,51 @@ describe('độ mượt', () => {
     const travel = (palm: Point) => {
       let state = initialCursor();
       const path = [...hold({ x: 0.5, y: 0.5 }, 20), ...line({ x: 0.5, y: 0.5 }, { x: 0.5 + palm.x * 0.5, y: 0.5 }, 12), ...hold({ x: 0.5 + palm.x * 0.5, y: 0.5 })];
-      const xs = path.map((control, i) => (state = stepCursor(state, { t: (i + 1) * FRAME_MS, control, palm, isFrozen: false, follow: 1, isDragging: false }, ctx)).position!.x);
+      const xs = path.map((control, i) => (state = stepCursor(state, { t: (i + 1) * FRAME_MS, control, tip: null, palm, isFrozen: false, follow: 1, isDragging: false }, ctx)).position!.x);
       return xs.at(-1)! - xs[0]!;
     };
     expect(travel({ x: 0.16, y: 0.28 }) / travel({ x: 0.08, y: 0.14 })).toBeCloseTo(1, 1);
   });
 });
 
-describe('vẽ con trỏ đi trước để bù trễ', () => {
-  const screen: Rect = { x: 0, y: 0, width: 1920, height: 1080 };
-  /** Con trỏ lần lượt ở các chỗ trong `path`; trả về phần đi trước ở khung hình cuối. */
-  const aheadAfter = (path: Point[], isLeading = true) => {
-    let state: CursorState = initialCursor(path[0]!);
-    for (const position of path.slice(1)) state = { ...state, position, ...lookAhead(state, position, isLeading, screen) };
-    return state.ahead;
+describe('con trỏ theo đầu ngón trỏ', () => {
+  const ctx = on(LAYOUTS['bố cục máy thật']![0]!);
+  /** Đầu ngón nằm trên tâm bàn tay một lòng bàn tay. */
+  const above = ({ x, y }: Point): Point => ({ x, y: y - PALM.y });
+  const play = (frames: { control: Point; tip: Point | null; isDragging?: boolean }[], start = initialCursor()) => {
+    let state = start;
+    const positions = frames.map(({ control, tip, isDragging = false }) => {
+      state = stepCursor(state, { t: state.t + FRAME_MS, control, tip, palm: PALM, isFrozen: false, follow: 1, isDragging }, ctx);
+      return state.position!;
+    });
+    return { state, positions };
   };
+  const spanX = (positions: Point[]) => positions.at(-1)!.x - positions[0]!.x;
+  const rest = at(0.5, 0.5);
+  const ready = () => play(hold(rest).map((control) => ({ control, tip: above(control) }))).state;
+  const swing = line(rest, at(0.7, 0.5), 15);
 
-  it('đi đều thì trước đúng một khung hình', () => {
-    expect(aheadAfter([{ x: 100, y: 100 }, { x: 120, y: 90 }, { x: 140, y: 80 }])).toEqual({ x: 20, y: -10 });
+  it('bàn tay đứng yên thì ngón run hay gập xuống không kéo con trỏ', () => {
+    const { positions } = play(line(above(rest), rest, 10).map((tip) => ({ control: rest, tip })), ready());
+    expect(Math.max(...positions.map((p) => distance(p, positions[0]!)))).toBeLessThan(1);
   });
 
-  it('vừa bắt đầu đi thì chưa vẽ trước, chậm lại thì trước ít đi, dừng hay quay đầu thì thôi', () => {
-    expect(aheadAfter([{ x: 100, y: 0 }, { x: 140, y: 0 }])).toEqual({ x: 0, y: 0 });
-    expect(aheadAfter([{ x: 100, y: 0 }, { x: 140, y: 0 }, { x: 150, y: 0 }])).toEqual({ x: 10, y: 0 });
-    expect(aheadAfter([{ x: 100, y: 0 }, { x: 140, y: 0 }, { x: 140, y: 0 }])).toEqual({ x: 0, y: 0 });
-    expect(aheadAfter([{ x: 100, y: 0 }, { x: 140, y: 0 }, { x: 120, y: 0 }])).toEqual({ x: 0, y: 0 });
+  it('xoay cổ tay làm đầu ngón đi xa hơn bàn tay thì con trỏ cũng đi xa hơn', () => {
+    const turned = play(swing.map((control) => ({ control, tip: { x: control.x + (control.x - rest.x) * 0.4, y: above(control).y } })), ready());
+    const straight = play(swing.map((control) => ({ control, tip: above(control) })), ready());
+    expect(spanX(turned.positions) / spanX(straight.positions)).toBeGreaterThan(1.15);
   });
 
-  it('không vẽ ra ngoài màn hình, và lúc bấm thì ở đúng chỗ thật', () => {
-    expect(aheadAfter([{ x: 1860, y: 5 }, { x: 1885, y: 5 }, { x: 1910, y: 5 }])).toEqual({ x: 9, y: 0 });
-    expect(aheadAfter([{ x: 100, y: 0 }, { x: 140, y: 0 }, { x: 180, y: 0 }], false)).toEqual({ x: 0, y: 0 });
+  it('đang kéo thì ngón đã gập, con trỏ đi đúng như bàn tay đi', () => {
+    const dragged = play(swing.map((control) => ({ control, tip: null, isDragging: true })), ready());
+    const straight = play(swing.map((control) => ({ control, tip: above(control), isDragging: true })), ready());
+    dragged.positions.forEach((p, i) => expect(distance(p, straight.positions[i]!)).toBeLessThan(1));
+  });
+
+  it('vừa vào thế dẫn thì con trỏ ở yên chỗ nó đang đứng', () => {
+    const start = play(hold(rest).map((control) => ({ control, tip: null }))).state;
+    const { positions } = play(hold(rest, 10).map((control) => ({ control, tip: above(control) })), start);
+    positions.forEach((p) => expect(distance(p, start.position!)).toBeLessThan(1));
   });
 });
 

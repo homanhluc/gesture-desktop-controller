@@ -2,10 +2,13 @@
   "name": "gesture-desktop-controller",
   "productName": "Gesture Desktop Controller",
   "version": "0.1.0",
-  "description": "Điều khiển chuột, bàn phím và media trên desktop thật bằng cử chỉ tay qua webcam, xử lý hoàn toàn trên máy.",
+  "description": "Control the mouse with your hand in front of a webcam: move, left and right click, double click, drag, scroll, and open the app switcher with thumb, index and middle finger.",
+  "author": { "name": "homanhluc", "email": "homanhluc@users.noreply.github.com" },
+  "homepage": "https://github.com/homanhluc/gesture-desktop-controller",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
+  "desktopName": "gesture-desktop-controller.desktop",
   "engines": {
     "node": ">=22.12"
   },
@@ -15,7 +18,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "dist": "electron-vite build && electron-builder"
+    "dist": "electron-vite build && electron-builder --publish never"
   },
   "dependencies": {
     "@homebridge/dbus-native": "^0.7.9",

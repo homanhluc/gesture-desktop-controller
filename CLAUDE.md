@@ -55,7 +55,7 @@ Thiếu nó thì phiên sau sẽ thử lại đúng thứ đã thử.
 
 ## Giới hạn
 
-- `./run.sh` điều khiển chuột thật của người đang ngồi máy, nên để họ tự chạy. Bạn kiểm bằng `tooling/rigs`.
+- `node installs/run.mjs` (và `./installs/run.sh`, `./installs/run-prod.sh` gọi nó) điều khiển chuột thật của người đang ngồi máy, nên để họ tự chạy. Bạn kiểm bằng `tooling/rigs`.
 - Làm ngay trong project này. Script thử, báo cáo, số đo cần giữ thì đặt ở `tooling/` hoặc `knowledge/`, không để ở thư mục tạm: người dùng đổi máy là mất, phải làm lại từ đầu.
 - `tooling/recordings/` là toạ độ tay của người dùng. Chỉ đọc trên máy này, không gửi đi đâu, không commit.
 - App không gọi mạng khi chạy: model và thư viện đóng kèm. Đây là lời hứa riêng tư với người dùng, và CSP trong `main/assets.ts` cũng chặn.

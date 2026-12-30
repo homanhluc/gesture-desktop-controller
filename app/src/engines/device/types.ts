@@ -24,6 +24,8 @@ export interface InputAdapter {
   scroll(notches: number): void;
   /** Bấm rồi nhả ngay phím mở chỗ chọn ứng dụng: phím Win, còn trên macOS là Mission Control. */
   openApps(): void;
+  /** Đóng ứng dụng đang dùng: Alt+F4, còn trên macOS là Cmd+Q. */
+  closeApp(): void;
   /** Màn hình hiện tại không điều khiển được vì người dùng chưa cho phép. */
   missingDisplays?(): string[];
   updateDisplays?(displays: readonly Display[]): void;

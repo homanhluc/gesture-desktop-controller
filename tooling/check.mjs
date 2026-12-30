@@ -9,7 +9,10 @@ const ROOT = join(import.meta.dirname, '..');
 const LOCAL = /node_modules|recordings|results|\.cache|\/out\b/;
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
 
-const files = ['app/src', 'app/tests', 'app/scripts', 'tooling'].flatMap((folder) => readdirSync(join(ROOT, folder), { recursive: true }).map((file) => `${folder}/${file}`))
+// Không đi vào .cache: trong đó có thư mục Wine trỏ ra cả ổ đĩa.
+const tooling = readdirSync(join(ROOT, 'tooling'), { withFileTypes: true }).filter((e) => e.isDirectory() && !LOCAL.test(e.name)).map((e) => `tooling/${e.name}`);
+const files = ['app/src', 'app/tests', 'app/scripts', ...tooling].flatMap((folder) => readdirSync(join(ROOT, folder), { recursive: true }).map((file) => `${folder}/${file}`))
+  .concat(readdirSync(join(ROOT, 'tooling')).map((file) => `tooling/${file}`))
   .filter((file) => !LOCAL.test(file) && /\.(ts|tsx|mjs|py|sh|json)$/.test(file) && file !== 'tooling/check.mjs');
 const names = new Set(files.map((file) => basename(file)));
 const code = files.filter((file) => !file.includes('fixtures')).map(read).join('\n');

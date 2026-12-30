@@ -24,12 +24,14 @@ Người dùng bấm bằng con trỏ điều khiển bằng tay, có khi đang 
 
 ## Hình
 
-Ba chấm là ba đầu ngón có nghĩa: trên hình camera, trên hình minh hoạ, trên thanh trạng thái. Chạm nhau thì nhập lại và sáng vàng.
-Vàng chỉ dành cho việc chính, thứ đang chọn và ngón đang chạm; dùng vào chỗ khác là mất nghĩa.
+Ba chấm là ba đầu ngón có nghĩa: trên hình camera, trên hình minh hoạ, trên thanh trạng thái. Ngón nào đang làm việc thì các chấm đó nhập lại và sáng vàng.
+Người dùng nhìn vào đây để biết app đã nhận thế tay chưa, nên ba mức phải khác nhau rõ: chấm rỗng là chưa thấy tay, chấm trắng là thấy tay mà con trỏ đứng yên
+(`phase` là `tracking`), chấm trỏ màu vàng nhích lên là đang dẫn con trỏ (`move`). Trong cửa sổ app thì có thêm nhãn chữ trên hình camera.
+Vàng chỉ dành cho việc chính, thứ đang chọn và ngón đang làm việc; dùng vào chỗ khác là mất nghĩa.
 Nửa trái xanh đậm vừa để hình camera nổi mà không chói; nửa phải sáng, vì chữ đậm trên nền sáng dễ đọc từ xa hơn, và phòng phải đủ sáng thì camera mới thấy tay.
-Đang dẫn con trỏ bình thường thì thanh trạng thái chỉ còn ba chấm; chữ mọc ra bên phải khi có chuyện, để ba chấm không nhảy chỗ.
+Đang dẫn con trỏ hay đang nghỉ thì thanh trạng thái chỉ còn ba chấm; chữ mọc ra bên phải khi có chuyện, để ba chấm không nhảy chỗ.
 
-Chụm ba ngón có hai việc: giữ yên thì chọn ứng dụng, kéo thì cuộn. Trong lúc chờ, nhãn trên hình camera và vòng quanh ba chấm đầy dần, kèm câu nói cả hai đường.
+Chụm ba ngón có hai việc: giữ yên thì đóng ứng dụng đang dùng, kéo thì cuộn. Trong lúc chờ, nhãn trên hình camera và vòng quanh ba chấm đầy dần, kèm câu nói cả hai đường.
 Trong phần hướng dẫn hai dòng này cùng một thế tay, nên phân biệt bằng mũi tên và đồng hồ.
 
 ## Chỗ dễ vấp
@@ -40,7 +42,7 @@ Trong phần hướng dẫn hai dòng này cùng một thế tay, nên phân bi�
 - Vạch chờ là animation CSS chạy khi `phase` là `pressed` và `touch` là `both`, dài đúng `APPS_HOLD_MS`; engine không gửi tiến độ. Phần tử mà bị dựng lại giữa chừng
   thì vạch chạy lại từ đầu. Nó vẫn chạy khi máy bật giảm chuyển động, vì nó là thông tin chứ không phải trang trí.
 - Số giây trong lời văn là `{seconds}`, điền từ `APPS_HOLD_MS`, nên đổi thời gian giữ thì lời tự theo.
-- Vừa bấm xong, tay thoáng ở phase `tracking` như đang nghỉ. Dòng Nghỉ chờ 0,3 giây mới sáng (`ui.css`), bỏ đi là nó nháy sau mỗi cú bấm.
+- Vừa bấm xong, tay thoáng ở phase `tracking` như đang nghỉ. Dòng Nghỉ và nhãn “Con trỏ đứng yên” chờ 0,3 giây mới hiện (`ui.css`), bỏ đi là chúng nháy sau mỗi cú bấm.
 - Màn hiệu chỉnh và thanh trạng thái dựng DOM một lần rồi chỉ sửa từng phần; dựng lại thì các chuyển động êm đứng khựng, và trình đọc màn hình
   đọc đi đọc lại một câu.
 - Mã lỗi từ engine (`input.reason`) hiện thẳng ở dòng dưới trạng thái, nên thêm mã mới là phải thêm lời ở cả hai ngôn ngữ. `locales.test.ts` tìm mã trong

@@ -1,0 +1,42 @@
+# Bộ cài: npm run dist. Lệnh đó build đè lên out/, nên đừng chạy khi đang mở app bằng run.sh.
+appId: io.github.homanhluc.gesture-desktop-controller
+directories:
+  output: dist
+# resources/ đã nằm trong out/renderer (publicDir của vite). Thư viện trong dependencies được gói tự động.
+files:
+  - out/**
+# Chromium kèm hàng chục ngôn ngữ, app chỉ có hai.
+electronLanguages: [en, en-US, vi]
+# koffi lấy thư viện gốc theo nền tảng; gói nhầm thì app mở lên mà không điều khiển được gì.
+afterPack: build/after-pack.cjs
+publish: null
+# koffi đi kèm sẵn bản dựng cho mọi nền tảng, dựng lại chỉ làm hỏng việc dựng chéo.
+npmRebuild: false
+
+# Tên file không có số phiên bản: README trỏ thẳng tới releases/latest/download/<tên file>, đổi tên là link hỏng.
+linux:
+  target: [deb, AppImage]
+  category: Utility
+  syncDesktopName: true
+  synopsis: Move the mouse with your hand in front of a webcam
+  executableArgs: [--ozone-platform=x11]
+  artifactName: Gesture-Desktop-Controller-linux-x64.${ext}
+# Runtime tĩnh: AppImage không còn đòi libfuse2, thứ Ubuntu 22.04 trở lên không cài sẵn.
+toolsets:
+  appimage: 1.0.3
+
+win:
+  target: nsis
+  artifactName: Gesture-Desktop-Controller-win-x64.${ext}
+
+# Không ghi arch: mỗi máy Mac dựng đúng kiến trúc của nó, vì npm chỉ cài koffi cho máy đang chạy.
+mac:
+  target: dmg
+  category: public.app-category.utilities
+  artifactName: Gesture-Desktop-Controller-mac-${arch}.${ext}
+  # Ký ad-hoc: máy Apple Silicon không chạy app không có chữ ký.
+  identity: "-"
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSCameraUsageDescription: The camera is used to see your hand and move the mouse. Video is processed on this computer and never stored or sent anywhere.

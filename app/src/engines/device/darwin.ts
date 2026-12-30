@@ -11,7 +11,9 @@ const BUTTONS: Record<Button, number> = { left: 0, right: 1 };
 const SCROLL_PIXELS = 0;
 const PIXELS_PER_NOTCH = 40;
 /** Ctrl + mũi tên lên là phím tắt mặc định của Mission Control. Phím mũi tên thật luôn kèm cờ Fn, thiếu nó macOS không nhận phím tắt. */
-const MISSION_CONTROL = { ctrl: 0x3b, up: 0x7e, ctrlFlag: 0x40000, fnFlag: 0x800000 };
+const MISSION_CONTROL = { modifier: { code: 0x3b, flag: 0x40000 }, key: { code: 0x7e, flag: 0x800000 } };
+/** Cmd+Q: thoát hẳn ứng dụng, vì trên macOS đóng cửa sổ thì ứng dụng vẫn chạy. */
+const QUIT = { modifier: { code: 0x37, flag: 0x100000 }, key: { code: 0x0c, flag: 0 } };
 
 function load() {
   const services = koffi.load('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices');
@@ -52,6 +54,19 @@ export function createDarwinAdapter(): InputAdapter {
     post(event);
   };
 
+  const shortcut = ({ modifier, key: { code, flag } }: typeof QUIT) => {
+    try {
+      key(modifier.code, true, modifier.flag);
+      key(code, true, modifier.flag | flag);
+    } finally {
+      try {
+        key(code, false, modifier.flag | flag);
+      } finally {
+        key(modifier.code, false, 0);
+      }
+    }
+  };
+
   // Sự kiện cuộn chỉ nhận số điểm ảnh nguyên nên phần lẻ được cộng dồn.
   let remainder = 0;
 
@@ -78,18 +93,7 @@ export function createDarwinAdapter(): InputAdapter {
       remainder = pixels - whole;
       if (whole !== 0) post(lib().wheel(null, SCROLL_PIXELS, 1, whole, 0, 0));
     },
-    openApps() {
-      const { ctrl, up, ctrlFlag, fnFlag } = MISSION_CONTROL;
-      try {
-        key(ctrl, true, ctrlFlag);
-        key(up, true, ctrlFlag | fnFlag);
-      } finally {
-        try {
-          key(up, false, ctrlFlag | fnFlag);
-        } finally {
-          key(ctrl, false, 0);
-        }
-      }
-    },
+    openApps: () => shortcut(MISSION_CONTROL),
+    closeApp: () => shortcut(QUIT),
   };
 }

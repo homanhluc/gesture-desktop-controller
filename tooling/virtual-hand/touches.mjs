@@ -1,5 +1,6 @@
 // Tạo lại dữ liệu cú chạm của bàn tay ảo cho tooling/score: node tooling/virtual-hand/touches.mjs
-// Ba cú chạm × 10 góc tay, rồi các đoạn chụm ba ngón giữ lâu (chọn ứng dụng) và kéo lên, kéo xuống (cuộn). Góc tay ngẫu nhiên nhưng lần nào chạy cũng ra cùng một bộ. Mất chừng hai phút và dùng GPU.
+// Ba cú chạm × 10 góc tay, rồi các đoạn chụm ba ngón giữ lâu (chọn ứng dụng) và kéo lên, kéo xuống (cuộn). Cuối file: thế dẫn con trỏ
+// (`sword`) và các cú đi thẳng từ thế đó. Góc tay ngẫu nhiên nhưng lần nào chạy cũng ra cùng một bộ. Mất chừng hai phút và dùng GPU.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,24 +20,35 @@ const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
 const around = (middle, spread) => middle + (random() * 2 - 1) * spread;
 const views = Array.from({ length: VIEWS }, () => ({ yaw: around(0, 18), pitch: around(-3, 12), roll: around(0, 12), z: around(0, 0.08), x: around(0.5, 0.12), y: around(0.8, 0.05) }));
 
-/** Xoè tay cho model dễ bắt, về thế nghỉ, rồi chạm nhanh. */
-const enter = ({ x, y } = {}) => [{ pose: 'palm', x, y, ms: 250 }, { pose: REST, ms: 200 }, { ms: 650 }];
-const act = (pose) => [{ pose, ms: ACTING_MS }, { ms: 150 }, { pose: REST, ms: ACTING_MS }, { ms: 500 }];
+/** Xoè tay cho model dễ bắt, về thế xuất phát `rest`, rồi chạm nhanh. */
+const enter = ({ x, y } = {}, rest = REST) => [{ pose: 'palm', x, y, ms: 250 }, { pose: rest, ms: 200 }, { ms: 650 }];
+const act = (pose, rest = REST) => [{ pose, ms: ACTING_MS }, { ms: 150 }, { pose: rest, ms: ACTING_MS }, { ms: 500 }];
 const startsAt = enter().reduce((sum, { ms }) => sum + ms, 0);
 /** Chụm ba ngón, làm `during` trong lúc còn chụm, rồi mở ra. */
-const pinch = (...during) => [{ pose: TOUCHES.both, ms: ACTING_MS }, ...during, { pose: REST, ms: ACTING_MS }, { ms: 500 }];
+const pinch = (rest, ...during) => [{ pose: TOUCHES.both, ms: ACTING_MS }, ...during, { pose: rest, ms: ACTING_MS }, { ms: 500 }];
 /** Đưa tay quá ngưỡng cuộn, dừng một lúc rồi về chỗ cũ. `dy` theo chiều cao khung hình, âm là đi lên. */
-const lever = (y, dy) => pinch({ ms: 300 }, { y: y + dy, ms: 500 }, { ms: 600 }, { y, ms: 500 }, { ms: 200 });
+const lever = (rest, y, dy) => pinch(rest, { ms: 300 }, { y: y + dy, ms: 500 }, { ms: 600 }, { y, ms: 500 }, { ms: 200 });
 const LONG = {
-  appsHold: () => pinch({ ms: 2300 }),
-  scrollUp: ({ y }) => lever(y, -0.09),
-  scrollDown: ({ y }) => lever(y, 0.09),
+  appsHold: () => pinch(REST, { ms: 2300 }),
+  scrollUp: ({ y }) => lever(REST, y, -0.09),
+  scrollDown: ({ y }) => lever(REST, y, 0.09),
 };
-const runOf = (touch, view, place, steps) => ({ touch, view, fps: 30, place, steps: [...enter(place), ...steps] });
+const SWORD = 'sword';
+const FROM_SWORD = {
+  sword: () => [{ ms: 500 }],
+  swordIndex: () => act('swordTouchIndex', SWORD),
+  swordMiddle: () => act('swordTouchMiddle', SWORD),
+  swordBoth: () => pinch(SWORD, { ms: 2300 }),
+  swordScrollUp: ({ y }) => lever(SWORD, y, -0.09),
+  swordScrollDown: ({ y }) => lever(SWORD, y, 0.09),
+};
+const runOf = (touch, view, place, steps, rest = REST) => ({ touch, view, fps: 30, place, steps: [...enter(place, rest), ...steps] });
+const each = (table, rest) => views.flatMap((place, view) => Object.entries(table).map(([touch, stepsAt]) => runOf(touch, view, place, stepsAt(place), rest)));
 // Đoạn mới nối vào sau: score và ca giao diện lấy đoạn đầu tiên của từng cú chạm.
 const runs = [
   ...views.flatMap((place, view) => Object.entries(TOUCHES).map(([touch, pose]) => runOf(touch, view, place, act(pose)))),
-  ...views.flatMap((place, view) => Object.entries(LONG).map(([touch, stepsAt]) => runOf(touch, view, place, stepsAt(place)))),
+  ...each(LONG, REST),
+  ...each(FROM_SWORD, SWORD),
 ];
 
 /** Cùng dạng bàn tay như trong recordings, để đọc bằng unpackHand của app. */

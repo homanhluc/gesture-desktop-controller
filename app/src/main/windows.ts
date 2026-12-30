@@ -6,6 +6,7 @@ import { ORIGIN } from './assets';
 
 const HUD = { width: 760, height: 44, margin: 10 };
 const PRELOAD = join(import.meta.dirname, '../preload');
+const ICON = join(import.meta.dirname, '../renderer/icons/app.png');
 
 function open(page: 'ui' | 'engine' | 'overlay', options: BrowserWindowConstructorOptions): BrowserWindow {
   const window = new BrowserWindow({
@@ -40,6 +41,8 @@ export class EngineWindow {
   constructor(private readonly onCrash: (reason: string) => void) {}
 
   send(command: EngineCommand): void {
+    // Không có cửa sổ thì không có camera nào để tắt. Dựng nó chỉ để bảo tắt thì engine sập xong lại được dựng, rồi sập tiếp.
+    if (!this.window && command.type === 'stop') return;
     this.window ??= this.create();
     if (this.isLoaded) this.window.webContents.send('engine', command);
     else this.pending.push(command);
@@ -55,6 +58,7 @@ export class EngineWindow {
     window.webContents.on('render-process-gone', (_, { reason }) => {
       this.window = null;
       this.isLoaded = false;
+      this.pending = [];
       if (!window.isDestroyed()) window.destroy();
       this.onCrash(reason);
     });
@@ -75,7 +79,7 @@ export class UiWindow {
       this.window.show();
       return this.window.focus();
     }
-    const window = open('ui', { width: 1120, height: 760, minWidth: 900, minHeight: 620, autoHideMenuBar: true, backgroundColor: '#e6eff0', title: 'Gesture Desktop Controller' });
+    const window = open('ui', { width: 1120, height: 760, minWidth: 900, minHeight: 620, autoHideMenuBar: true, backgroundColor: '#e6eff0', title: 'Gesture Desktop Controller', icon: ICON });
     window.once('ready-to-show', () => window.show());
     // Đóng cửa sổ thì huỷ luôn để trả bộ nhớ; điều khiển vẫn chạy, mở lại hay thoát ở khay hệ thống.
     window.on('closed', () => { this.window = null; });

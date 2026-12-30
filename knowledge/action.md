@@ -18,9 +18,9 @@ nhịp camera. Tốc độ cuộn là ý thích, nên bộ chấm chỉ in số 
 App cho hai lần nhấn cách nhau tối đa 500 ms, GNOME chỉ nhận trong 400 ms. 9 trong 13 cặp nhấn thật nằm ở 400–500 ms, nên app thấy double còn GNOME thì không.
 Đã cân nhắc chèn thêm một cú nhấn để cứu và bỏ: chèn sai là thành click thừa, còn làm lại double click thì chỉ mất một giây.
 
-## Đổi ứng dụng
+## Chọn và đóng ứng dụng
 
-Chạm rồi thả ngay là về ứng dụng vừa dùng. Chạm giữ thì phím của hệ điều hành được giữ suốt, đưa tay ngang mỗi 0,25 lòng bàn tay là một bước.
+Bung cả bàn tay là chọn ứng dụng: `isBurst` từ engine `gesture`. Chụm ba ngón giữ yên `CLOSE_HOLD_MS` là đóng ứng dụng đang dùng; đã kéo để cuộn rồi thì giữ bao lâu cũng không đóng.
 Phím nào thì engine `device` chọn, xem `device.md`.
 
 ## Thêm một việc cho cử chỉ

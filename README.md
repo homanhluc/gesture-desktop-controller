@@ -1,104 +1,155 @@
+<img src="app/build/icon.png" width="120" alt="Logo">
+
 # Gesture Desktop Controller
 
-Điều khiển máy tính thật bằng một bàn tay trước webcam. Tay thả lỏng, tựa đâu cũng được, ngồi hay nằm đều dùng được.
-Nắm hờ bàn tay để rê chuột, búng từng ngón ra là một việc. Con trỏ đi theo tâm bàn tay. Mọi thứ xử lý ngay trên máy, không gửi gì ra mạng.
+**Move, click and scroll your real desktop with one relaxed hand in front of a webcam.** Everything runs on your computer.
 
-## Chạy
+[Tiếng Việt](README.vi.md)
 
-Cần Node.js 22.12 trở lên và một webcam.
+![A hand in the app's camera view moves the pointer, double-clicks a word, scrolls a document and opens the app chooser](docs/demo.gif)
+
+<sub>Recorded in a test environment: the real app controlling a virtual GNOME desktop, with a 3D-rendered hand in place of the webcam.</sub>
+
+**[Download for Linux, Windows or macOS](#install)** · [Run from source](#run-from-source)
+
+## Why this one
+
+- **Made for comfort.** Rest your arm on a desk, a sofa or a bed. Your wrist and fingers do the work, and a short calibration fits the whole screen into the range that feels easy to you.
+- **Three fingers, one idea.** Thumb, index and middle finger do everything. There is no list of hand signs to memorise.
+- **The pointer moves only when you ask.** Point your index finger and it follows. Curl the finger and it stays exactly where it was.
+- **Nothing leaves your computer.** The hand tracking model ships with the app, and the app makes no network calls while it runs.
+- **It lets go of the mouse.** If your hand disappears, the camera is unplugged or the app is killed in the middle of a drag, the button is released.
+
+## Gestures
+
+| | Do this | Your computer does this |
+|:-:|---|---|
+| <img src="docs/hand-move.svg" width="84" alt="Index finger pointing straight"> | Point your index finger straight, then move your hand | The pointer follows |
+| <img src="docs/hand-index.svg" width="84" alt="Thumb touching index finger"> | Thumb touches index finger | Left click. Twice for a double click, hold and move to drag |
+| <img src="docs/hand-middle.svg" width="84" alt="Thumb touching middle finger"> | Thumb touches middle finger, then lets go | Right click |
+| <img src="docs/hand-scroll.svg" width="84" alt="Three fingertips pinched, with arrows up and down"> | Pinch thumb, index and middle finger, then move up or down | Scroll. Further is faster, back to where you started stops it |
+| <img src="docs/hand-both.svg" width="84" alt="Three fingertips pinched, with a clock"> | Pinch all three and hold still for 2 seconds | Close the app you are using, same as Alt+F4 (Cmd+Q on macOS) |
+| <img src="docs/hand-burst.svg" width="84" alt="Open hand with all fingers spread"> | From a pinch or curled fingers, spread your whole hand | Choose an app, same as the Win key (Mission Control on macOS) |
+| <img src="docs/hand-rest.svg" width="84" alt="Loosely closed hand"> | Curl your index finger, make a fist or lower your hand | Nothing. The pointer stays put |
+
+**Emergency stop:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd>. **Turn on or pause:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd>.
+On GNOME Wayland these work after you press **Add shortcuts** in the app once.
+
+![The app window: camera view with the tracked hand on the left, the list of gestures on the right](docs/app-en.png)
+
+## Install
+
+Download one file and open it. You do not need Git, Node.js or anything else, only a webcam.
+
+| Your computer | Download | First time you open it |
+|---|---|---|
+| Windows | **[.exe](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-win-x64.exe)** | Open the file. If a blue "Windows protected your PC" window appears, click **More info**, then **Run anyway** |
+| Mac with Apple chip (M1 or newer) | **[.dmg](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-mac-arm64.dmg)** | See [the steps for Mac](#mac) |
+| Mac with Intel chip | **[.dmg](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-mac-x64.dmg)** | See [the steps for Mac](#mac) |
+| Ubuntu, Debian | **[.deb](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-linux-x64.deb)** | Open the file and press **Install**, or run `sudo apt install ./Gesture-Desktop-Controller-linux-x64.deb` in the folder you saved it to |
+| Other Linux | **[.AppImage](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-linux-x64.AppImage)** | Allow the file to run as a program in its properties, then open it |
+
+The warnings appear because the app is not signed with a paid Microsoft or Apple certificate.
+
+### Mac
+
+1. Open the `.dmg` and drag the app into **Applications**.
+2. Open the app. macOS blocks it: press **Done**.
+3. Go to **System Settings → Privacy & Security**, scroll down and press **Open Anyway**.
+4. Press **Bật** (Turn on) in the app and allow the **Camera** and **Accessibility** when macOS asks.
+
+After an update macOS may forget the Accessibility permission. If the pointer does not move, remove the app from that list and add it again.
+
+### Update
+
+Quit the app, download the new file from the same link and install it over the old one. Your settings stay.
+
+**On Wayland**, the system asks for permission when you turn the app on. Select every screen, enable **Allow Remote Interaction**, then press **Share**. X11 asks for nothing.
+
+The app starts in Vietnamese. For English, open the **Cài đặt** tab and change **Ngôn ngữ**.
+
+## Run from source
+
+For developers. To just use the app, [install it](#install) instead.
+
+The same on Ubuntu, macOS and Windows. You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22.12 or newer:
 
 ```bash
-./run.sh
+git clone https://github.com/homanhluc/gesture-desktop-controller.git
+cd gesture-desktop-controller
+node installs/run.mjs
 ```
 
-Lần đầu mất vài phút để cài thư viện và tải model. Trong cửa sổ app, bấm **Bật** rồi giơ bàn tay thả lỏng, lòng bàn tay hướng về camera, đặt cạnh mặt chứ đừng che mặt.
-Chưa muốn đụng vào chuột thật thì bấm **Chạy thử, không đụng chuột**.
+The first run installs the libraries and downloads the hand model, so it takes a few minutes and needs a network connection.
 
-Hình rõ thì tay được nhận tốt hơn: có ánh sáng phía trước mặt, đừng ngồi quay lưng vào cửa sổ. Phòng tối thì webcam tự chạy chậm lại và con trỏ sẽ giật.
+- **Ubuntu 23.10 or newer** asks for your sudo password on the first run, and again when an update replaces the libraries. Ubuntu blocks the sandbox of apps that are not installed from a package, and this lets one helper file inside `app/node_modules` use it.
+- **macOS** may list the Camera and Accessibility permissions under your terminal or Electron, not under the app's name.
 
-## Tay làm gì, máy làm gì
+To get the latest version, quit the app, then:
 
-Chế độ Air Mouse, bật sẵn:
+```bash
+node installs/update.mjs
+```
 
-| Cử chỉ | Việc | Cách làm |
-|---|---|---|
-| Búng ngón trỏ | Chuột trái, kéo thả | Co lại ngay là bấm. Để ngón duỗi là đè, di tay là kéo |
-| Búng ngón giữa | Bấm chuột phải | |
-| Búng ngón út | Đổi ứng dụng | Co lại ngay là về ứng dụng vừa dùng. Để ngón duỗi rồi đưa tay sang ngang để chọn ứng dụng khác |
-| Búng ngón áp út | Quay lại trang trước | Ngón này khó búng riêng, đổi việc khác được trong app |
-| Giơ hai ngón | Cuộn | Đưa tay lên hoặc xuống, càng xa càng nhanh |
-| Vuốt lên | Cuộn lên | Xoè thẳng tay rồi vẩy cổ tay |
-| Vuốt xuống | Cuộn xuống | |
-| Vuốt sang trái | Sang màn bên trái | |
-| Vuốt sang phải | Sang màn bên phải | |
-| Xoè thẳng bàn tay | Tạm dừng, tiếp tục | Giữ 1,5 giây |
+It pulls the new code, then installs and builds it. If you changed a file that the update also changes, it stops and leaves your work alone.
 
-**Muốn nghỉ** thì nắm tay lại hoặc hạ tay xuống, con trỏ đứng yên chờ.
+`node installs/run.mjs --record` (or `./installs/run.sh`) starts the same app and also records hand coordinates, never images, into `tooling/recordings/` on your computer. Use it when you want to find out why a gesture went wrong.
 
-**Dừng khẩn cấp**: Ctrl+Alt+X, hoặc nút Dừng trong app, hoặc menu ở khay hệ thống. Ctrl+Alt+G để bật hoặc tạm dừng. Trên GNOME Wayland,
-hai phím này chỉ có sau khi bấm **Thêm phím tắt vào GNOME** trong app.
+## Tips
 
-Ba chế độ còn lại, chọn ở mục Chế độ:
+- **Light your hand from the front.** In a dark room most webcams slow down and the pointer gets choppy. Avoid a bright window behind you.
+- **Keep your palm facing the camera** and out of the way of your face.
+- **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds, and your hand then stays inside a small area.
+- **Watch the three dots** at the top of the screen. White means the app sees your hand, yellow shows the fingers it is acting on.
 
-| Cử chỉ | Presentation | Media | Custom |
-|---|---|---|---|
-| Búng ngón trỏ | | Phát hoặc dừng | Chuột trái, kéo thả |
-| Búng ngón giữa | | | Bấm chuột phải |
-| Búng ngón út | | | Đổi ứng dụng |
-| Búng ngón áp út | | | Quay lại trang trước |
-| Giơ hai ngón | Phím B | Tắt tiếng | Cuộn |
-| Ngón cái lên | Phím F5 | Tăng âm lượng | Sao chép |
-| Ngón cái xuống | Esc | Giảm âm lượng | Dán |
-| Vuốt lên | | | Cuộn lên |
-| Vuốt xuống | | | Cuộn xuống |
-| Vuốt sang trái | Mũi tên phải | Bài sau | |
-| Vuốt sang phải | Mũi tên trái | Bài trước | Sang màn kế tiếp |
-| Nắm tay, Vuốt sang trái | | | Hoàn tác |
-| Xoè thẳng bàn tay | Tạm dừng, tiếp tục | Tạm dừng, tiếp tục | Tạm dừng, tiếp tục |
+## Privacy
 
-Presentation và Media không di chuyển con trỏ.
+- Camera images are processed in memory. They are never saved and never sent anywhere.
+- The installed app keeps only its settings and a small text log, with no images and no hand coordinates.
+- `node installs/run.mjs --record`, or its shortcut `./installs/run.sh`, is the only way to record hand coordinates. The files stay in `tooling/recordings/`, which git ignores. Delete them whenever you like.
 
-## Chỉnh cho hợp tay bạn
+## Where it has been tested
 
-- **Hiệu chỉnh tầm tay.** Thấy phải với tay thì làm cái này trước. Để tay chỗ thoải mái rồi đưa nhẹ sang trái, phải, lên, xuống theo lời nhắc, vài giây là xong.
-  Từ đó tay chỉ cần đi trong quãng ấy là tới mọi góc màn hình. Đổi chỗ ngồi không phải làm lại.
-- **Con trỏ đi theo**: tâm bàn tay (mặc định), đầu một ngón bất kỳ, hoặc gốc ngón trỏ. Theo tâm bàn tay thì bấm không kéo con trỏ đi.
-  Theo đầu ngón trỏ thì cổ tay đi ít hơn một chút nhưng bấm dễ lệch hơn. Mỗi điểm có hiệu chỉnh riêng, chưa đo thì app suy từ lần đo gần nhất.
-- **Mỗi cử chỉ làm một việc**: bấm vào cử chỉ để đổi việc cho nó. Có sẵn chuột, cuộn, đổi ứng dụng, nhạc, màn hình; việc khác thì chọn "Ghi phím tắt khác…" và bấm phím bạn muốn.
-- **Tốc độ, Độ mượt, Tốc độ cuộn**, và "Đẩy như touchpad" nếu không thích con trỏ bám sát tay.
-- **Màn hình**: "Từng màn một" (mặc định, vuốt để đổi màn), "Tất cả màn" (con trỏ đi liền qua mọi màn), "Khoá một màn".
+| System | Status |
+|---|---|
+| Ubuntu 24.04, GNOME 46, Wayland | Used on one real computer with three screens, and tested in a virtual desktop |
+| Ubuntu 24.04, X11 | Tested in a virtual desktop with three screens |
+| Windows, macOS | **Not tried on a real computer yet.** Only unit tests cover them |
+| KDE and other Wayland desktops, display scaling other than 100% | **Not tried yet** |
 
-App làm sai thì bấm **Vừa bị sai** ngay lúc đó. Bản ghi sẽ đánh dấu chỗ ấy để tìm nguyên nhân.
+Have one of the untested systems? [Tell us what happened](https://github.com/homanhluc/gesture-desktop-controller/issues), good or bad. It is the most useful help right now.
 
-## Hệ điều hành và quyền
+## How it works
 
-| | Trạng thái | Cần cho phép |
-|---|---|---|
-| Ubuntu 24.04, X11 | Đã kiểm trong desktop ảo, 3 màn | Không cần gì |
-| Ubuntu 24.04, GNOME 46 Wayland | Đã kiểm trong desktop ảo và trên một máy thật, 3 màn | Hộp thoại chia sẻ màn hình: chọn tất cả màn, bật "Allow Remote Interaction", bấm Share |
-| KDE, Wayland khác | **Not tested** | |
-| Windows | **Not tested** | Cửa sổ chạy quyền admin thì Windows không cho app điều khiển |
-| macOS | **Not tested** | System Settings, Privacy & Security: Camera và Accessibility |
-| Màn hình scale khác 100% | **Not tested** | |
-| Bộ cài đặt (`npm run dist` trong `app/`) | **Not tested** | |
+```mermaid
+flowchart LR
+  camera([Webcam]) --> vision[vision<br>21 points of the hand] --> gesture[gesture<br>which fingers touch]
+  gesture --> pointer[pointer<br>where to go] --> device
+  gesture --> action[action<br>click, drag, scroll] --> device[device<br>mouse and keys] --> os([Your desktop])
+```
 
-## Giới hạn đã biết
+[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) finds the hand on the GPU. On a laptop with Intel Iris Xe graphics that takes about 20 ms per frame, and the gesture logic after it takes well under 1 ms ([measurements](knowledge/decisions.md), in Vietnamese). The app is Electron, React and TypeScript. It moves the mouse through the RemoteDesktop portal on Wayland, XTEST on X11, SendInput on Windows and CGEvent on macOS.
 
-- Chạm thật khẽ lúc tay đang thả lỏng đôi khi không nhận. Mở ngón ra một chút rồi chạm thì ăn.
-- Khép ngón thật chậm tới ngón giữa hoặc áp út thì đôi khi ra click trái.
-- Khoảng một trong bảy cú chạm phải làm lại lần nữa.
-- Hạ tay xuống nghỉ thỉnh thoảng vẫn lọt một cú click (4 trong 90 lần đo).
-- Phòng tối thì giật, vì webcam chỉ còn 10–17 hình mỗi giây.
-- Khoá màn hình trên Ubuntu không tự tắt camera. Dừng app trước khi khoá.
-- Các số trên đo trên tay của một người, tay khác có thể khác.
+## Contributing
 
-## Riêng tư
+You can work on this without a webcam. A 3D hand plays gestures into a fake camera, the real app runs in a virtual desktop, and a separate window reports every click it receives.
 
-App không gọi mạng khi chạy và không lưu hình. `./run.sh` có ghi lại toạ độ tay vào `tooling/recordings/` để tìm lỗi, chỉ nằm trên máy này và không theo git.
-Không muốn ghi thì chạy `npm start` trong `app/`. Xoá thư mục đó lúc nào cũng được.
+```bash
+npm --prefix app ci && npm --prefix tooling ci
+npm --prefix app test                 # unit tests
+npm --prefix tooling run e2e:x11      # the whole app in a virtual X11 desktop, Ubuntu only
+npm --prefix tooling run e2e:wayland  # the same in a virtual GNOME desktop
+npm --prefix tooling run ui           # every state of the interface, with screenshots
+```
 
-## Sửa app
+`node tooling/score.mjs` compares two versions of the gesture code on the same hand data, so a change to a threshold comes with numbers.
 
-Đường đi của một khung hình: webcam → `vision` → `gesture` → `pointer` và `action` → `device` → chuột và phím của hệ điều hành. Mỗi chặng là một engine trong `app/src/engines/`.
+Start with [CLAUDE.md](CLAUDE.md): it maps each problem to the code that owns it, for people and AI agents alike. [knowledge/](knowledge) explains why things are the way they are. Both are written in Vietnamese, and so are the code comments. Issues and pull requests in English are welcome.
 
-`CLAUDE.md` là chỗ bắt đầu, cho cả người lẫn AI: muốn sửa gì thì mở engine nào, và chấm bằng lệnh nào. Số đo và lý do nằm trong `knowledge/`.
+## Known limits
+
+- Small targets take patience. The pointer is less precise than a mouse.
+- One hand at a time.
+- Thresholds were tuned on one person's hand and a virtual one. Yours may differ.
+- On Ubuntu, locking the screen does not turn the camera off. Stop the app first.
+- On Windows, the app cannot control windows that run as administrator.

@@ -13,7 +13,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = process.env.GDC_APP ?? join(HERE, '../../app');
 /** Bản build riêng cho kiểm thử, để không ghi đè app/out trong lúc bạn đang mở app bằng run.sh. */
 export const APP = join(HERE, '../.cache/app');
+/** Đặt GDC_PACKAGED tới file chạy của bản đã đóng gói để kiểm đúng bản đó, không build từ mã nguồn. */
+const PACKAGED = process.env.GDC_PACKAGED;
 export function buildApp() {
+  if (PACKAGED) return;
   mkdirSync(APP, { recursive: true });
   copyFileSync(join(SOURCE, 'package.json'), join(APP, 'package.json'));
   if (!existsSync(join(APP, 'node_modules'))) symlinkSync(join(SOURCE, 'node_modules'), join(APP, 'node_modules'));
@@ -119,8 +122,8 @@ export const RECORDINGS = join(HERE, '../.cache/recordings');
 export async function launchApp({ video }) {
   const data = mkdtempSync(join(tmpdir(), 'gdc-e2e-'));
   const app = await _electron.launch({
-    executablePath: electronPath,
-    args: [APP, `--user-data-dir=${data}`, '--ozone-platform=x11', '--use-fake-device-for-media-stream', `--record=${RECORDINGS}`, ...GPU_ARGS, ...(video ? [`--use-file-for-fake-video-capture=${video}`] : [])],
+    executablePath: PACKAGED ?? electronPath,
+    args: [...(PACKAGED ? [] : [APP]), `--user-data-dir=${data}`, '--ozone-platform=x11', '--use-fake-device-for-media-stream', `--record=${RECORDINGS}`, ...GPU_ARGS, ...(video ? [`--use-file-for-fake-video-capture=${video}`] : [])],
   });
   const child = app.process();
   const output = [];
@@ -166,7 +169,8 @@ export async function launchApp({ video }) {
     async close() {
       await Promise.race([app.close().catch(() => undefined), sleep(5000)]);
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-      rmSync(data, { recursive: true, force: true });
+      // App vừa bị giết còn tiến trình con đang ghi vào thư mục, nên phải xoá lại vài lần.
+      rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }

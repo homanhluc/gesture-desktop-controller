@@ -18,7 +18,7 @@ export class InputController {
   private at: Point | null = null;
   private displays: readonly Display[] = [];
   private starting: Promise<boolean> | null = null;
-  private readonly glide = new Glide((p) => this.moveTo(p));
+  private readonly glide = new Glide((p) => this.moveTo(p), () => this.position());
   private current: InputState;
 
   constructor(
@@ -142,6 +142,7 @@ export class InputController {
         return;
       case 'scroll': return adapter.scroll(command.notches);
       case 'apps': return adapter.openApps();
+      case 'close': return adapter.closeApp();
     }
   }
 

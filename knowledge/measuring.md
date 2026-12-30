@@ -19,7 +19,7 @@ engine, để sửa engine thì thước không xê dịch theo.
 
 ## Bản ghi (`tooling/recordings/`)
 
-`./run.sh` ghi mỗi lần chạy một file: toạ độ tay, phase, lệnh đã gửi, fps, độ sáng. Không có hình hay tiếng. Người dùng bấm "Vừa bị sai" thì có một
+`./installs/run.sh` ghi mỗi lần chạy một file: toạ độ tay, phase, lệnh đã gửi, fps, độ sáng. Không có hình hay tiếng. Người dùng bấm "Vừa bị sai" thì có một
 dòng `mark` ngay sau chuyện vừa xảy ra, nên hãy nhìn vài giây trước nó.
 
 - App bị tắt đột ngột thì file cụt đuôi. Đọc bằng `Z_SYNC_FLUSH` như `score/replay.mjs`, `zcat` sẽ báo lỗi.

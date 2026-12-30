@@ -1,4 +1,4 @@
-// Đọc dữ liệu ghi khi chạy ./run.sh, tìm chỗ đáng ngờ và chạy lại bằng engine hiện tại để so.
+// Đọc dữ liệu ghi khi chạy ./installs/run.sh, tìm chỗ đáng ngờ và chạy lại bằng engine hiện tại để so.
 // Dùng: node tooling/analyze.mjs [file.jsonl.gz ...]   (không nêu file thì lấy lần ghi mới nhất)
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -75,6 +75,7 @@ function createRig(backend: InputAdapter['backend'] = 'x11') {
     button: (b, isDown) => { refuse(isDown ? 'down' : 'up'); sent.push(`${b} ${isDown ? 'xuống' : 'lên'}`); },
     scroll: (notches) => { sent.push(`cuộn ${notches}`); },
     openApps: () => { refuse('apps'); sent.push('apps'); },
+    closeApp: () => { sent.push('đóng ứng dụng'); },
   };
   const guard = { hold: (held: readonly Button[]) => { sent.push(`canh chừng: ${held.join() || 'trống'}`); }, stop: () => { sent.push('canh chừng: dừng'); } };
   const input = new InputController(adapter, guard, () => {}, (m) => { messages.push(m); });
@@ -116,7 +117,7 @@ describe('[B1] con trỏ đi mượt giữa hai khung hình camera', () => {
   it('tới đúng đích rồi thôi gửi', async () => {
     const { input, xs, sent } = await moving();
     input.execute([move(560)]);
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(300);
     expect(xs().at(-1)).toBe(560);
     sent.length = 0;
     vi.advanceTimersByTime(1000);
@@ -283,6 +284,7 @@ const openPortal = async (errors: string[] = []) => {
 };
 /** Phím Super bên trái. */
 const SUPER = 0xffeb;
+const ALT = 0xffe9;
 
 describe('[E3] thứ tự lệnh qua portal', () => {
   it('[B2] lệnh sau chỉ được gửi khi portal đã nhận xong lệnh trước', async () => {
@@ -334,6 +336,13 @@ describe('[E4] mở chỗ chọn ứng dụng: nhấn và nhả trọn vẹn tr�
       expect(keys()).toEqual(['133 1', '133 0', 'flush']);
     });
 
+    it('đóng ứng dụng là Alt+F4: nhấn Alt trước, nhả Alt sau cùng', async () => {
+      const adapter = await open();
+      native.impl.XKeysymToKeycode = (_display, keysym) => (keysym === ALT ? 64 : 70);
+      adapter.closeApp();
+      expect(keys()).toEqual(['64 1', '70 1', '70 0', '64 0', 'flush']);
+    });
+
     it('nhấn bị lỗi vẫn gửi cú nhả', async () => {
       const adapter = await open();
       native.impl.XTestFakeKeyEvent = (_display, _code, isDown) => { if (isDown) throw new Error('hỏng'); return 1; };
@@ -350,6 +359,12 @@ describe('[E4] mở chỗ chọn ứng dụng: nhấn và nhả trọn vẹn tr�
       native.impl.SendInput = (count) => count;
       createWin32Adapter().openApps();
       expect(sentKeys()).toEqual([[`${LEFT_WIN} xuống`, `${LEFT_WIN} lên`]]);
+    });
+
+    it('đóng ứng dụng là Alt+F4 trong cùng một lời gọi', () => {
+      native.impl.SendInput = (count) => count;
+      createWin32Adapter().closeApp();
+      expect(sentKeys()).toEqual([['18 xuống', '115 xuống', '115 lên', '18 lên']]);
     });
 
     it('Windows chỉ nhận một nửa: gửi lại cú nhả rồi mới báo lỗi', () => {
@@ -369,6 +384,12 @@ describe('[E4] mở chỗ chọn ứng dụng: nhấn và nhả trọn vẹn tr�
       createDarwinAdapter().openApps();
       expect(posted()).toEqual(ALL);
       expect(callsOf('CGEventSetFlags').map(([, , flags]) => flags)).toEqual([0x40000, 0x840000, 0x840000, 0]);
+    });
+
+    it('đóng ứng dụng là Cmd+Q, nhả hết', () => {
+      createDarwinAdapter().closeApp();
+      expect(posted()).toEqual(['55 xuống', '12 xuống', '12 lên', '55 lên']);
+      expect(callsOf('CGEventSetFlags').map(([, , flags]) => flags)).toEqual([0x100000, 0x100000, 0x100000, 0]);
     });
 
     it('lỗi ở bất kỳ cú nào thì các phím vẫn được nhả', () => {

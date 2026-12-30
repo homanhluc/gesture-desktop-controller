@@ -41,8 +41,8 @@ const guideOf = async (desk) => {
   const [{ displays }, overlays] = [await desk.state(), await desk.overlays()];
   return overlays.find((w) => displays.some(({ bounds: d }) => Math.abs(w.width - d.width) <= 1 && Math.abs(w.height - d.height) <= 1));
 };
-/** Như APPS_HOLD_MS trong app/src/shared/gestures.ts. */
-const APPS_HOLD_MS = 2000;
+/** Như CLOSE_HOLD_MS trong app/src/shared/gestures.ts. */
+const CLOSE_HOLD_MS = 2000;
 /** Các quãng app thấy ba ngón đang chụm, theo đồng hồ chung với ứng dụng đích. */
 async function pinches(desk) {
   const spans = [];
@@ -117,6 +117,18 @@ export const CASES = [
     },
   },
   {
+    name: 'scrollFist', title: 'đang cuộn mà nắm tay lại thì trang dừng hẳn', video: 'scrollFist',
+    async run({ desk, target, check }) {
+      await start(desk);
+      await sleep(lengthOf('scrollFist') + TAIL_MS);
+      const scrolls = target.of('scroll');
+      const lasted = scrolls.length > 0 && scrolls.at(-1).at - scrolls[0].at;
+      // Tay ở xa chỗ cũ chừng 1 giây trước khi nắm, rồi nắm 2 giây ngay đó: không dừng thì cuộn kéo dài hơn 3 giây.
+      check('có cuộn, và thôi cuộn lúc nắm tay', lasted && lasted < 1800, `${scrolls.length} lần cuộn trong ${lasted} ms`);
+      check('không bấm chuột, không gõ phím', clicks(target) === '' && keys(target) === '', `${clicks(target)} ${keys(target)}`);
+    },
+  },
+  {
     name: 'threeQuick', title: 'chụm ba ngón rồi thả ngay: không ra lệnh nào', video: 'threeQuick',
     async run({ desk, target, check }) {
       await start(desk);
@@ -127,28 +139,23 @@ export const CASES = [
     },
   },
   {
-    name: 'apps', rig: 'x11', title: 'giữ chụm ba ngón hai giây: phím Super nhấn rồi nhả ngay lúc ngón còn chụm, không phím nào bị giữ', video: 'apps',
+    name: 'apps', rig: 'x11', title: 'bung cả bàn tay, từ thế chụm hay từ nắm tay: phím Super nhấn rồi nhả ngay, không phím nào bị giữ', video: 'apps',
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('apps') + TAIL_MS);
-      check('mỗi lần giữ là một lần nhấn và nhả Super', keys(target) === 'Super_L↓ Super_L↑ Super_L↓ Super_L↑', keys(target));
-      const [first] = await pinches(desk);
-      const [key] = target.of('key');
-      const waited = first && key && key.at - first.from;
-      check('gửi khi đủ hai giây, ngón còn đang chụm', waited > APPS_HOLD_MS - 200 && key.at < first.to, `${waited} ms sau lúc app thấy chụm`);
+      check('mỗi lần bung là một lần nhấn và nhả Super', keys(target) === 'Super_L↓ Super_L↑ Super_L↓ Super_L↑', keys(target));
       check('không còn phím nào bị giữ', !isKeyHeld());
-      await checkPinched({ desk, target, check });
       check('không bấm chuột', clicks(target) === '', clicks(target));
     },
   },
   {
-    name: 'apps', rig: 'wayland', title: 'giữ chụm ba ngón hai giây: màn Activities của GNOME mở ra, giữ lần nữa thì đóng', video: 'apps',
+    name: 'apps', rig: 'wayland', title: 'bung cả bàn tay: màn Activities của GNOME mở ra, bung lần nữa thì đóng', video: 'apps',
     async run({ desk, target, check }) {
       const isOpen = () => shellEval('Main.overview.visible');
       try {
         await start(desk);
         check('Activities mở', await until(isOpen, lengthOf('apps')));
-        check('giữ lần nữa thì đóng', await until(() => !isOpen(), lengthOf('apps')));
+        check('bung lần nữa thì đóng', await until(() => !isOpen(), lengthOf('apps')));
         await sleep(1000);
         check('không còn phím nào bị giữ', !isKeyHeld());
         check('không bấm chuột', clicks(target) === '', clicks(target));
@@ -158,12 +165,71 @@ export const CASES = [
     },
   },
   {
+    name: 'close', rig: 'x11', title: 'giữ chụm ba ngón hai giây: Alt+F4 đúng một lần lúc ngón còn chụm, không phím nào bị giữ', video: 'close',
+    async run({ desk, target, check }) {
+      await start(desk);
+      await sleep(lengthOf('close') + TAIL_MS);
+      check('một lần Alt+F4', keys(target) === 'Alt_L↓ F4↓ F4↑ Alt_L↑', keys(target));
+      const [first] = await pinches(desk);
+      const [key] = target.of('key');
+      const waited = first && key && key.at - first.from;
+      check('gửi khi đủ hai giây, ngón còn đang chụm', waited > CLOSE_HOLD_MS - 200 && key.at < first.to, `${waited} ms sau lúc app thấy chụm`);
+      check('không còn phím nào bị giữ', !isKeyHeld());
+      await checkPinched({ desk, target, check });
+      check('không bấm chuột', clicks(target) === '', clicks(target));
+    },
+  },
+  {
+    name: 'close', rig: 'wayland', title: 'giữ chụm ba ngón hai giây: GNOME đóng đúng cửa sổ đang dùng', video: 'close',
+    async run({ desk, check }) {
+      const count = () => shellEval("global.get_window_actors().filter((a) => a.meta_window.get_title()?.startsWith('target-')).length");
+      await start(desk);
+      focus('target');
+      const before = count();
+      check('cửa sổ đang dùng bị đóng', await until(() => count() < before, lengthOf('close')), `${before} cửa sổ trước đó`);
+      await sleep(2500);
+      check('chỉ đóng một cửa sổ', count() === before - 1, `còn ${count()}`);
+      check('app vẫn chạy', (await desk.state()).mode === 'on');
+      check('không còn phím nào bị giữ', !isKeyHeld());
+    },
+  },
+  {
     name: 'rest', title: 'nắm tay, đưa nắm tay đi, rồi hạ tay: không sinh thao tác nào', video: 'rest',
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('rest') + TAIL_MS);
       check('tay có dẫn con trỏ trước đó', target.of('motion').length > 0, `${target.of('motion').length} sự kiện`);
       check('không bấm, không gõ gì', clicks(target) === '' && keys(target) === '', `${clicks(target)} ${keys(target)}`);
+    },
+  },
+  {
+    name: 'openStill', title: 'bàn tay thả lỏng đưa qua lại: con trỏ không nhúc nhích', video: 'openStill',
+    async run({ desk, target, check }) {
+      await start(desk);
+      // Bàn tay xoè lúc vào khung hình cũng duỗi thẳng ngón trỏ nên dẫn được con trỏ: chỉ xét từ lúc tay đã thả lỏng.
+      await desk.phase('tracking');
+      await sleep(800);
+      target.clear();
+      await sleep(lengthOf('openStill'));
+      const seen = (await desk.lives()).filter((l) => l.control).length;
+      check('app có thấy tay', seen > 30, `${seen} khung`);
+      check('con trỏ không nhúc nhích, không thao tác nào', target.events.length === 0, target.events.map((e) => e.type).slice(0, 8).join(' '));
+    },
+  },
+  {
+    name: 'fistStop', title: 'đang dẫn con trỏ mà nắm tay lại: con trỏ dừng tại chỗ', video: 'fistStop',
+    async run({ desk, target, check }) {
+      await start(desk);
+      // Bàn tay xoè lúc vào khung hình cũng duỗi thẳng ngón trỏ nên dẫn được con trỏ: chỉ xét từ lúc tay đã thả lỏng.
+      await desk.phase('tracking');
+      await sleep(800);
+      target.clear();
+      await sleep(lengthOf('fistStop'));
+      const motions = target.of('motion');
+      const lasted = motions.length > 0 && motions.at(-1).at - motions[0].at;
+      // Ngón trỏ dẫn 0,7 giây rồi mới nắm; nắm tay còn đi thêm 2 giây, con trỏ mà theo thì quãng này dài gấp ba.
+      check('con trỏ đi rồi dừng lúc nắm tay', lasted && lasted < 1400, `${motions.length} lần đi trong ${lasted} ms`);
+      check('không bấm, không gõ', clicks(target) === '' && keys(target) === '', `${clicks(target)} ${keys(target)}`);
     },
   },
   {
@@ -201,7 +267,9 @@ export const CASES = [
       await sleep(lengthOf('calibrate') + TAIL_MS);
       const { displays: [screen] } = await desk.state();
       const { x, y, width, height } = screen.pixels;
-      const [xs, ys] = ['x', 'y'].map((axis) => target.of('motion').map((e) => e[axis]));
+      // Cửa sổ đích không phủ kín màn nên có mép nó không thấy: hỏi thẳng app con trỏ đã ở đâu.
+      const cursors = (await desk.lives()).flatMap((l) => (l.phase === 'move' && l.cursor ? [l.cursor] : []));
+      const [xs, ys] = ['x', 'y'].map((axis) => cursors.map((c) => c[axis]));
       const reached = [Math.min(...xs) - x, x + width - 1 - Math.max(...xs), Math.min(...ys) - y, y + height - 1 - Math.max(...ys)];
       check('con trỏ tới mép trái, phải, trên, dưới', reached.every((gap) => Math.abs(gap) <= 1), `còn cách ${reached.map((gap) => gap.toFixed(0)).join(', ')} px`);
     },

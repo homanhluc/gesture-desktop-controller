@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { calibrationStep, startCalibration, stepCalibration, type CalibrationState } from '../src/engines/pointer/calibration';
 import { isUsableRange } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
-import { random } from './player';
+import { random } from './random';
 
 const PALM = { x: 0.1, y: 0.18 };
 const HOME = { x: 0.45, y: 0.7 };

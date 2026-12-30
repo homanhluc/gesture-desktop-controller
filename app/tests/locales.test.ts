@@ -50,8 +50,8 @@ describe('[U1] lời văn', () => {
 
   it('các phần ghép lúc chạy có đủ lời', () => {
     const keys = [
-      ...['index', 'middle', 'both'].map((name) => `touch.${name}`), ...['left', 'double', 'right', 'apps', 'drag', 'scroll'].map((name) => `act.${name}`),
-      ...['move', 'index', 'middle', 'scroll', 'both', 'rest'].flatMap((name) => [`guide.${name}`, `guide.${name}.how`]),
+      ...['index', 'middle', 'both'].map((name) => `touch.${name}`), ...['left', 'double', 'right', 'apps', 'close', 'drag', 'scroll'].map((name) => `act.${name}`),
+      ...['move', 'index', 'middle', 'scroll', 'burst', 'both', 'rest'].flatMap((name) => [`guide.${name}`, `guide.${name}.how`]),
       ...['targetLost', 'configReset', 'configUpgraded', 'screenLocked'].map((name) => `notice.${name}`), ...['taken', 'needsSetup', 'unsupported'].map((name) => `shortcut.${name}`),
       ...['rest', 'left', 'right', 'up', 'down', 'done', 'easy', 'tooClose', 'wrongWay'].map((name) => `calibration.${name}`), ...STATUSES.map((name) => `status.${name}`),
     ];

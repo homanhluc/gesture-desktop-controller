@@ -16,6 +16,8 @@ export const POSES = {
   fist: { t: [-25, -18, 0, -30, 0, 0, -30, 0, 0], i: [...CURLED, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
   thumb: { t: [6, 6, 0, 4, 0, 0, 4, 0, 0], i: [...CURLED, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
   ily: { t: [0, 0, 0, 0, 0, 0, 0, 0, 0], i: [...OPEN, 6], m: [...CURLED, 0], r: [...CURLED, 0], p: [...OPEN, -8] },
+  // Kiếm quyết, thế dẫn con trỏ: trỏ và giữa duỗi thẳng khép song song (đầu ngón cách nhau ≤ 0,2 lòng bàn tay), ngón cái xa cả hai.
+  sword: { t: [-3, -4, 0, -6, 0, 0, -7, 0, 0], i: [4, 5, 3, -9], m: [4, 5, 3, 2.5], r: [62, 76, 40, -4], p: [60, 72, 36, -10] },
   // Nghiệm của bài toán "hai đầu ngón chạm nhau", tìm bằng tối ưu ngẫu nhiên.
   pinch: { t: [-25.9, 3.1, 0, -18.9, 11.1, 0, -24.1, 0, 0], i: [53.3, 44.9, 40, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
   // Tay thả lỏng như đang cầm cốc: thế lúc nghỉ. Các cú chạm giải từ thế này, ngón bên cạnh bị kéo theo một phần như tay thật.
@@ -26,6 +28,10 @@ export const POSES = {
   // Ngón trỏ và giữa khép sát nhau, cùng đưa tới đầu ngón cái, áp út và út cong. Nghiệm "ba đầu ngón gần nhau" trên 10 góc tay.
   touchBoth: { t: [-29.9, 20.9, 0, -30.1, -8.3, 0, -15, 0, 0], i: [47.1, 50.9, 12.3, -15.1], m: [52.4, 54.9, 31, -3], r: [62, 76, 40, -4], p: [60, 72, 36, -10] },
 };
+// Chạm thẳng từ kiếm quyết: chỉ ngón chạm co lại, ngón kia vẫn thẳng, áp út và út vẫn cong. Chụm ba thì dùng touchBoth.
+const { sword } = POSES;
+POSES.swordTouchIndex = { ...POSES.touchIndex, m: sword.m, r: sword.r, p: sword.p };
+POSES.swordTouchMiddle = { ...POSES.touchMiddle, i: sword.i, r: sword.r, p: sword.p };
 POSES.pinchOpen = { ...POSES.pinch, m: [12, 14, 8, 0], r: [8, 10, 6, 0], p: [6, 8, 4, -8] };
 
 export const mixPose = (a, b, k) => Object.fromEntries(Object.keys(a).map((f) => [f, a[f].map((v, n) => v + (b[f][n] - v) * k)]));

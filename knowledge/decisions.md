@@ -2,6 +2,72 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 31/12/2026: bung cả bàn tay để chọn ứng dụng, chụm giữ để đóng ứng dụng
+
+Người dùng yêu cầu. Trước đó chụm ba ngón giữ 2 giây là chọn ứng dụng. Giờ giữ 2 giây là Alt+F4 (Cmd+Q trên macOS), còn bung tay là phím Win.
+
+Bung là đi từ ngón co (`BURST.closed`) tới xoè hết cỡ (`SPLAY`) trong 700 ms. Người dùng bung ngay từ thế chụm ba, nên không bắt nắm tay trước. Cú chạm vừa làm xong việc
+(bấm, kéo, cuộn, đóng ứng dụng) thì nửa giây sau khi nhả không tính là bung: `LETTING_GO_MS` trong `interaction.ts`.
+
+| | Số đo |
+|---|---|
+| 5 lần bung thật liên tiếp, bản ghi 17-53-03 giây 219–227 | bắt 4. Cú sót: chụm bị hiểu là đè chuột trái, nên lúc mở tay chỉ nhả chuột |
+| các bản ghi từ 13-38 tới 17-37, chưa có cử chỉ này | 4 lần tự ra, trong đó 13-38 giây 72,7 là model đoán loạn |
+| đầu ngón cái tới đầu ngón út, theo lòng bàn tay | tay thả lỏng 0,7–1,0; bung thật 1,33–1,50; ngưỡng 1,3. Ngưỡng 1,2 thêm một ca nhầm, không thêm ca đúng |
+| chụm giữ đủ 2 giây trong mọi bản ghi | 6 lần, hồi đó là để chọn ứng dụng |
+
+**Xem lại khi** người dùng nói tự nhiên hiện chỗ chọn ứng dụng (tăng `SPLAY.thumb`), bung mà không ra (giảm nó), hoặc đóng nhầm ứng dụng vì dừng lâu trước khi cuộn (tăng `CLOSE_HOLD_MS`).
+
+## 31/12/2026: chỉ cần ngón trỏ thẳng là dẫn con trỏ, và con trỏ đi theo đầu ngón
+
+Thế dẫn: ngón trỏ lệch hướng bàn tay không quá `bend` độ, và từ gốc tới đầu ngón đủ dài so với tổng ba đốt (`POINTING` trong `gesture.ts`). Tổng ba đốt học lúc ngón thẳng rồi giữ
+cố định, nên ngón co mà đầu ngón vẫn thẳng hàng thì không dẫn. Ngón giữa ra sao cũng được. Thay cho thế khép sát hai ngón, vốn chỉ sống vài giờ.
+
+| Chiều dài ngón, bản ghi 17-37 | dẫn khi tay đi | đứt quãng mỗi phút | khung hình ngón co mà vẫn dẫn |
+|---|---|---|---|
+| đo lại từng khung, 0,90 và 0,84 | 91% | 2,4 | 29 |
+| cố định, 0,90 và 0,84 | 86% | 1,6 | 11 |
+| **cố định, 0,88 và 0,82** | 87% | 1,6 | 14 |
+| cố định, 0,86 và 0,80 | 89% | 1,6 | 21 |
+
+Con trỏ dẫn bằng tâm bàn tay cộng một đoạn (`lead`) trượt dần ra đầu ngón, chỉ trượt trong lúc tay đi (`LEAD_PALMS`). Tay yên thì ngón run hay co lại để bấm không kéo con trỏ.
+Số từ `pointer.mjs`, p50 và p95, mọi bản ghi từ 13-38. Hàng đầu dùng luật thế tay cũ, nên chỉ so gần đúng với các hàng sau:
+
+| | bấm lệch | trôi sau khi nhả | lắc khi tay yên |
+|---|---|---|---|
+| mốc cũ, theo tâm bàn tay | 0,9 và 58 px | 18 và 137 px | 15 và 70 px |
+| `LEAD_PALMS` 0,2 | 0 và 78 | 0 và 20 | 8,4 và 32 |
+| **0,3** | 0 và 75 | 0 và 17 | 8,2 và 33 |
+| 0,4 | 0 và 75 | 0 và 15 | 8,1 và 29 |
+| không dùng đầu ngón | 0 và 78 | 0 và 6 | 7,4 và 29 |
+
+Đã bỏ: dẫn thẳng bằng đầu ngón (lắc 31 và 158 px), trộn cố định 30% hay 50% (12 và 17 px), mũi kiếm ảo dựng từ trục bàn tay (lắc khi kéo thêm 30–100%).
+
+Đổi điểm dẫn thì tầm tay đã hiệu chỉnh trước đó hết khớp: người dùng phải hiệu chỉnh lại. Hiệu chỉnh nay đo đúng điểm mà con trỏ đi theo.
+
+**Xem lại khi** con trỏ đi lúc không muốn vì bàn tay mở cũng có ngón trỏ thẳng (giảm `bend`), hoặc hay đứt lúc đang dẫn (nới `POINTING.stay`).
+
+## 31/12/2026: người dùng thường tải bộ cài, không clone
+
+README dẫn thẳng tới `releases/latest/download/<file>`, nên tên file bộ cài không có số phiên bản. Số phiên bản lấy từ tag lúc dựng. `release.yml` cài và mở thử đúng bản vừa dựng
+trên từng hệ điều hành trước khi đưa lên bản nháp. Không làm tự cập nhật: app đã hứa không gọi mạng, cập nhật là tải file mới cài đè.
+
+Bốn file test (gesture, interaction, landmarks, session) còn kiểm profile và thế tay đã bỏ nên đứng ngoài bước chặn phát hành, các test còn lại vẫn chặn.
+`.exe` dựng chéo trên Linux: app đã đóng gói nạp và thoát sạch trong Wine 9, còn bước cài thì Wine dừng với mã 2, chưa rõ vì sao. Chờ máy Windows của CI trả lời.
+
+Icon app cắt từ `app/build/logo.png` bằng `app/scripts/icons.cjs`. Icon khay giữ hình cũ: logo nhoè ở 32 px, và màu của icon khay báo trạng thái.
+
+**Xem lại khi** bốn file test đã viết lại, hoặc có chứng chỉ ký app để bỏ cảnh báo của Windows và macOS.
+
+## 31/12/2026: một script Node để cài và mở app trên cả ba hệ điều hành
+
+`installs/run.mjs` thay phần việc của `run.sh`; `installs/update.mjs` là git pull rồi `run.mjs --install-only`. Lý do: Windows không có bash, và bash 3.2 của macOS báo lỗi khi `run-prod.sh`
+dùng mảng rỗng cùng `set -u`. Ubuntu 23.10 trở lên chặn sandbox của Electron chạy từ `node_modules`: `run.mjs` cấp quyền cho `chrome-sandbox` bằng sudo, không dùng `--no-sandbox`.
+
+Clone sạch trong rig X11: lần đầu 61 giây, lần sau 4 giây. Nhánh sandbox mới thử bằng sudo giả. Windows và macOS: **Not tested**, chờ `.github/workflows/ci.yml` chạy.
+
+**Xem lại khi** CI đỏ ở một hệ điều hành, hoặc Electron tự lo được sandbox trên Ubuntu.
+
 ## 30/12/2026: con trỏ ở yên chỗ nó đứng, và chỉ đi khi tay đi
 
 Trước đó giơ tay lên là con trỏ nhảy về chỗ nghỉ, và phần lệch được trả theo thời gian nên tay đã dừng con trỏ vẫn bò tiếp. Giờ phần lệch chỉ được trả trong lúc tay đi.

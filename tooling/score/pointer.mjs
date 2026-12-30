@@ -58,12 +58,12 @@ export function withClock(run) {
 }
 
 /** Con trỏ thật sự hiện ở đâu theo thời gian: lệnh tới sau khi model chạy xong, rồi `Glide` chen các bước ở giữa. */
-function paint(Glide, frames, steps) {
+function paint(Glide, frames, steps, arrival = (i) => steps[i].t + frames[i].inferenceMs) {
   const painted = [];
   withClock((until) => {
     const line = new Glide((p) => painted.push({ t: performance.now(), ...p }));
-    steps.forEach(({ t, commands }, i) => {
-      until(t + frames[i].inferenceMs);
+    steps.forEach(({ commands }, i) => {
+      until(arrival(i));
       for (const c of commands) if (c.type === 'move') line.to(c.at, false); else line.finish();
     });
     until(performance.now() + 100);
@@ -103,7 +103,7 @@ const missesOf = (closings, hands, path, steps) => closings.flatMap(({ from, to 
 });
 /** Nhả rồi tay ở yên chờ bấm tiếp: con trỏ trôi xa nhất bao nhiêu px trong nửa giây. */
 const driftsOf = (hands, path, steps) => steps.flatMap((step, i) => {
-  if (!isLift(step)) return [];
+  if (!isLift(step) || !step.cursor) return [];
   const [, end] = around(steps, i, 0, AIM.watchMs);
   if (!isStill(hands, path, i, end)) return [];
   return [farthest(steps.slice(i, end + 1).map((s) => s.cursor), step.cursor)];
@@ -212,6 +212,34 @@ function reachesOf({ play, unpackHand }) {
   return { width: left === null || right === null ? null : left + right, height: up === null || down === null ? null : up + down };
 }
 
+/** Màn hình vẽ 60 lần mỗi giây. So từng lần vẽ với tốc độ trung bình quanh nó `aroundMs`; chậm hơn `slowest` px mỗi lần vẽ thì coi như đang đứng. */
+const DRAWN = { everyMs: 1000 / 60, aroundMs: 60, slowest: 3, slow: 8, stuckShare: 0.2 };
+/** Mỗi lần vẽ lúc con trỏ đang đi: tốc độ trung bình quanh đó, và lần này lệch khỏi nó bao nhiêu. Khung hình tới lúc nào thì lấy đúng lúc đó trong bản ghi. */
+function unevennessOf(Glide, frames, steps) {
+  const startedAt = frames[0].s * 1000;
+  const painted = paint(Glide, frames, steps, (i) => frames[i].s * 1000 - startedAt);
+  const drawn = [];
+  for (let [t, k] = [painted[0]?.t ?? 0, 0]; k < painted.length - 1; t += DRAWN.everyMs) {
+    while (painted[k + 1]?.t <= t) k += 1;
+    drawn.push(painted[k]);
+  }
+  const speeds = drawn.slice(1).map((p, i) => ({ x: p.x - drawn[i].x, y: p.y - drawn[i].y }));
+  const reach = Math.ceil((2.5 * DRAWN.aroundMs) / DRAWN.everyMs);
+  const weights = Array.from({ length: 2 * reach + 1 }, (_, i) => Math.exp(-((((i - reach) * DRAWN.everyMs) / DRAWN.aroundMs) ** 2) / 2));
+  return speeds.flatMap((now, i) => {
+    let [x, y, total] = [0, 0, 0];
+    for (let j = Math.max(0, i - reach); j <= Math.min(speeds.length - 1, i + reach); j += 1) {
+      const weight = weights[j - i + reach];
+      [x, y, total] = [x + speeds[j].x * weight, y + speeds[j].y * weight, total + weight];
+    }
+    const usual = Math.hypot(x, y) / total;
+    if (usual < DRAWN.slowest) return [];
+    return [{ usual, off: Math.hypot(now.x - x / total, now.y - y / total), isStuck: Math.hypot(now.x, now.y) < DRAWN.stuckShare * usual }];
+  });
+}
+/** Phần trăm tốc độ nhấp nhô quanh tốc độ trung bình. */
+const rippleOf = (list) => (list.length === 0 ? null : 100 * Math.sqrt(list.reduce((sum, d) => sum + d.off ** 2, 0) / list.reduce((sum, d) => sum + d.usual ** 2, 0)));
+
 const DEFAULT_RANGE = { right: { x: 1.31, y: 0 }, down: { x: 0, y: 0.46 } };
 /** `engine` là kết quả của `loadEngine`, kèm `Glide` lấy từ `engines/device/glide.ts` của chính bản đó. */
 export function measurePointer(engine, { runs }) {
@@ -223,11 +251,12 @@ export function measurePointer(engine, { runs }) {
     return {
       misses: missesOf(closings, hands, path, steps), drifts: driftsOf(hands, path, steps), shakes: shakesOf(hands, steps),
       follows: painted.length > 0 ? strokesOf(hands, path, steps, screen).map((stroke) => followOf(stroke, path, steps, painted)) : [],
+      uneven: unevennessOf(engine.Glide, frames, steps),
       returns: returnsOf(hands, path, steps, screen, frames[0].range ?? DEFAULT_RANGE),
     };
   });
   const all = (key) => parts.flatMap((p) => p[key]);
-  return { misses: all('misses'), drifts: all('drifts'), shakes: all('shakes'), follows: all('follows'), returns: all('returns'), ...reachesOf(engine) };
+  return { misses: all('misses'), drifts: all('drifts'), shakes: all('shakes'), follows: all('follows'), uneven: all('uneven'), returns: all('returns'), ...reachesOf(engine) };
 }
 
 const spread = (values) => [percentile(values, 0.5), percentile(values, 0.95)];
@@ -236,6 +265,8 @@ export const POINTER_ROWS = [
   { name: 'bấm lệch chỗ đang ngắm (px)', step: 1, digits: 1, read: (m) => spread(m.misses), count: (m) => m.misses.length },
   { name: 'trôi trong nửa giây sau khi nhả (px)', step: 1, digits: 1, read: (m) => spread(m.drifts), count: (m) => m.drifts.length },
   { name: 'lắc khi tay yên (px)', step: 1, digits: 1, read: (m) => spread(m.shakes), count: (m) => m.shakes.length },
+  { name: 'gợn: mọi lúc, và lúc đi chậm (% tốc độ)', step: 3, digits: 0, read: (m) => [rippleOf(m.uneven), rippleOf(m.uneven.filter((d) => d.usual < DRAWN.slow))], count: (m) => m.uneven.length },
+  { name: 'khựng giữa đường (% số lần vẽ)', step: 0.5, digits: 1, read: (m) => [(100 * m.uneven.filter((d) => d.isStuck).length) / Math.max(1, m.uneven.length)], count: (m) => m.uneven.length },
   { name: 'con trỏ đi sau tay (ms)', step: 5, digits: 0, read: (m) => spread(m.follows.map((f) => f.lateMs)), count: (m) => m.follows.length },
   { name: 'cách chỗ tay trong lúc đi (px)', step: 3, digits: 0, read: (m) => spread(m.follows.map((f) => f.offPx)), count: (m) => m.follows.length },
   { name: 'đi lố khi tay dừng (px)', step: 2, digits: 1, read: (m) => spread(m.follows.map((f) => f.overPx)), count: (m) => m.follows.length },

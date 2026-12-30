@@ -5,7 +5,7 @@ import './overlay.css';
 import { CALIBRATION_STEPS, type CalibrationStep } from '../../engines/pointer';
 import type { OverlayBridge } from '../../preload/overlay';
 import type { Point } from '../../shared/geometry';
-import { APPS_HOLD_MS } from '../../shared/gestures';
+import { CLOSE_HOLD_MS } from '../../shared/gestures';
 import { translate } from '../../shared/i18n';
 import type { OverlayView } from '../../shared/ipc';
 
@@ -21,7 +21,7 @@ const HUD = `<div class="hud"><svg viewBox="0 0 32 28" aria-hidden="true"><circl
 function renderHud({ language, status, camera, phase, touch }: Extract<OverlayView, { type: 'hud' }>): void {
   if (!root.querySelector('.hud')) {
     root.innerHTML = HUD;
-    root.querySelector<SVGElement>('.hold')!.style.animationDuration = `${APPS_HOLD_MS}ms`;
+    root.querySelector<SVGElement>('.hold')!.style.animationDuration = `${CLOSE_HOLD_MS}ms`;
   }
   const isActive = status === 'active';
   root.querySelector('.hud')!.className = `hud ${status} ${touch ?? ''} ${phase}`;

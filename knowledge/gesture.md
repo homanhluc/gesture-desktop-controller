@@ -18,6 +18,11 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 4. **Khoảng 1 trong 20 lần hạ tay xuống nghỉ lọt ra một click trái** (4 trong 90 lần).
 5. Ngón giữa, áp út, út mới có chưa tới 20 cú mỗi ngón trên tay thật, nên ngưỡng của ba ngón này chủ yếu dựa vào tay ảo.
 
+## Thế tay
+
+- **Dẫn con trỏ** (`POINTING`): ngón trỏ thẳng theo hướng bàn tay. Bàn tay mở cũng có ngón trỏ thẳng nên cũng dẫn.
+- **Bung tay** (`SPLAY`, `BURST`): từ co ngón tới xoè hết cỡ. Số đo ở `decisions.md`.
+
 ## Vì sao ngưỡng như vậy
 
 | Ở đâu | Số đo đứng sau |

@@ -1,0 +1,153 @@
+<img src="app/build/icon.png" width="120" alt="Logo">
+
+# Gesture Desktop Controller
+
+**Di chuột, bấm và cuộn trên máy tính thật bằng một bàn tay thả lỏng trước webcam.** Mọi thứ chạy ngay trên máy bạn.
+
+[English](README.md)
+
+![Bàn tay trong khung hình của app dẫn con trỏ, bấm đúp một chữ, cuộn văn bản rồi mở chỗ chọn ứng dụng](docs/demo.gif)
+
+<sub>Quay trong môi trường thử: app thật điều khiển một desktop GNOME ảo, bàn tay dựng 3D đóng vai webcam.</sub>
+
+**[Tải cho Linux, Windows hoặc macOS](#cài-đặt)** · [Chạy từ mã nguồn](#chạy-từ-mã-nguồn)
+
+## Có gì khác
+
+- **Làm ra để thoải mái.** Tay tựa lên bàn, ghế hay giường đều được. Chỉ cổ tay và ngón tay cử động, và một lần hiệu chỉnh ngắn thu cả màn hình vào đúng tầm tay dễ chịu của bạn.
+- **Ba ngón là đủ.** Ngón cái, trỏ và giữa làm mọi việc. Không phải nhớ một danh sách thế tay.
+- **Con trỏ chỉ đi khi bạn muốn.** Duỗi thẳng ngón trỏ thì nó đi theo. Co ngón lại thì nó đứng yên tại chỗ.
+- **Không gửi gì ra ngoài.** Model nhận bàn tay đi kèm app, và app không gọi mạng khi chạy.
+- **Biết buông chuột.** Đang kéo mà tay biến mất, camera bị rút hay app bị tắt ngang thì nút chuột vẫn được nhả.
+
+## Cử chỉ
+
+| | Tay làm | Máy làm |
+|:-:|---|---|
+| <img src="docs/hand-move.svg" width="84" alt="Ngón trỏ duỗi thẳng"> | Duỗi thẳng ngón trỏ rồi đưa tay | Con trỏ đi theo |
+| <img src="docs/hand-index.svg" width="84" alt="Ngón cái chạm ngón trỏ"> | Ngón cái chạm ngón trỏ | Chuột trái. Chạm hai lần là bấm đúp, chạm giữ rồi đưa tay là kéo |
+| <img src="docs/hand-middle.svg" width="84" alt="Ngón cái chạm ngón giữa"> | Ngón cái chạm ngón giữa rồi thả | Chuột phải |
+| <img src="docs/hand-scroll.svg" width="84" alt="Chụm ba đầu ngón, có mũi tên lên xuống"> | Chụm ngón cái, trỏ và giữa rồi kéo lên hoặc xuống | Cuộn. Càng xa càng nhanh, về chỗ cũ là dừng |
+| <img src="docs/hand-both.svg" width="84" alt="Chụm ba đầu ngón, có đồng hồ"> | Chụm cả ba, giữ yên 2 giây | Đóng ứng dụng đang dùng, giống Alt+F4 (Cmd+Q trên macOS) |
+| <img src="docs/hand-burst.svg" width="84" alt="Bàn tay xoè hết các ngón"> | Đang chụm hoặc co ngón thì bung cả bàn tay ra | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
+| <img src="docs/hand-rest.svg" width="84" alt="Bàn tay nắm hờ"> | Co ngón trỏ, nắm tay hoặc hạ tay | Không gì cả. Con trỏ đứng yên |
+
+**Dừng khẩn cấp:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd>. **Bật hoặc tạm dừng:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd>.
+Trên GNOME Wayland, hai phím này có sau khi bạn bấm **Thêm phím tắt** trong app một lần.
+
+![Cửa sổ app: bên trái là hình camera với bàn tay đang được nhận, bên phải là danh sách cử chỉ](docs/app-vi.png)
+
+## Cài đặt
+
+Tải một file rồi mở ra là cài. Không cần Git, Node.js hay thứ gì khác, chỉ cần webcam.
+
+| Máy của bạn | Tải về | Lần đầu mở |
+|---|---|---|
+| Windows | **[.exe](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-win-x64.exe)** | Mở file. Nếu hiện cửa sổ xanh "Windows protected your PC" thì bấm **More info**, rồi **Run anyway** |
+| Mac chip Apple (M1 trở lên) | **[.dmg](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-mac-arm64.dmg)** | Xem [các bước cho Mac](#mac) |
+| Mac chip Intel | **[.dmg](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-mac-x64.dmg)** | Xem [các bước cho Mac](#mac) |
+| Ubuntu, Debian | **[.deb](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-linux-x64.deb)** | Mở file rồi bấm **Install**, hoặc chạy `sudo apt install ./Gesture-Desktop-Controller-linux-x64.deb` ở thư mục vừa tải |
+| Linux khác | **[.AppImage](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-linux-x64.AppImage)** | Cho phép file chạy như chương trình trong phần Properties, rồi mở |
+
+Có cảnh báo là vì app chưa được ký bằng chứng chỉ trả phí của Microsoft hay Apple.
+
+### Mac
+
+1. Mở file `.dmg`, kéo app vào **Applications**.
+2. Mở app. macOS sẽ chặn: bấm **Done**.
+3. Vào **System Settings → Privacy & Security**, kéo xuống và bấm **Open Anyway**.
+4. Bấm **Bật** trong app, rồi cho phép **Camera** và **Accessibility** khi macOS hỏi.
+
+Cập nhật xong, macOS có thể quên quyền Accessibility. Nếu con trỏ không đi thì xoá app khỏi danh sách đó rồi thêm lại.
+
+### Cập nhật
+
+Thoát app, tải file mới từ đúng link trên rồi cài đè lên. Cài đặt của bạn vẫn còn.
+
+**Trên Wayland**, hệ thống hỏi quyền khi bạn bật app. Chọn mọi màn hình, bật **Allow Remote Interaction**, rồi bấm **Share**. X11 thì không hỏi gì.
+
+## Chạy từ mã nguồn
+
+Dành cho người viết code. Chỉ muốn dùng app thì [cài bằng file có sẵn](#cài-đặt).
+
+Ubuntu, macOS và Windows làm giống nhau. Cần có [Git](https://git-scm.com) và [Node.js](https://nodejs.org) 22.12 trở lên:
+
+```bash
+git clone https://github.com/homanhluc/gesture-desktop-controller.git
+cd gesture-desktop-controller
+node installs/run.mjs
+```
+
+Lần đầu app cài thư viện và tải model bàn tay, nên mất vài phút và cần có mạng.
+
+- **Ubuntu 23.10 trở lên** hỏi mật khẩu sudo ở lần chạy đầu, và hỏi lại khi bản cập nhật thay thư viện. Ubuntu chặn sandbox của app không cài từ gói, bước này cho phép một file trợ giúp trong `app/node_modules` dùng nó.
+- **macOS** có thể ghi quyền Camera và Accessibility dưới tên terminal hoặc Electron, không phải tên app.
+
+Muốn lấy bản mới nhất thì thoát app rồi chạy:
+
+```bash
+node installs/update.mjs
+```
+
+Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một file mà bản mới cũng đổi, nó dừng lại và giữ nguyên phần bạn sửa.
+
+`node installs/run.mjs --record` (hoặc `./installs/run.sh`) mở cùng app đó và ghi thêm toạ độ tay, không bao giờ ghi hình, vào `tooling/recordings/` trên máy bạn. Dùng nó khi muốn tìm xem vì sao một cử chỉ bị nhận sai.
+
+## Mẹo dùng
+
+- **Có ánh sáng phía trước mặt.** Phòng tối thì phần lớn webcam tự chạy chậm lại và con trỏ sẽ giật. Tránh ngồi quay lưng vào cửa sổ sáng.
+- **Lòng bàn tay hướng về camera**, đừng che mặt.
+- **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây, từ đó tay chỉ cần đi trong một vùng nhỏ.
+- **Nhìn ba chấm** trên đỉnh màn hình. Trắng là app đã thấy tay, vàng là những ngón đang làm việc.
+
+## Riêng tư
+
+- Hình camera chỉ được xử lý trong bộ nhớ. App không lưu và không gửi hình đi đâu.
+- Bản cài chỉ giữ file cài đặt và một nhật ký chữ nhỏ, không có hình hay toạ độ tay.
+- Chỉ `node installs/run.mjs --record`, hay lệnh tắt `./installs/run.sh`, mới ghi toạ độ tay. File nằm trong `tooling/recordings/`, git bỏ qua thư mục này. Xoá lúc nào cũng được.
+
+## Đã thử ở đâu
+
+| Hệ điều hành | Tình trạng |
+|---|---|
+| Ubuntu 24.04, GNOME 46, Wayland | Đã dùng trên một máy thật có ba màn hình, và thử trong desktop ảo |
+| Ubuntu 24.04, X11 | Đã thử trong desktop ảo có ba màn hình |
+| Windows, macOS | **Chưa thử trên máy thật.** Mới chỉ có unit test |
+| KDE và Wayland khác, màn hình phóng to khác 100% | **Chưa thử** |
+
+Bạn có máy thuộc nhóm chưa thử? [Kể chúng tôi nghe](https://github.com/homanhluc/gesture-desktop-controller/issues), chạy được hay không đều quý. Lúc này đó là cách giúp nhiều nhất.
+
+## Cách hoạt động
+
+```mermaid
+flowchart LR
+  camera([Webcam]) --> vision[vision<br>21 điểm của bàn tay] --> gesture[gesture<br>ngón nào đang chạm]
+  gesture --> pointer[pointer<br>con trỏ đi đâu] --> device
+  gesture --> action[action<br>bấm, kéo, cuộn] --> device[device<br>chuột và phím] --> os([Desktop của bạn])
+```
+
+[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer) tìm bàn tay bằng GPU. Trên laptop dùng Intel Iris Xe, việc đó mất khoảng 20 ms mỗi khung hình, phần hiểu cử chỉ sau đó chưa tới 1 ms ([số đo](knowledge/decisions.md)). App viết bằng Electron, React và TypeScript. Nó điều khiển chuột qua portal RemoteDesktop trên Wayland, XTEST trên X11, SendInput trên Windows và CGEvent trên macOS.
+
+## Góp code
+
+Không cần webcam vẫn làm được. Một bàn tay 3D diễn cử chỉ vào camera giả, app thật chạy trong desktop ảo, và một cửa sổ đứng ngoài báo lại từng cú bấm nó nhận được.
+
+```bash
+npm --prefix app ci && npm --prefix tooling ci
+npm --prefix app test                 # unit test
+npm --prefix tooling run e2e:x11      # cả app trong desktop X11 ảo, chỉ chạy trên Ubuntu
+npm --prefix tooling run e2e:wayland  # như trên, trong desktop GNOME ảo
+npm --prefix tooling run ui           # mọi trạng thái giao diện, kèm ảnh chụp
+```
+
+`node tooling/score.mjs` so hai bản của phần nhận cử chỉ trên cùng dữ liệu tay, nên đổi một ngưỡng là có số để xem.
+
+Bắt đầu từ [CLAUDE.md](CLAUDE.md): file này chỉ ra vấn đề nào nằm ở phần mã nào, cho cả người lẫn AI. [knowledge/](knowledge) giải thích vì sao mọi thứ như hiện tại.
+
+## Giới hạn đã biết
+
+- Nút nhỏ thì phải kiên nhẫn. Con trỏ không chính xác bằng chuột thật.
+- Mỗi lúc một bàn tay.
+- Các ngưỡng được chỉnh theo tay của một người và một bàn tay ảo, tay bạn có thể khác.
+- Trên Ubuntu, khoá màn hình không tự tắt camera. Hãy tắt app trước.
+- Trên Windows, app không điều khiển được cửa sổ chạy bằng quyền quản trị.

@@ -9,6 +9,7 @@ import { defaultConfig, type Config, type Range } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
 import type { CalibrationView, EngineCommand } from '../src/shared/ipc';
 import { layout, LAYOUTS } from './displays';
+import { CLOSE_HOLD_MS } from '../src/shared/gestures';
 
 const REAL = LAYOUTS['bố cục máy thật']!;
 const ASPECT = 16 / 9;
@@ -16,9 +17,9 @@ const FRAME_MS = 33;
 /** Chiều dài lòng bàn tay, theo chiều cao khung hình. */
 const PALM = 0.15;
 
-/** open: xoè, không ngón nào chạm. index, middle, both: đầu ngón cái tới chạm. fist: nắm lại nghỉ. */
-type Pose = 'open' | 'index' | 'middle' | 'both' | 'fist';
-const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
+/** open: xoè, không ngón nào chạm. sword: trỏ và giữa duỗi thẳng cạnh nhau, dẫn được con trỏ. index, middle, both: đầu ngón cái tới chạm. fist: nắm lại nghỉ. */
+type Pose = 'open' | 'sword' | 'index' | 'middle' | 'both' | 'fist';
+const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
 
 /**
  * Bàn tay dựng theo đúng những gì engine đo: toạ độ tính bằng lòng bàn tay, gốc ở cổ tay, x sang phải của người dùng, y xuống dưới.
@@ -26,7 +27,7 @@ const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], index: [-0.35,
  */
 function handAt(pose: Pose, at: Point): HandSample {
   // Chụm ba thì hai đầu ngón sát nhau, bình thường thì tách ra để ngón này chạm không tính cho ngón kia.
-  const [index, middle] = pose === 'both' ? [-0.15, -0.05] : [-0.35, 0];
+  const [index, middle] = pose === 'both' ? [-0.15, -0.05] : pose === 'sword' ? [-0.1, 0] : [-0.35, 0];
   const heights = pose === 'fist' ? [-1.5, -1.2, -0.9] : [-1.5, -1.8, -2];
   const points = Array.from({ length: 21 }, (): [number, number] => [0, 0]);
   [points[5], points[9], points[13], points[17]] = [[-0.3, -1], [0, -1], [0.2, -1], [0.4, -1]];
@@ -61,7 +62,9 @@ class Rig {
       backend: 'x11', start: () => this.grant, stop: async () => {}, position: () => this.mouse,
       move: (p) => { if (this.isBroken) throw new InputError('error', 'hỏng'); this.mouse = p; this.sent.push('move'); },
       button: (b, isDown) => { this.sent.push(`${b}:${isDown ? 'xuống' : 'lên'}`); },
+      scroll: (notches) => { this.sent.push(`cuộn ${notches}`); },
       openApps: () => { this.sent.push('apps'); },
+      closeApp: () => { this.sent.push('đóng ứng dụng'); },
     };
     this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {});
     this.controller = new Controller({
@@ -100,7 +103,8 @@ class Rig {
     return this;
   }
   hold(ms: number) { return this.show(this.pose, ms); }
-  move(to: Point, ms: number) { return this.show(this.pose, ms, to); }
+  /** Duỗi ngón trỏ rồi mới đưa tay đi: thế vừa thành mà tay còn lao thì engine coi là đang giơ tay lên. */
+  move(to: Point, ms: number) { return this.show('sword', 200).show('sword', ms, to); }
   lose(ms: number) {
     for (let t = 0; t < ms; t += FRAME_MS) this.feed([]);
     return this;
@@ -108,7 +112,7 @@ class Rig {
   /** Tay đứng yên một nhịp rồi mới chạm: engine bỏ qua cú chạm lúc cả bàn tay còn đang lao đi. */
   tap(pose: Pose) { return this.hold(200).show(pose, 130).show('open', 200); }
   /** Chạm ngón trỏ, giữ cho tới lúc nhấn xuống, rồi mới đưa tay đi. */
-  drag(to: Point) { return this.hold(200).show('index', 400).move(to, 300); }
+  drag(to: Point) { return this.hold(200).show('index', 400).show('index', 300, to); }
 
   async on() {
     await this.controller.start();
@@ -137,16 +141,29 @@ describe('[A1] bật và tắt', () => {
     expect(rig.engine).toEqual([{ type: 'start', cameraId: null }, { type: 'stop' }]);
   });
 
-  it('ngón giữa là chuột phải, chụm ba là mở chỗ chọn ứng dụng, nắm tay hay hạ tay không sinh thao tác', async () => {
+  it('ngón giữa là chuột phải, chụm ba rồi thả nhanh, nắm tay hay hạ tay không sinh thao tác', async () => {
     const rig = await new Rig().on();
     rig.tap('middle');
     expect(rig.buttons).toEqual(['right:xuống', 'right:lên']);
     rig.sent.length = 0;
-    rig.hold(600).tap('both');
-    expect(rig.buttons).toEqual(['apps']);
-    rig.sent.length = 0;
-    rig.show('fist', 1000).lose(1000);
+    rig.hold(600).tap('both').show('fist', 1000).lose(1000);
     expect(rig.buttons).toEqual([]);
+  });
+
+  it('chụm ba giữ yên quá hai giây thì đóng ứng dụng đúng một lần', async () => {
+    const rig = await new Rig().on();
+    rig.hold(200).show('both', CLOSE_HOLD_MS + 2000).show('open', 200);
+    expect(rig.buttons).toEqual(['đóng ứng dụng']);
+  });
+
+  it('chụm ba rồi kéo tay: xuống là cuộn số dương, lên là số âm', async () => {
+    for (const [y, sign] of [[0.85, 1], [0.65, -1]] as const) {
+      const rig = await new Rig().on();
+      rig.hold(200).show('both', 300).show('both', 300, { x: 0.5, y }).hold(500).show('open', 200);
+      const notches = rig.buttons.map((s) => Number(s.replace('cuộn ', '')));
+      expect(notches.length).toBeGreaterThan(3);
+      expect(notches.every((n) => Math.sign(n) === sign)).toBe(true);
+    }
   });
 
   it('không có quyền điều khiển thì không bật camera', async () => {
@@ -273,19 +290,28 @@ describe('[S1][S2][S3] luôn nhả chuột', () => {
     expect(rig.controller.status).toBe('error');
     expect(rig.buttons).toEqual(RELEASED);
   });
+
+  it('lệnh bị từ chối, bấm Bật lại khi vẫn đang bật: điều khiển tiếp', async () => {
+    const rig = await new Rig().on();
+    rig.isBroken = true;
+    rig.move({ x: 0.4, y: 0.75 }, 300);
+    expect(rig.controller.status).toBe('error');
+    rig.isBroken = false;
+    await rig.controller.start();
+    rig.sent.length = 0;
+    rig.move({ x: 0.6, y: 0.75 }, 300);
+    expect(rig.controller.status).not.toBe('error');
+    expect(rig.sent).toContain('move');
+  });
 });
 
 describe('dùng chung với chuột thật', () => {
-  it('tay rời đi, người dùng đưa chuột thật chỗ khác: tay quay lại thì con trỏ thật về đúng chỗ app đang tính', async () => {
+  it('tay rời đi, người dùng đưa chuột thật chỗ khác: tay quay lại đi tiếp từ đó', async () => {
     const rig = await new Rig().on();
-    rig.move({ x: 0.55, y: 0.75 }, 300).hold(300);
-    const before = rig.mouse;
-    rig.lose(600);
+    rig.move({ x: 0.55, y: 0.75 }, 300).hold(300).lose(600);
     rig.mouse = { x: 300, y: 1800 };
     rig.lose(100).hold(600);
-    // Con trỏ được phép lệch chỗ tay chỉ một quãng ngắm mịn (chừng 0,2 lòng bàn tay).
-    expect(Math.hypot(rig.mouse.x - before.x, rig.mouse.y - before.y)).toBeLessThan(300);
-    expect(Math.hypot(before.x - 300, before.y - 1800)).toBeGreaterThan(600);
+    expect(Math.hypot(rig.mouse.x - 300, rig.mouse.y - 1800)).toBeLessThan(120);
   });
 });
 
@@ -327,14 +353,14 @@ describe('[C3][C4] chọn màn', () => {
 describe('đổi cài đặt khi đang chạy', () => {
   const RANGE: Range = { right: { x: 1.3, y: 0 }, down: { x: 0, y: 0.5 }, rest: { x: 0.2, y: 0.2 } };
 
-  it('đổi tầm tay: nhả nút, con trỏ bắt đầu lại từ chỗ nghỉ mới', async () => {
+  it('đổi tầm tay: nhả nút, con trỏ đứng tại chỗ chứ không nhảy', async () => {
     const rig = await new Rig().on();
     rig.drag({ x: 0.6, y: 0.75 });
+    const before = rig.mouse;
     rig.change({ range: RANGE });
     expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
     rig.show('open', 600);
-    const { x, y, width, height } = REAL.find((d) => d.isPrimary)!.pixels;
-    expect(rig.mouse).toEqual({ x: x + RANGE.rest.x * width, y: y + RANGE.rest.y * height });
+    expect(Math.hypot(rig.mouse.x - before.x, rig.mouse.y - before.y)).toBeLessThan(60);
   });
 
   it('đổi camera thì mở lại camera, đang tắt thì thôi', async () => {
@@ -359,7 +385,7 @@ describe('[D3] hiệu chỉnh qua toàn bộ luồng', () => {
   it('tay nghỉ rồi trái, phải, lên, xuống: lưu tầm tay, trả về trạng thái trước, không gửi lệnh nào', () => {
     const rig = calibrating();
     expect(rig.calibration?.step).toBe('rest');
-    rig.hold(2500);
+    rig.show('sword', 2500);
     for (const [x, y] of [[-0.6, 0], [0.6, 0], [0, -0.4], [0, 0.4]] as const) rig.move(spot(x, y), 400).hold(1100);
     expect(rig.config.range?.right.x).toBeCloseTo(1.2 * 0.9, 1);
     expect(rig.config.range?.down.y).toBeCloseTo(0.8 * 0.9, 1);

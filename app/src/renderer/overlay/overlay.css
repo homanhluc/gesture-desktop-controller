@@ -16,7 +16,8 @@ body { user-select: none; cursor: default; color: var(--on-deep); }
 .hud.paused circle { fill: var(--on-deep-soft); }
 .hud.cameraDisconnected, .hud.permissionRequired, .hud.error { color: var(--alert); }
 .hud:is(.cameraDisconnected, .permissionRequired, .error) circle { stroke: var(--alert); }
-/* Ngón nào chạm thì đúng hai chấm đó đi tới gặp nhau và sáng lên. */
+/* Ngón nào đang làm việc thì đúng chấm đó sáng lên: ngón trỏ nhích lên khi dẫn con trỏ, các ngón đang chạm thì đi tới gặp nhau. Chấm trắng là thấy tay mà con trỏ đứng yên. */
+.hud.active.move:not(.index, .middle, .both) .index { fill: var(--sun); translate: 0 -3px; }
 .hud.active:is(.index, .middle, .both) .thumb, .hud.active:is(.index, .both) .index, .hud.active:is(.middle, .both) .middle { fill: var(--sun); }
 .hud.active.index .thumb { translate: 2px -3px; }
 .hud.active.index .index { translate: -4px 5px; }

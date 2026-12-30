@@ -5,6 +5,7 @@ import { trackControl, type ControlState } from '../src/engines/pointer/control'
 import type { Config, Profile } from '../src/shared/config';
 import type { Point, Vec3 } from '../src/shared/geometry';
 import hands from './fixtures/hands.json';
+import { random } from './random';
 
 /** Thế tay có landmark thật nhìn thẳng trong fixtures/hands.json. */
 export type Shape = 'palm' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
@@ -53,15 +54,6 @@ export function turnHand(hand: HandSample, { roll, pitch }: Turn): HandSample {
       // Ảnh gốc chưa lật gương nên nghiêng sang phải là x giảm.
       return { x: wrist.x + (x * Math.cos(r) + bent * Math.sin(r)) / ASPECT, y: wrist.y + bent * Math.cos(r) - x * Math.sin(r), z: point.z };
     }),
-  };
-}
-
-/** Số ngẫu nhiên có hạt giống để test lặp lại được. */
-export function random(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 2 ** 32;
   };
 }
 

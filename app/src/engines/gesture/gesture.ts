@@ -2,7 +2,10 @@ import type { Config } from '../../shared/config';
 import { distance, palmsBetween } from '../../shared/geometry';
 import type { Touch } from '../../shared/gestures';
 import { extractFeatures, type HandFeatures, type HandSample } from './landmarks';
-import { isOpen, isRushing, touching, touchOf, type Finger, type HandTrace } from './touch';
+import { isCurled, isLyingFlat, isMiddleNear, isOpen, isReleased, isRolling, isRushing, touching, touchOf, type Finger, type HandTrace } from './touch';
+
+/** Một thế tay. `since` là lần cuối tay còn đúng như `isOn`: lệch đủ lâu mới tính là đã đổi. */
+interface Stance { isOn: boolean; since: number }
 
 interface Contact { finger: Finger; touch: Touch; since: number }
 
@@ -18,11 +21,18 @@ export interface GestureState {
   contact: Contact | null;
   /** Ngón phải tách ra kể từ lúc này rồi mới được chạm: lần nhả trước, hoặc lúc vừa giơ tay lên xong, vì khi giơ các ngón còn khép mở lung tung. */
   openSince: number;
-  /** Ngón vừa chạm tới, còn chờ thêm một khung hình cho chắc. */
-  candidate: Finger | null;
-  /** Bàn tay đang ở thế dẫn con trỏ: giơ lên và không nắm lại. */
-  isPointing: boolean;
-  pointingSince: number;
+  /** Những ngón vừa chạm tới, còn chờ thêm một khung hình cho chắc. */
+  candidates: readonly Finger[];
+  /** Bàn tay đang ở thế dẫn con trỏ: ngón trỏ duỗi thẳng theo hướng bàn tay. */
+  aiming: Stance;
+  /** Tổng ba đốt ngón trỏ, học lúc ngón đang thẳng rồi giữ cố định. null khi chưa thấy ngón thẳng lần nào. */
+  indexLength: number | null;
+  /** Cả bàn tay đang xoè hết cỡ. */
+  splayed: Stance;
+  /** Lần cuối các ngón còn co, kể từ cú bung trước. */
+  closedAt: number;
+  /** Bàn tay đang nắm lại hoặc buông thõng để nghỉ. */
+  resting: Stance;
 }
 
 export interface GestureFrame {
@@ -33,8 +43,14 @@ export interface GestureFrame {
   touch: Touch | null;
   /** Đúng khung hình nhận ra một cú chạm mới, kể cả khi cú trước vừa mở ra đã chạm lại ngay. */
   isNew: boolean;
-  /** Bàn tay nắm lại, buông xuống để nghỉ hoặc đang lao đi: cú chạm đang dở không phải là ý định bấm. */
-  isResting: boolean;
+  /** Đúng khung hình nhận ra bàn tay vừa bung: từ co lại mà xoè hết các ngón ra. */
+  isBurst: boolean;
+  /** Ngón trỏ đã chạm nhưng ngón giữa cũng ở sát đó: còn chờ mới biết là một ngón hay cả hai. */
+  isUnsure: boolean;
+  /** Các ngón ở cạnh nhau vì tay đang nắm lại, buông xuống, đặt nằm hay lật cổ tay, không phải vì muốn làm gì. */
+  isAccidental: boolean;
+  /** Cả bàn tay đang lao đi. Lúc bấm thật thì bàn tay gần như đứng yên. */
+  isRushing: boolean;
   /** Ngón sắp chạm: 0 là không, 1 là chắc chắn. Con trỏ được ghìm lại theo mức này. */
   starting: number;
 }
@@ -43,64 +59,113 @@ export interface GestureFrame {
 export const LOST_MS = 150;
 export const RECOVERY_MS = 250;
 const TRAIL_MS = 1000;
-/** Thế tay phải đổi hẳn chừng này mới tính, để ngón co lại thoáng qua không làm con trỏ khựng. */
-const POINTING_DEBOUNCE_MS = { start: 50, stop: 80 };
-/** Ngón trỏ và ngón giữa cùng cuộn sâu hơn mức này là đang nắm tay lại. */
+/** Thế tay phải đổi hẳn chừng này mới tính, để một khung hình đoán hụt không làm con trỏ khựng hay làm mất cú bấm. */
+const AIMING_MS = { start: 50, stop: 80 };
+const RESTING_MS = { start: 80, stop: 50 };
+/**
+ * Đang chỉ là khi ngón trỏ lệch khỏi hướng bàn tay không quá `bend` độ, và từ gốc tới đầu ngón dài ít nhất `straight` lần tổng ba đốt.
+ * Đang dẫn con trỏ thì được lỏng hơn lúc mới vào thế, để không đứt quãng.
+ */
+const POINTING = { start: { bend: 45, straight: 0.88 }, stay: { bend: 55, straight: 0.82 } };
+const LENGTH_SMOOTHING_S = 2;
+/**
+ * Bung tay: từ lúc ngón còn co (`closed`) tới lúc cả bàn tay xoè hết cỡ trong `withinMs`. Tay mở thả lỏng thì ngón út cách ngón cái dưới 1 lòng
+ * bàn tay, xoè hết cỡ thì từ 1,4.
+ */
+const SPLAY = { straight: 0.88, fan: 0.9, thumb: 1.3 };
+const BURST = { closed: 0.75, withinMs: 700 };
+const SPLAY_MS = { start: 60, stop: 60 };
+/** Ngón trỏ và ngón giữa cùng cuộn sâu hơn mức này là đang nắm tay lại để nghỉ. */
 const FIST = { on: 0.78, off: 0.86 };
-/** Tay không thể đi xa chừng này giữa hai khung hình: model vừa bắt nhầm sang tay hoặc vật khác. */
-const JUMP_PALMS = 2.5;
+/**
+ * Tay không thể đi xa chừng này giữa hai khung hình: model vừa bắt nhầm sang tay hoặc vật khác. Hạ tay điều khiển xuống thì model
+ * bắt ngay sang tay kia đang để yên gần đó, nên tay mang nhãn khác chỉ được ở sát chỗ cũ.
+ */
+const JUMP_PALMS = { same: 2.5, other: 0.6 };
+/** Lật cổ tay hay nắm tay lại chỉ làm ngón khép nhầm ngay lúc đó. Đã chụm vững rồi thì kéo tay lên xuống cũng nghiêng cổ tay và co ngón. */
+const FORMING_MS = 150;
+const BOUNCE_MS = 200;
 
 export const initialGesture = (): GestureState => ({
-  tracking: 'none', t: 0, since: 0, lastSeen: -Infinity, hand: null, trail: [], contact: null, openSince: 0, candidate: null, isPointing: false, pointingSince: 0,
+  tracking: 'none', t: 0, since: 0, lastSeen: -Infinity, hand: null, trail: [], contact: null, openSince: 0, candidates: [],
+  indexLength: null, aiming: { isOn: false, since: 0 }, splayed: { isOn: false, since: 0 }, closedAt: -Infinity, resting: { isOn: true, since: 0 },
 });
+
+function stance(was: Stance, wants: boolean, t: number, ms: { start: number; stop: number }): Stance {
+  const isChanging = wants !== was.isOn;
+  return isChanging && t - was.since < (wants ? ms.start : ms.stop) ? was : { isOn: wants, since: t };
+}
+
+/** Ngón trỏ duỗi thẳng theo hướng bàn tay. Ngón co lại mà đầu ngón vẫn nằm đúng hướng thì lộ ra vì ngắn hơn chiều dài thật. */
+function isPointing({ bend, index }: HandFeatures, indexLength: number | null, isAiming: boolean): boolean {
+  const limit = POINTING[isAiming ? 'stay' : 'start'];
+  return bend <= limit.bend && index.reach / (indexLength ?? index.bones) >= limit.straight;
+}
+
+/** Model đoán ba đốt lệch tới 10% giữa các khung hình, nên lấy trung bình dài của những lúc ngón chắc chắn đang thẳng. */
+function learnLength(known: number | null, { bend, index }: HandFeatures, seconds: number): number | null {
+  if (bend > POINTING.start.bend || index.reach / index.bones < POINTING.start.straight) return known;
+  return known === null ? index.bones : known + (index.bones - known) * (1 - Math.exp(-seconds / LENGTH_SMOOTHING_S));
+}
+
+const isSplayed = ({ splay }: HandFeatures) => splay.straight >= SPLAY.straight && splay.fan >= SPLAY.fan && splay.thumb >= SPLAY.thumb;
 
 /** Đang bám tay nào thì giữ tay đó, kể cả khi nhãn trái/phải chập chờn; chỉ dùng nhãn lúc bắt đầu. */
 function chooseHand(hands: readonly HandFeatures[], previous: HandFeatures | null, side: Config['hand']): HandFeatures | null {
+  const isRight = (h: HandFeatures) => h.side.toLowerCase() === side;
   if (previous) {
-    const nearest = [...hands].sort((a, b) => distance(a.center, previous.center) - distance(b.center, previous.center))[0];
-    return nearest && palmsBetween(previous.center, nearest.center, previous.palm) <= JUMP_PALMS ? nearest : null;
+    const near = hands.filter((h) => palmsBetween(previous.center, h.center, previous.palm) <= JUMP_PALMS[isRight(h) ? 'same' : 'other']);
+    return near.sort((a, b) => distance(a.center, previous.center) - distance(b.center, previous.center))[0] ?? null;
   }
-  return hands.filter((h) => h.side.toLowerCase() === side).sort((a, b) => b.palm.y - a.palm.y)[0] ?? null;
+  return hands.filter(isRight).sort((a, b) => b.palm.y - a.palm.y)[0] ?? null;
 }
 
-type Step = Pick<GestureState, 'contact' | 'openSince' | 'candidate'> & { isNew: boolean };
+type Step = Pick<GestureState, 'contact' | 'openSince' | 'candidates'> & { isNew: boolean };
 
 /** Cú chạm sau thêm một khung hình: chạm mới, giữ tiếp, thành cả hai ngón, hay đã nhả. */
-function stepContact({ contact, openSince, candidate }: GestureState, hand: HandFeatures, trail: readonly HandTrace[], t: number): Step {
-  const fingers = contact?.touch === 'both' ? ([0, 1] as const) : contact ? [contact.finger] : [];
-  if (contact && !fingers.some((finger) => isOpen(finger, contact.since, trail))) {
-    const touch = contact.touch === 'both' ? 'both' : touchOf(contact.finger, hand);
-    return { contact: { ...contact, touch }, openSince, candidate: null, isNew: false };
+function stepContact({ contact, openSince, candidates }: GestureState, hand: HandFeatures, trail: readonly HandTrace[], t: number): Step {
+  if (contact && !(contact.touch === 'both' ? isReleased(contact.since, trail) : isOpen(contact.finger, contact.since, trail))) {
+    const touch = contact.touch === 'both' ? 'both' : touchOf(contact.finger, hand, trail, contact.since);
+    return { contact: { ...contact, touch }, openSince, candidates: [], isNew: false };
   }
-  // Nhả rồi thì ngón nào cũng phải tách ra lại mới được chạm tiếp: chụm cả ba thì hai ngón mở ra lệch nhau một hai khung hình.
-  const from = contact ? t : openSince;
-  const finger = touching(hand, trail, from);
-  if (finger === null || finger !== candidate) return { contact: null, openSince: from, candidate: finger, isNew: false };
-  return { contact: { finger, touch: touchOf(finger, hand), since: t }, openSince: from, candidate: null, isNew: true };
+  // Nhả rồi thì ngón nào cũng phải tách ra lại mới được chạm tiếp. Thả cú chụm ba thì các ngón còn nảy vào nhau thêm một lúc.
+  const from = contact ? t + (contact.touch === 'both' ? BOUNCE_MS : 0) : openSince;
+  const fingersOn = touching(hand, trail, from);
+  const [finger] = fingersOn.filter((f) => candidates.includes(f)).sort((a, b) => hand.gaps[a] - hand.gaps[b]);
+  if (finger === undefined) return { contact: null, openSince: from, candidates: fingersOn, isNew: false };
+  return { contact: { finger, touch: touchOf(finger, hand, trail, t), since: t }, openSince: from, candidates: [], isNew: true };
 }
 
 /** Bước của máy trạng thái cử chỉ cho một khung hình. Hàm thuần: cùng đầu vào cho cùng đầu ra. */
 export function stepGesture(state: GestureState, hands: readonly HandSample[], t: number, aspect: number, side: Config['hand']): GestureFrame {
   const hand = chooseHand(hands.map((h) => extractFeatures(h, aspect)), state.tracking === 'none' ? null : state.hand, side);
-  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isResting: false, starting: 0 };
+  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isBurst: false, isUnsure: false, isAccidental: false, isRushing: false, starting: 0 };
   if (!hand) {
     const isLost = state.tracking !== 'none' && t - state.lastSeen >= LOST_MS;
-    return isLost ? { ...quiet, state: { ...initialGesture(), t }, isLost, touch: null } : { ...quiet, state: { ...state, t } };
+    return isLost ? { ...quiet, state: { ...initialGesture(), indexLength: state.indexLength, t }, isLost, touch: null } : { ...quiet, state: { ...state, t } };
   }
-  if (state.tracking === 'none') return { ...quiet, state: { ...initialGesture(), tracking: 'recovering', t, since: t, lastSeen: t, hand } };
+  if (state.tracking === 'none') return { ...quiet, state: { ...initialGesture(), indexLength: state.indexLength, tracking: 'recovering', t, since: t, lastSeen: t, hand } };
 
   const isReady = state.tracking === 'ready' || t - state.since >= RECOVERY_MS;
-  const trail = [...state.trail.filter((p) => t - p.t <= TRAIL_MS), { t, center: hand.center, gaps: hand.gaps, reaches: hand.reaches }];
-  const isFist = Math.max(...hand.reaches) < (state.isPointing ? FIST.on : FIST.off);
-  const wantsPointing = hand.isRaised && !isFist;
-  const isSettled = t - state.pointingSince >= POINTING_DEBOUNCE_MS[state.isPointing ? 'stop' : 'start'];
-  const isPointing = isSettled ? wantsPointing : state.isPointing;
-  const { isNew, ...step } = isReady ? stepContact(state, hand, trail, t) : { contact: null, openSince: t, candidate: null, isNew: false };
+  const trail = [...state.trail.filter((p) => t - p.t <= TRAIL_MS), { t, center: hand.center, gaps: hand.gaps, reaches: hand.reaches, spread: hand.spread, across: hand.across }];
+  const isFist = Math.max(...hand.reaches) < (state.resting.isOn ? FIST.off : FIST.on);
+  const resting = stance(state.resting, isFist || !hand.isRaised, t, RESTING_MS);
+  const indexLength = learnLength(state.indexLength, hand, Math.min(t - state.lastSeen, LOST_MS) / 1000);
+  const aiming = stance(state.aiming, hand.isRaised && isPointing(hand, indexLength, state.aiming.isOn), t, AIMING_MS);
+  const { isNew, ...step } = isReady ? stepContact(state, hand, trail, t) : { contact: null, openSince: t, candidates: [], isNew: false };
+  const { contact } = step;
+  const splayed = stance(state.splayed, isSplayed(hand), t, SPLAY_MS);
+  const isBurst = isReady && splayed.isOn && !state.splayed.isOn && hand.isRaised && contact === null && t - state.closedAt <= BURST.withinMs;
+  const closedAt = isBurst ? -Infinity : isReady && hand.splay.straight < BURST.closed ? t : state.closedAt;
+  const isForming = contact !== null && t - contact.since <= FORMING_MS;
   return {
     state: {
-      tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, isPointing,
-      pointingSince: wantsPointing === state.isPointing || isPointing !== state.isPointing ? t : state.pointingSince,
+      tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, closedAt, resting,
     },
-    isLost: false, touch: step.contact?.touch ?? null, isNew, isResting: !isPointing || isRushing(hand, trail), starting: step.candidate === null ? 0 : 1,
+    isLost: false, touch: contact?.touch ?? null, isNew, isBurst,
+    isUnsure: contact?.touch === 'index' && isMiddleNear(hand),
+    isAccidental: resting.isOn || isLyingFlat(hand) || (isForming && (isRolling(hand, trail) || (contact.touch === 'both' && isCurled(hand)))),
+    isRushing: isRushing(hand, trail),
+    starting: step.candidates.length > 0 ? 1 : 0,
   };
 }

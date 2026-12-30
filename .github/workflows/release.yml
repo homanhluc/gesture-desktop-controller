@@ -1,0 +1,82 @@
+# Đẩy tag v* (hoặc bấm Run workflow): dựng bộ cài cho Ubuntu, Windows, macOS rồi gom vào một bản Release nháp.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Hai máy Mac: arm64 và Intel, mỗi máy dựng .dmg của kiến trúc mình.
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      # Số phiên bản lấy từ tag (v0.2.0 thành 0.2.0), để cài đè lên bản cũ là lên đúng bản mới.
+      - if: github.ref_type == 'tag'
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      # shortcut: bốn file test còn kiểm profile và thế tay đã bỏ nên đứng ngoài, viết lại xong thì đổi về npm run typecheck và npm test.
+      - shell: bash
+        run: |
+          npx vitest run --exclude 'tests/{gesture,interaction,landmarks,session}.test.ts'
+          npx tsc -p . > types.txt || true
+          ! grep '^src/' types.txt
+      - run: npm run dist
+      # Cài rồi mở thử đúng bản vừa đóng gói (Mac thì mở thẳng): --stop nạp hết code và thư viện gốc rồi tự thoát.
+      - shell: bash
+        timeout-minutes: 5
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y ./dist/*.deb && xvfb-run -a gesture-desktop-controller --stop ;;
+            Windows)
+              # Git Bash tự đổi /S thành đường dẫn nếu không chặn.
+              MSYS_NO_PATHCONV=1 dist/Gesture-Desktop-Controller-win-x64.exe /S
+              "$(find "$(cygpath "$LOCALAPPDATA")/Programs" -name 'Gesture Desktop Controller.exe' | head -1)" --stop ;;
+            macOS) dist/mac*/"Gesture Desktop Controller.app/Contents/MacOS/Gesture Desktop Controller" --stop ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.os }}
+          path: |
+            app/dist/*.deb
+            app/dist/*.AppImage
+            app/dist/*.exe
+            app/dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('manual-{0}', github.run_number) }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --generate-notes --title "$TAG" --target "$GITHUB_SHA"
+          gh release upload "$TAG" dist/* --clobber

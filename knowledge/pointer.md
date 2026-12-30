@@ -1,6 +1,7 @@
 # pointer: chỗ bàn tay ra chỗ con trỏ
 
-Con trỏ bám theo tâm bàn tay trong một vùng phủ vừa màn đang điều khiển. Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để
+Con trỏ đi theo đầu ngón trỏ khi ngón duỗi thẳng, trong một vùng phủ vừa màn đang điều khiển. Điểm dẫn là tâm bàn tay cộng đoạn `lead`; đoạn này chỉ trượt ra đầu ngón trong lúc tay
+đi (`LEAD_PALMS`), nên ngón run hay co lại để bấm không kéo con trỏ. Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để
 tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" (`REACH`): đổi tầm tay chỉ đổi phép quy về quãng chuẩn trong `range.ts`.
 
 ## Ba lời hứa

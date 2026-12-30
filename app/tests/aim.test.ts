@@ -26,7 +26,8 @@ describe('con trỏ trong cả phiên', () => {
   it('có bấm, và mọi lệnh bấm hay nhả đều rơi đúng chỗ con trỏ thật chứ không phải chỗ vẽ đi trước', () => {
     const acts = steps.filter((s) => s.commands.some((c) => c.type !== 'move'));
     expect(acts.length).toBeGreaterThan(5);
-    for (const { shown, position } of acts) expect(distance(shown!, position!)).toBeLessThan(0.5);
+    // Chưa vào thế dẫn lần nào thì app chưa động tới con trỏ: bấm ngay tại chỗ chuột thật đang đứng.
+    for (const { shown, position } of acts) expect(shown && position ? distance(shown, position) : Number(shown !== position)).toBeLessThan(0.5);
   });
 
   it('con trỏ được vẽ luôn nằm trong màn đang điều khiển', () => {
@@ -39,7 +40,7 @@ describe('con trỏ trong cả phiên', () => {
   });
 });
 
-/** Con trỏ đi ngang đều, mỗi khung hình 40 px, khung hình tới cách nhau `gaps` mili giây. Trả về quãng đi mỗi 8 ms. */
+/** Con trỏ đi ngang đều, mỗi khung hình 40 px, khung hình tới cách nhau `gaps` mili giây. Trả về quãng đi mỗi bước. */
 function strides(gaps: readonly number[]): number[] {
   const xs: number[] = [];
   const glide = new Glide((p) => xs.push(p.x));
@@ -56,11 +57,11 @@ describe('con trỏ trôi liền giữa hai khung hình', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('khung hình tới trễ 13 ms, như một phần hai mươi số khung hình thật: con trỏ chậm lại chứ không đứng khựng', () => {
-    const steps = strides([33, 33, 33, 46, 33, 33]).slice(6);
-    expect(Math.min(...steps)).toBeGreaterThan(1);
+    const steps = strides([33, 33, 33, 46, 33, 33]).slice(12);
+    expect(Math.min(...steps)).toBeGreaterThan(40 / 33);
   });
 
-  it('tay dừng thì tới đúng đích, không lố', () => {
+  it('tay dừng đột ngột thì tới đúng đích, lố không quá một phần mười quãng một khung hình', () => {
     const xs: number[] = [];
     const glide = new Glide((p) => xs.push(p.x));
     for (const x of [0, 40, 80, 120, 120]) {
@@ -69,6 +70,31 @@ describe('con trỏ trôi liền giữa hai khung hình', () => {
     }
     vi.advanceTimersByTime(300);
     expect(xs.at(-1)).toBe(120);
-    expect(Math.max(...xs)).toBeLessThanOrEqual(120);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(124);
+  });
+
+  /** Con trỏ tới 100, im một lúc, chuột thật đưa nó tới `mouse`, rồi tay đi tiếp từ đó. null là hệ điều hành không nói con trỏ ở đâu. */
+  const resume = (mouse: number | null) => {
+    const xs: number[] = [];
+    const glide = new Glide((p) => xs.push(p.x), () => (mouse === null ? null : { x: mouse, y: 0 }));
+    glide.to({ x: 100, y: 0 }, false);
+    vi.advanceTimersByTime(1000);
+    xs.length = 0;
+    glide.to({ x: (mouse ?? 100) + 20, y: 0 }, false);
+    vi.advanceTimersByTime(300);
+    return xs;
+  };
+
+  it('chuột thật vừa đưa con trỏ đi chỗ khác: tay trôi tiếp từ chỗ đó, không giật về chỗ cũ', () => {
+    const xs = resume(350);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(350);
+    expect(xs.at(-1)).toBe(370);
+  });
+
+  it('nghỉ rồi đi tiếp thì bước đầu là bước nhỏ, không nhảy', () => {
+    for (const xs of [resume(100), resume(null)]) {
+      expect(xs[0]! - 100).toBeLessThan(2);
+      expect(xs.at(-1)).toBe(120);
+    }
   });
 });

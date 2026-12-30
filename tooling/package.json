@@ -7,6 +7,7 @@
     "e2e:x11": "rigs/x11.sh node e2e/run.mjs",
     "e2e:wayland": "rigs/wayland.sh node e2e/run.mjs",
     "ui": "rigs/x11.sh node ui/run.mjs",
+    "demo": "GDC_MONITORS=1280x800 rigs/wayland.sh node demo/record.mjs",
     "analyze": "node analyze.mjs",
     "fixtures": "node virtual-hand/fixtures.mjs"
   },

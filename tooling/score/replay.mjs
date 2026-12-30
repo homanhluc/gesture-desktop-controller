@@ -33,7 +33,7 @@ async function contextOf(src) {
 const isScroll = (commands) => commands.some((c) => c.type === 'scroll');
 /** Việc của chuột đọc thẳng từ lệnh gửi đi, nên hai bản engine khác hẳn nhau vẫn so được. `other` là mọi thứ ngoài chuột trái, chuột phải, cuộn và phím Win. */
 const actsOf = (commands) => commands.flatMap((c) => {
-  if (c.type === 'apps') return ['apps'];
+  if (c.type === 'apps' || c.type === 'close') return [c.type];
   if (c.type !== 'button') return c.type === 'move' || c.type === 'scroll' ? [] : ['other'];
   if (!c.isDown) return [];
   return c.button === 'left' ? [c.clicks > 1 ? 'double' : 'left'] : [c.button];
@@ -116,10 +116,10 @@ export const readActs = (unpackHand) => scenes().flatMap(({ touch, view, actsAt,
   return SLOWER.flatMap((slower) => RATES.map((rate) => ({ touch, view, slower, rate, actsAt: actsAt * slower, frames: retime(hands, slower, rate) })));
 });
 
-/** Bàn tay ảo ở thế nghỉ, để dời đi theo ý muốn: khung hình cuối trước khi ngón làm việc. */
+/** Bàn tay ảo ở thế dẫn con trỏ (kiếm quyết), để dời đi theo ý muốn. */
 export function restingHand(unpackHand) {
-  const { frames, startsAt } = scenes()[0];
-  return unpackHand(frames.findLast((f) => f.t <= startsAt).hand);
+  const { frames } = scenes().find((s) => s.touch === 'sword');
+  return unpackHand(frames.at(-1).hand);
 }
 
 /** Dời nguyên bàn tay theo `path(t)`, tính bằng lòng bàn tay; sang phải của người dùng và xuống dưới là dương. */

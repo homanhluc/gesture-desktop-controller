@@ -3,7 +3,8 @@ import { initialGesture, rulesFor, stepGesture } from '../src/engines/gesture/ge
 import type { Mapping, Profile } from '../src/shared/config';
 import { createMapping, createProfiles } from '../src/shared/defaults';
 import { POSES } from '../src/shared/gestures';
-import { FRAME_MS, Player, random, shape, type Shape } from './player';
+import { FRAME_MS, Player, shape, type Shape } from './player';
+import { random } from './random';
 import { loadRealHand, TRUTH } from './realHand';
 
 const airMouse = createProfiles()[0]!;

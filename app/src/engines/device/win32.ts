@@ -8,7 +8,9 @@ const INPUT_KEYBOARD = 1;
 const MOUSE = { move: 0x0001, wheel: 0x0800, virtualDesk: 0x4000, absolute: 0x8000 };
 const BUTTONS: Record<Button, [down: number, up: number]> = { left: [0x0002, 0x0004], right: [0x0008, 0x0010] };
 const KEY = { extended: 0x0001, up: 0x0002 };
-const WIN_KEY = 0x5b;
+const WIN_KEY = { code: 0x5b, flags: KEY.extended };
+/** Alt rồi F4. */
+const CLOSE_KEYS = [{ code: 0x12, flags: 0 }, { code: 0x73, flags: 0 }];
 const WHEEL_DELTA = 120;
 const METRIC = { x: 76, y: 77, width: 78, height: 79 };
 const ABSOLUTE_RANGE = 65535;
@@ -39,6 +41,17 @@ function send(inputs: object[]): void {
   const sent = lib().sendInput(inputs.length, inputs, lib().size) as number;
   // Trả về 0 khi cửa sổ đang dùng chạy quyền cao hơn (UIPI) hoặc đang ở màn hình bảo mật.
   if (sent !== inputs.length) throw new InputError('error', 'win32.blocked', `SendInput gửi ${sent}/${inputs.length}, mã lỗi ${lib().lastError()}`);
+}
+
+function chord(keys: readonly { code: number; flags: number }[]): void {
+  const ups = keys.toReversed().map(({ code, flags }) => keyboard(code, flags | KEY.up));
+  try {
+    send([...keys.map(({ code, flags }) => keyboard(code, flags)), ...ups]);
+  } catch (error) {
+    // SendInput có thể chỉ nhận các cú nhấn: gửi lại cú nhả để không phím nào kẹt.
+    lib().sendInput(ups.length, ups, lib().size);
+    throw error;
+  }
 }
 
 /** Toạ độ vật lý của desktop ảo → thang 0..65535 mà SendInput yêu cầu, làm tròn để rơi đúng pixel. */
@@ -83,15 +96,7 @@ export function createWin32Adapter(): InputAdapter {
       remainder = units - whole;
       if (whole !== 0) send([mouse({ mouseData: whole >>> 0, dwFlags: MOUSE.wheel })]);
     },
-    openApps() {
-      const up = keyboard(WIN_KEY, KEY.extended | KEY.up);
-      try {
-        send([keyboard(WIN_KEY, KEY.extended), up]);
-      } catch (error) {
-        // SendInput có thể chỉ nhận cú nhấn: gửi lại cú nhả để phím Win không kẹt.
-        lib().sendInput(1, [up], lib().size);
-        throw error;
-      }
-    },
+    openApps: () => chord([WIN_KEY]),
+    closeApp: () => chord(CLOSE_KEYS),
   };
 }
