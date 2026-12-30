@@ -1,6 +1,6 @@
 import type { Display as ElectronDisplay } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
-import type { X11Monitor } from '../src/main/input/x11';
+import type { X11Monitor } from '../src/engines/device/x11';
 
 vi.mock('electron', () => ({ screen: {} }));
 const { fromX11 } = await import('../src/main/displays');

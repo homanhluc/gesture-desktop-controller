@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 
 export default defineConfig({
-  main: { build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), guard: resolve('src/main/input/guard.ts') } } } },
+  main: { build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), guard: resolve('src/engines/device/guard.ts') } } } },
   // Preload chạy trong sandbox nên phải là một file CommonJS không import gì khác ngoài electron.
   preload: {
     build: {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Mapping, Profile } from '../src/shared/config';
 import { createMapping, createProfiles } from '../src/shared/defaults';
 import type { Point } from '../src/shared/geometry';
-import { FLICK_NOTCHES } from '../src/core/interaction';
+import { FLICK_NOTCHES } from '../src/engines/action/interaction';
 import { Player } from './player';
 
 const [airMouse, presentation, media, custom] = createProfiles() as [Profile, Profile, Profile, Profile];

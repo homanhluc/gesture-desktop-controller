@@ -1,112 +1,85 @@
 import { useState } from 'react';
-import type { Mapping } from '../../shared/config';
 import { createProfiles } from '../../shared/defaults';
-import { describeAction } from '../../shared/describe';
-import { isPose } from '../../shared/gestures';
-import { hasText } from '../../shared/i18n';
 import type { ControlAction } from '../../shared/ipc';
 import { Desk } from './Desk';
-import { Row, Segmented, Slider } from './fields';
-import { Glyph } from './Glyph';
+import { Check, Row, Segmented } from './fields';
+import { Guide } from './Guide';
+import { Pointer } from './Pointer';
 import { Stage } from './Stage';
 import { useApp, useLive } from './store';
 
 const act = (action: ControlAction) => () => void window.app.control(action);
 
+function useHint(): string {
+  const { state, profile, t } = useApp();
+  const { mode, status, input } = state;
+  if (input.reason && status !== 'active') return t(input.reason);
+  if (input.missingDisplays.length > 0) return t('portal.partial', { names: input.missingDisplays.join(', ') });
+  if (mode === 'test' || mode === 'calibrating') return t(`hint.${mode}`);
+  const text = t(status === 'active' && !profile.pointer.enabled ? 'hint.gestures' : `hint.${status}`, { point: t(`point.${profile.pointer.point}`) });
+  return text.startsWith('hint.') ? t(state.camera.detail ?? '') : text;
+}
+
 function Header() {
   const { state, t } = useApp();
   const phase = useLive((l) => l.phase, 'idle');
-  const { mode, status, input } = state;
+  const hint = useHint();
+  const { mode, status } = state;
   const isBusy = mode === 'on' && status === 'active' && phase !== 'idle' && phase !== 'paused';
-  const blocked = input.reason && status !== 'active' ? input.reason : null;
-  const partial = input.missingDisplays.length > 0 ? t('portal.partial', { names: input.missingDisplays.join(', ') }) : null;
-  const hint = blocked ? t(blocked) : partial ?? t(mode === 'test' ? 'hint.test' : `hint.${status}`);
   return (
-    <header className={`status ${mode === 'test' ? 'test' : status}`}>
+    <header className={`status ${mode === 'test' || mode === 'calibrating' ? 'test' : status}`}>
       <div aria-live="polite">
-        <h1>{isBusy ? t(`phase.${phase}`) : t(`status.${status}`)}</h1>
-        <p>{hint.startsWith('hint.') ? (state.camera.detail ?? '') : hint}</p>
+        <h1>{isBusy ? t(`phase.${phase}`) : t(`status.${mode === 'calibrating' ? mode : status}`)}</h1>
+        <p>{hint}</p>
       </div>
       <nav>
         {mode === 'off' && <button type="button" onClick={act('test')}>{t('action.test')}</button>}
         {mode === 'off' && <button type="button" className="main" onClick={act('start')}>{t('action.start')}</button>}
         {mode === 'on' && <button type="button" onClick={act('pause')}>{t('action.pause')}</button>}
         {mode === 'paused' && <button type="button" className="main" onClick={act('resume')}>{t('action.resume')}</button>}
+        {mode === 'calibrating' && <button type="button" onClick={act('cancelCalibration')}>{t('calibration.later')}</button>}
         {mode !== 'off' && <button type="button" className="stop" onClick={act('emergencyStop')}>{t('action.stop')}</button>}
       </nav>
     </header>
   );
 }
 
-function Guide() {
-  const { state, profile, t } = useApp();
-  const active = useLive((l) => l.label, null);
-  // Vuốt chuyển màn chỉ có tác dụng ở chế độ chuyển màn, nên chỉ hiện khi dùng được.
-  const isUsable = (m: Mapping) => m.enabled && (m.action.type !== 'display' || m.action.to === 'next' || profile.displays.mode === 'switching');
-  const extra = (m: Mapping): string => {
-    const only = m.trigger.length === 1 ? m.trigger[0]! : null;
-    if (only && isPose(only) && m.holdMs >= 600) return `, ${t('guide.hold', { seconds: (m.holdMs / 1000).toLocaleString(state.config.language) })}`;
-    return only && hasText(`how.${only}`) ? `, ${t(`how.${only}`)}` : '';
+/** Chế độ quyết định cả bảng cử chỉ lẫn con trỏ, nên nằm trên cả hai. */
+function Mode() {
+  const { state: { config, platform }, profile, t, update, updateProfile } = useApp();
+  const [isSure, setSure] = useState(false);
+  const original = createProfiles(platform.os).find((p) => p.id === profile.id);
+  const reset = () => {
+    setSure(!isSure);
+    if (isSure && original) updateProfile({ pointer: original.pointer, scroll: original.scroll, mappings: original.mappings });
   };
   return (
-    <section className="guide">
-      <h2>{t('guide.title')}</h2>
-      <ul>
-        {profile.pointer.enabled && <li className={active === 'Point' ? 'active' : ''}><Glyph gesture="Point" /><div><b>{t('gesture.Point')}</b><span>{t('do.point')}</span></div></li>}
-        {profile.mappings.filter(isUsable).map((m) => (
-          <li key={m.id} className={m.trigger.includes(active as never) ? 'active' : ''}>
-            {m.trigger.map((g, i) => <Glyph key={i} gesture={g} />)}
-            <div>
-              <b>{m.trigger.map((g) => t(`gesture.${g}`)).join(' + ')}</b>
-              <span>{t(...describeAction(m))}{extra(m)}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="mode">
+      <span>{t('quick.profile')}</span>
+      <Segmented label={t('quick.profile')} value={config.profileId} options={config.profiles.map((p) => [p.id, p.name])} onChange={(profileId) => update({ profileId })} />
+      {original && <button type="button" className={isSure ? 'sure' : ''} onClick={reset} onBlur={() => setSure(false)}>{t(isSure ? 'quick.resetSure' : 'quick.reset')}</button>}
+    </div>
   );
 }
 
-function Quick() {
-  const { state, profile, t, update, updateProfile } = useApp();
-  const { config } = state;
-  const { pointer } = profile;
-  const setPointer = (change: Partial<typeof pointer>) => updateProfile({ pointer: { ...pointer, ...change } });
-  const times = (v: number) => `${v.toFixed(1)}×`;
-  const scope = profile.displays.mode === 'unified' ? 'desktop' : (state.targetId ?? profile.displays.target ?? state.displays.find((d) => d.isPrimary)?.id ?? 'desktop');
-  const calibration = state.calibrations[scope] ?? 'none';
-  const reset = () => {
-    const original = createProfiles().find((p) => p.id === profile.id);
-    if (original) updateProfile({ pointer: original.pointer, scroll: original.scroll });
-  };
+function General() {
+  const { state, t, update } = useApp();
+  const { config, camera } = state;
   return (
-    <section className="quick">
-      <Row label={t('quick.profile')}><Segmented label={t('quick.profile')} value={config.profileId} options={config.profiles.map((p) => [p.id, p.name])} onChange={(profileId) => update({ profileId })} /></Row>
-      {pointer.enabled && (
-        <>
-          <Row label={t('quick.pointer')}><Segmented label={t('quick.pointer')} value={pointer.mode} options={[['absolute', t('quick.absolute')], ['relative', t('quick.relative')]]} onChange={(mode) => setPointer({ mode })} /></Row>
-          <Slider label={t('quick.sensitivity')} value={pointer.sensitivity} min={0.2} max={3} step={0.1} format={times} onChange={(sensitivity) => setPointer({ sensitivity })} />
-          <Slider label={t('quick.smoothing')} value={pointer.smoothing} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(smoothing) => setPointer({ smoothing })} />
-          <Slider label={t('quick.scroll')} value={profile.scroll.speed} min={0.2} max={4} step={0.1} format={times} onChange={(speed) => updateProfile({ scroll: { ...profile.scroll, speed } })} />
-          <Row label={t('calibration.start')}>
-            <span className={`calibration ${calibration}`}>{t(`calibration.${calibration}`)}</span>
-            <button type="button" onClick={() => void window.app.calibrate(scope)}>{t('calibration.start')}</button>
-          </Row>
-        </>
-      )}
+    <section className="general">
+      <h2>{t('quick.general')}</h2>
       <Row label={t('quick.hand')}><Segmented label={t('quick.hand')} value={config.hand} options={[['right', t('quick.right')], ['left', t('quick.left')], ['any', t('quick.any')]]} onChange={(hand) => update({ hand })} /></Row>
-      {state.camera.devices.length > 1 && (
+      {camera.devices.length > 1 && (
         <Row label={t('camera.choose')}>
-          <select value={config.camera.id ?? ''} onChange={(e) => update({ camera: { ...config.camera, id: e.target.value || null } })}>
+          <select aria-label={t('camera.choose')} value={config.camera.id ?? ''} onChange={(e) => update({ camera: { ...config.camera, id: e.target.value || null } })}>
             <option value="">{t('camera.auto')}</option>
-            {state.camera.devices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            {camera.devices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
         </Row>
       )}
-      <Shortcuts />
       <Row label={t('quick.language')}><Segmented label={t('quick.language')} value={config.language} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} onChange={(language) => update({ language })} /></Row>
-      <Row label={t('quick.hud')}><input type="checkbox" aria-label={t('quick.hud')} checked={config.showHud} onChange={(e) => update({ showHud: e.target.checked })} /></Row>
-      <button type="button" className="quiet" onClick={reset}>{t('quick.reset')}</button>
+      <Check label={t('quick.hud')} value={config.showHud} onChange={(showHud) => update({ showHud })} />
+      <Shortcuts />
     </section>
   );
 }
@@ -144,13 +117,20 @@ function Notices() {
   );
 }
 
-export const App = () => (
-  <>
-    <div className="field">
-      <Header />
-      <div className="scene"><Stage /><Desk /></div>
-    </div>
-    <Notices />
-    <div className="paper"><Guide /><Quick /></div>
-  </>
-);
+export function App() {
+  const { profile } = useApp();
+  return (
+    <>
+      <div className="field">
+        <Header />
+        <div className="scene"><Stage /><Desk /></div>
+      </div>
+      <Notices />
+      <div className="paper">
+        <Mode />
+        <Guide />
+        <div className="settings">{profile.pointer.enabled && <Pointer />}<General /></div>
+      </div>
+    </>
+  );
+}

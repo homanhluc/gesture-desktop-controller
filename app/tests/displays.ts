@@ -1,5 +1,5 @@
-import type { Display } from '../src/core/topology';
-import { markMirrors } from '../src/core/topology';
+import type { Display } from '../src/engines/pointer/topology';
+import { markMirrors } from '../src/engines/pointer/topology';
 
 /** "id RộngxCao+X+Y [*scale] [primary]". Mặc định toạ độ logic = vật lý / scale như Windows và X11. */
 export function layout(...specs: string[]): Display[] {

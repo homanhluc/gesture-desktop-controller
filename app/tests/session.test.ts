@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../src/core/session';
-import { displayAt, type Display } from '../src/core/topology';
+import { initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../src/engines/session';
+import { displayAt, type Display } from '../src/engines/pointer/topology';
 import type { Profile } from '../src/shared/config';
 import { createMapping, createProfiles } from '../src/shared/defaults';
 import { center, distance, type Point } from '../src/shared/geometry';

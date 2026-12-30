@@ -1,17 +1,15 @@
 import { join } from 'node:path';
 import { app, powerMonitor, screen, shell, systemPreferences } from 'electron';
-import type { Display } from '../core/topology';
-import { displayAt, layoutSignature, nearestDisplay, usable } from '../core/topology';
-import type { Config } from '../shared/config';
-import type { AppState, ControlMode, Live, Notice, NoticeCode, OverlayView } from '../shared/ipc';
+import { createInput, FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
+import { displayAt, layoutSignature, nearestDisplay, usable, type Display } from '../engines/pointer';
+import { activeProfile, type Config } from '../shared/config';
+import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode, OverlayView } from '../shared/ipc';
 import { packHand } from '../shared/recording';
 import { parseConfig, serveApi, serveEngine, serveOverlay, type Handlers } from './api';
 import { restrictPermissions, serveAssets } from './assets';
 import { HIDDEN_FLAG, setAutostart } from './autostart';
 import { Controller } from './controller';
 import { readDisplays, watchDisplays } from './displays';
-import { createInput } from './input';
-import type { InputController } from './input/controller';
 import { createLog } from './log';
 import { MetricsWindow } from './metrics';
 import { readPlatform } from './platform';
@@ -35,6 +33,7 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 function main(): void {
   const data = app.getPath('userData');
   const configFile = join(data, 'config.json');
+  const heldCameraFile = join(data, 'camera-held');
   const loaded = loadConfig(configFile);
   let config = loaded.config;
   let displays: readonly Display[] = [];
@@ -54,7 +53,7 @@ function main(): void {
 
   const buildState = (): AppState => ({
     config, mode: controller.mode, status: controller.status, camera: controller.camera, input: input.state, displays: [...displays], layout: layoutSignature(displays),
-    targetId: controller.targetId, calibrations: controller.calibrations(), shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null,
+    targetId: controller.targetId, shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null,
   });
   const refresh = () => {
     const state = buildState();
@@ -71,14 +70,18 @@ function main(): void {
     refresh();
   };
 
+  /** Màn đang điều khiển, chưa rõ thì là màn đang có con trỏ. */
+  const displayInUse = (): Display | undefined => {
+    const usableDisplays = usable(displays);
+    const at = lastLive?.cursor;
+    return usableDisplays.find((d) => d.id === controller.targetId) ?? (at ? (displayAt(usableDisplays, at) ?? nearestDisplay(usableDisplays, at)) : undefined) ?? usableDisplays.find((d) => d.isPrimary);
+  };
   /** Thanh trạng thái nằm ở màn đang điều khiển, nên chuyển màn là thấy nó nhảy theo. */
   const updateHud = () => {
     const isHidden = controller.mode === 'off' || controller.mode === 'calibrating';
     if (isHidden) overlays.closeSwitch();
     if (isHidden || !config.showHud) return overlays.showHud(null, undefined);
-    const usableDisplays = usable(displays);
-    const at = lastLive?.cursor;
-    const display = usableDisplays.find((d) => d.id === controller.targetId) ?? (at && (displayAt(usableDisplays, at) ?? nearestDisplay(usableDisplays, at))) ?? usableDisplays.find((d) => d.isPrimary);
+    const display = displayInUse();
     const view: Extract<OverlayView, { type: 'hud' }> = {
       type: 'hud', language: config.language, mode: controller.mode, status: controller.status, phase: lastLive?.phase ?? 'idle', label: lastLive?.label ?? null,
       hold: Math.round((lastLive?.hold ?? 0) * HUD_HOLD_STEPS) / HUD_HOLD_STEPS, display: displays.length > 1 ? (display?.name ?? null) : null,
@@ -116,8 +119,10 @@ function main(): void {
         overlays.showSwitch(display, usable(displays), config.language);
         updateHud();
       },
-      calibration: (view, region) => {
-        overlays.showCalibration(view, region, config.language);
+      calibration: (view) => {
+        const { pointer, mappings } = activeProfile(config);
+        const stopWith = mappings.find((m) => m.enabled && m.action.type === 'togglePause')?.trigger ?? [];
+        overlays.showCalibration(view && { type: 'calibration', language: config.language, point: pointer.point, stopWith, ...view }, displayInUse());
         ui.send('calibration', view);
       },
       notice: (code, detail) => notify(code, detail ?? null),
@@ -154,12 +159,13 @@ function main(): void {
   const handlers: Handlers = {
     getState: async () => buildState(),
     control: async (action) => {
-      if (action === 'start' || action === 'test') {
+      if (action === 'start' || action === 'test' || action === 'calibrate') {
         if (platform.os === 'darwin' && !(await systemPreferences.askForMediaAccess('camera'))) return controller.onEngine({ type: 'camera', status: 'denied', label: null, width: 0, height: 0, fps: 0, detail: null, id: null });
-        return action === 'start' ? controller.start() : controller.test();
+        return action === 'start' ? controller.start() : action === 'test' ? controller.test() : controller.calibrate();
       }
       if (action === 'pause') return controller.pause();
       if (action === 'resume') return controller.resume();
+      if (action === 'cancelCalibration') return controller.cancelCalibration();
       return action === 'emergencyStop' ? controller.emergencyStop() : controller.stop();
     },
     saveConfig: async (raw) => {
@@ -172,7 +178,6 @@ function main(): void {
       await controller.stop();
       applyConfig({ ...defaultConfig(), onboarded: true, language: config.language });
     },
-    calibrate: async (scope) => controller.calibrate(scope),
     selectDisplay: async (id) => controller.selectDisplay(id),
     refreshDisplays: async () => { updateDisplays(); refresh(); },
     requestPermission: async () => {
@@ -204,12 +209,28 @@ function main(): void {
     show: () => ui.show(), start: () => void controller.start(), pause: () => controller.pause(), resume: () => controller.resume(),
     stop: () => void controller.stop(), quit: () => app.quit(),
   });
+  // Lần trước app bị giết khi đang giữ nhịp camera thì giờ trả lại.
+  restoreFrameRate(heldCameraFile);
+  let frameRate = FREE_FRAME_RATE;
+  const keepFrameRate = ({ t, hands }: EngineFrame) => {
+    const before = frameRate.stage;
+    frameRate = stepFrameRateHold(frameRate, t, hands.length > 0);
+    if (frameRate.stage === before) return;
+    if (frameRate.stage === 'trying') holdFrameRate(app.getAppMetrics().map((p) => p.pid), heldCameraFile);
+    if (frameRate.stage === 'free') restoreFrameRate(heldCameraFile);
+    log.write('info', `nhịp camera: ${{ trying: 'thử giữ cố định', held: 'giữ cố định, vẫn thấy tay', free: 'quá tối, trả lại cho camera tự chỉnh' }[frameRate.stage]}`);
+  };
   serveApi((id) => ui.owns(id), handlers, warn);
   serveEngine((id) => engine.owns(id), (message) => {
-    if (message.type === 'camera') recorder?.write({ type: 'camera', status: message.status, label: message.label, width: message.width, height: message.height, fps: message.fps });
+    if (message.type === 'camera') {
+      recorder?.write({ type: 'camera', status: message.status, label: message.label, width: message.width, height: message.height, fps: message.fps });
+      restoreFrameRate(heldCameraFile);
+      frameRate = FREE_FRAME_RATE;
+    }
+    if (message.type === 'frame') keepFrameRate(message.frame);
     controller.onEngine(message);
   });
-  serveOverlay((id) => overlays.owns(id), () => controller.calibrate(null));
+  serveOverlay((id) => overlays.owns(id), () => controller.cancelCalibration());
   watchDisplays(updateDisplays);
   void shortcuts.register(config.shortcuts).then(refresh);
   if (loaded.backup) notify(loaded.upgradedFrom === null ? 'configReset' : 'configUpgraded', loaded.backup);
@@ -233,6 +254,7 @@ function main(): void {
   let isClosed = false;
   app.on('before-quit', (event) => {
     input.dispose();
+    restoreFrameRate(heldCameraFile);
     void controller.stop();
     if (!recorder || isClosed) return;
     // Ghi nốt phần dữ liệu còn trong bộ đệm rồi mới thoát hẳn.

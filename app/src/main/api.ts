@@ -9,10 +9,9 @@ export type Handlers = Pick<AppApi, Method>;
 const none = z.tuple([]);
 const ARGUMENTS: Record<Method, z.ZodType<unknown[]>> = {
   getState: none, resetConfig: none, refreshDisplays: none, requestPermission: none, setupShortcuts: none, removeShortcuts: none, listCameras: none, markProblem: none, readLog: none, clearLog: none, openLogFolder: none,
-  control: z.tuple([z.enum(['start', 'stop', 'pause', 'resume', 'emergencyStop', 'test'])]),
+  control: z.tuple([z.enum(['start', 'stop', 'pause', 'resume', 'emergencyStop', 'test', 'calibrate', 'cancelCalibration'])]),
   // Cấu hình sai không phải lỗi gọi hàm: saveConfig tự kiểm tra và trả về từng chỗ sai để giao diện hiển thị.
   saveConfig: z.tuple([z.unknown()]),
-  calibrate: z.tuple([z.string().max(200).nullable()]),
   selectDisplay: z.tuple([z.string().max(200)]),
   dismissNotice: z.tuple([z.number().int()]),
 };

@@ -76,7 +76,8 @@ export class Shortcuts {
     for (const name of NAMES) {
       const schema = `${LIST}.custom-keybinding:${pathOf(name)}`;
       await gsettings('set', schema, 'name', `Gesture Desktop: ${name}`);
-      await gsettings('set', schema, 'command', launchCommand([FLAGS[name]]).map(shellQuote).join(' '));
+      // gsettings đọc giá trị như một chuỗi GVariant, nên lệnh có dấu nháy phải bọc trong nháy kép.
+      await gsettings('set', schema, 'command', JSON.stringify(launchCommand([FLAGS[name]]).map(shellQuote).join(' ')));
       await gsettings('set', schema, 'binding', toGnomeBinding(shortcuts[name]));
     }
   }

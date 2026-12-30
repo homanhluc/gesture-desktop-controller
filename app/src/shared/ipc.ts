@@ -1,11 +1,11 @@
-import type { CalibrationStatus } from '../core/calibration';
-import type { Phase } from '../core/interaction';
-import type { HandSample } from '../core/landmarks';
-import type { Command } from '../core/session';
-import type { Display } from '../core/topology';
+import type { Phase } from '../engines/action';
+import type { HandSample } from '../engines/gesture';
+import type { Command } from '../engines/session';
+import type { CalibrationProblem, CalibrationStep, Display } from '../engines/pointer';
 import type { Config } from './config';
 import type { Point, Rect, Vec3 } from './geometry';
-import type { Label } from './gestures';
+import type { Gesture, Label } from './gestures';
+import type { PointerPoint } from './points';
 
 /** off: camera tắt. test: chạy thật nhưng lệnh chỉ đi vào vùng thử nghiệm trong app. */
 export type ControlMode = 'off' | 'on' | 'paused' | 'test' | 'calibrating';
@@ -48,7 +48,7 @@ export interface InputState {
 }
 
 export interface PlatformInfo { os: 'win32' | 'darwin' | 'linux'; session: 'x11' | 'wayland' | null; desktop: string | null; release: string; version: string }
-export type NoticeCode = 'displaysChanged' | 'calibrationStale' | 'targetLost' | 'emergencyStopped' | 'configReset' | 'configUpgraded' | 'cameraRecovered' | 'screenLocked';
+export type NoticeCode = 'displaysChanged' | 'targetLost' | 'emergencyStopped' | 'configReset' | 'configUpgraded' | 'cameraRecovered' | 'screenLocked';
 export interface Notice { id: number; code: NoticeCode; detail: string | null }
 
 export interface AppState {
@@ -60,7 +60,6 @@ export interface AppState {
   displays: Display[];
   layout: string;
   targetId: string | null;
-  calibrations: Record<string, CalibrationStatus>;
   shortcuts: Record<'toggle' | 'stop', ShortcutStatus>;
   platform: PlatformInfo;
   notices: Notice[];
@@ -77,6 +76,8 @@ export interface Live {
   side: 'Left' | 'Right' | null;
   hand: readonly Vec3[] | null;
   control: Point | null;
+  /** Bốn góc của vùng tay ứng với cả màn hình, trong khung hình đã lật gương, lần lượt từ góc trên trái theo chiều kim đồng hồ. */
+  zone: readonly Point[] | null;
   cursor: Point | null;
   brightness: number | null;
   metrics: Metrics;
@@ -84,21 +85,45 @@ export interface Live {
   commands: Command[];
 }
 
-export interface Metrics { fps: number; inferenceMs: number; inferenceP95: number; latencyMs: number; latencyP95: number; cpuPercent: number; memoryMb: number }
-export interface CalibrationView { scope: string; targets: Point[]; index: number; progress: number; problem: string | null; error: number | null }
+/** Mỗi engine một việc, chạy nối tiếp nhau cho từng khung hình. */
+export const ENGINES = ['vision', 'gesture', 'pointer', 'action', 'device'] as const;
+export type EngineName = (typeof ENGINES)[number];
+export interface EngineTime { ms: number; p95: number }
+export interface Metrics {
+  fps: number;
+  /** Từ lúc camera ra khung hình tới lúc gửi xong lệnh cho hệ điều hành. */
+  latencyMs: number;
+  latencyP95: number;
+  engines: Record<EngineName, EngineTime>;
+  cpuPercent: number;
+  memoryMb: number;
+}
+export interface CalibrationView {
+  /** Việc người dùng đang phải làm, null khi đã đo xong. */
+  step: CalibrationStep | null;
+  /** Đã giữ yên được bao nhiêu của bước này, 0..1. */
+  progress: number;
+  /** Tay đang ở đâu so với chỗ nghỉ, theo lòng bàn tay. null khi không thấy tay hoặc tay chưa ở thế dẫn con trỏ. */
+  hand: Point | null;
+  /** Các chỗ đã ghi, cùng thước đo với `hand`. */
+  reached: Partial<Record<CalibrationStep, Point>>;
+  /** Có khi tay đã giữ yên mà chỗ đó chưa ghi được; tự hết khi tay đi tiếp. */
+  problem: CalibrationProblem | null;
+}
 
 export type ConfigResult = { ok: true } | { ok: false; problems: { path: string; code: string }[] };
-export type ControlAction = 'start' | 'stop' | 'pause' | 'resume' | 'emergencyStop' | 'test';
+export type ControlAction = 'start' | 'stop' | 'pause' | 'resume' | 'emergencyStop' | 'test' | 'calibrate' | 'cancelCalibration';
 
-/** Nội dung cửa sổ phủ: thanh trạng thái nhỏ, báo vừa đổi màn, hoặc mục tiêu hiệu chỉnh nằm trong màn hình đó. */
+/** Nội dung cửa sổ phủ: thanh trạng thái nhỏ, báo vừa đổi màn, hoặc hướng dẫn hiệu chỉnh tầm tay. */
 export type OverlayView =
   /** Vị trí các màn tính theo phần của cả desktop, 0..1. */
   | { type: 'switch'; language: Config['language']; name: string; aspect: number; monitors: (Rect & { isTarget: boolean })[] }
   | { type: 'hud'; language: Config['language']; mode: ControlMode; status: AppStatus; phase: Phase; label: Label | null; hold: number; display: string | null }
-  | { type: 'calibration'; language: Config['language']; target: Point | null; index: number; total: number; progress: number; problem: string | null; isDone: boolean };
+  /** `stopWith`: cử chỉ người dùng đang gán để tạm dừng, cũng là cách thôi đo mà không cần bàn phím. Rỗng nếu không có. */
+  | ({ type: 'calibration'; language: Config['language']; point: PointerPoint; stopWith: Gesture[] } & CalibrationView);
 
 export const API_METHODS = [
-  'getState', 'control', 'saveConfig', 'resetConfig', 'calibrate', 'selectDisplay', 'refreshDisplays', 'requestPermission',
+  'getState', 'control', 'saveConfig', 'resetConfig', 'selectDisplay', 'refreshDisplays', 'requestPermission',
   'setupShortcuts', 'removeShortcuts', 'listCameras', 'dismissNotice', 'markProblem', 'readLog', 'clearLog', 'openLogFolder',
 ] as const;
 
@@ -108,7 +133,6 @@ export interface AppApi {
   control(action: ControlAction): Promise<void>;
   saveConfig(config: Config): Promise<ConfigResult>;
   resetConfig(): Promise<void>;
-  calibrate(scope: string | null): Promise<void>;
   selectDisplay(id: string): Promise<void>;
   refreshDisplays(): Promise<void>;
   requestPermission(): Promise<void>;

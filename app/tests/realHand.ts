@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import type { HandSample } from '../src/core/landmarks';
+import type { HandSample } from '../src/engines/gesture/landmarks';
 import type { Vec3 } from '../src/shared/geometry';
 import type { Gesture } from '../src/shared/gestures';
 import { unpackHand, type PackedHand } from '../src/shared/recording';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractFeatures, type HandFeatures } from '../src/core/landmarks';
+import { extractFeatures, type HandFeatures } from '../src/engines/gesture/landmarks';
 import { POSES, type Pose } from '../src/shared/gestures';
 import hands from './fixtures/hands.json';
 

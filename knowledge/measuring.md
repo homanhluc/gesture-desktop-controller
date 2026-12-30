@@ -1,0 +1,40 @@
+# Đo bằng gì, tin tới đâu
+
+## Bộ chấm (`tooling/score.mjs`)
+
+Chạy hai bản engine trên cùng dữ liệu rồi so. Không cần camera, không đụng desktop. Thước đo tính thẳng từ landmark chứ không mượn hàm của
+engine, để sửa engine thì thước không xê dịch theo.
+
+| Nguồn | Tốt để | Không nói được |
+|---|---|---|
+| tay ảo: 40 cảnh qua MediaPipe thật, 3 tốc độ, 30 và 17 fps | từng ngón chạm có ra đúng một việc không, nhận trễ bao lâu | bàn tay thật của người dùng |
+| bản ghi tay thật | thao tác lọt ra, khựng, giật, cú phải làm lại | chất lượng tuyệt đối: gần hết được ghi lúc con trỏ còn theo ngón trỏ |
+
+- Một hai cú đổi trên bản ghi là bình thường. Đọc cột mất và thêm, rồi `--show` để xem từng ca trước khi kết luận.
+- Ca "thêm" chưa chắc là tốt: có thể là cú thật vừa bắt được, cũng có thể là nhầm. Nhìn đường khoảng cách ngón trong ảnh.
+- Mili giây đổi theo việc khác đang chạy trên máy. Số lượng và khoảng cách thì chạy lại vẫn ra đúng như cũ.
+- **Mỏi tay không đo được.** Các số "thoải mái" chỉ là thứ thay thế. Đổi cách dùng tay thì nhờ người dùng thử vài phút rồi hỏi.
+
+Đổi bộ thao tác mặc định thì sửa `SIGNS` trong `score/measure.mjs`, và chạy `node --test tooling/score/score.test.mjs` để chắc bộ chấm còn biết chê.
+
+## Bản ghi (`tooling/recordings/`)
+
+`./run.sh` ghi mỗi lần chạy một file: toạ độ tay, phase, lệnh đã gửi, fps, độ sáng. Không có hình hay tiếng. Người dùng bấm "Vừa bị sai" thì có một
+dòng `mark` ngay sau chuyện vừa xảy ra, nên hãy nhìn vài giây trước nó.
+
+- App bị tắt đột ngột thì file cụt đuôi. Đọc bằng `Z_SYNC_FLUSH` như `score/replay.mjs`, `zcat` sẽ báo lỗi.
+- `t` chạy lại từ 0 khi engine khởi động lại, nên so thời gian giữa hai đoạn phải dùng `at`.
+- `config.version` dưới 3 là lúc con trỏ còn theo ngón trỏ: thế tay khác hẳn bây giờ. Bản 3 theo đầu ngón cái, từ bản 4 theo tâm bàn tay.
+  Muốn chấm đúng thế tay bây giờ thì thêm `--since 2026-12-30T13-38`.
+- Tất cả là tay của một người. Đừng suy ra cho mọi người.
+
+## Desktop ảo (`npm --prefix tooling run e2e:x11`, `e2e:wayland`)
+
+App thật, MediaPipe thật, video tay ảo thay webcam, và một ứng dụng GTK đứng ngoài ghi lại nó nhận được gì. Chạy vài ca: `-- basics apps`. Tên ca ở `e2e/cases.mjs`.
+HOME, D-Bus và màn hình đều tách riêng, nên chạy được khi người dùng đang làm việc. Bỏ rig mà mở app thẳng là điều khiển chuột thật của họ.
+
+- Wayland thoát mã 75 khi máy còn dưới 15 inotify instance: GNOME sẽ treo. Đợi hoặc nhờ người dùng đóng bớt IDE, đừng nâng giới hạn của hệ thống.
+- Rig không có GLX nên app chạy qua Vulkan. Mili giây ở đây gần với máy thật chứ không phải của máy thật.
+- Video được cất ở `tooling/.cache/videos`, tự quay lại khi kịch bản hoặc bàn tay ảo đổi.
+- Bản build riêng ở `tooling/.cache/app`, nên không đè lên `app/out` mà người dùng đang chạy.
+- Ca đo nhịp khung hình hỏng khi máy đang bận việc nặng. Chạy lại riêng ca đó lúc máy rảnh rồi mới coi là lỗi.

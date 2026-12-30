@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { displayAt, type Display } from '../src/core/topology';
+import { displayAt, type Display } from '../src/engines/pointer/topology';
 import { Controller, STALL_MS } from '../src/main/controller';
-import { InputController } from '../src/main/input/controller';
-import { InputError, type InputAdapter } from '../src/main/input/types';
+import { InputController } from '../src/engines/device/controller';
+import { InputError, type InputAdapter } from '../src/engines/device/types';
 import { MetricsWindow } from '../src/main/metrics';
 import type { Config } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
@@ -38,7 +38,7 @@ class Rig {
       button: (b, isDown) => { this.sent.push(`${b}:${isDown ? 'xuống' : 'lên'}`); },
       scroll: () => { this.sent.push('scroll'); }, key: (k, isDown) => { this.sent.push(`${k}:${isDown ? 'xuống' : 'lên'}`); }, media: (k) => { this.sent.push(k); },
     };
-    this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {});
+    this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {}, 'Super');
     this.controller = new Controller({
       input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (c) => { this.config = c; }, displays: () => this.displays, pointer: () => null, now: () => Date.now(),
       out: {

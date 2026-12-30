@@ -1,7 +1,7 @@
 import { screen, type Display as ElectronDisplay } from 'electron';
-import { markMirrors, type Display } from '../core/topology';
+import { markMirrors, type Display } from '../engines/pointer';
 import type { Rect } from '../shared/geometry';
-import { readX11Monitors, type X11Monitor } from './input/x11';
+import { readX11Monitors, type X11Monitor } from '../engines/device';
 
 const INTERNAL_PORT = /^(eDP|LVDS|DSI)/i;
 const HOTPLUG_EVENTS = ['display-added', 'display-removed', 'display-metrics-changed'] as const;

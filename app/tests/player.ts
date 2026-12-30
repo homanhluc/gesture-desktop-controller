@@ -1,12 +1,15 @@
-import { initialGesture, rulesFor, stepGesture, type GestureFrame } from '../src/core/gesture';
-import { initialInteraction, stepInteraction, type Intent, type InteractionResult } from '../src/core/interaction';
-import type { HandSample } from '../src/core/landmarks';
+import { initialInteraction, isGripping, stepInteraction, type Intent, type InteractionResult } from '../src/engines/action/interaction';
+import { initialGesture, rulesFor, stepGesture, type GestureFrame } from '../src/engines/gesture/gesture';
+import type { HandSample } from '../src/engines/gesture/landmarks';
+import { trackControl, type ControlState } from '../src/engines/pointer/control';
 import type { Config, Profile } from '../src/shared/config';
 import type { Point, Vec3 } from '../src/shared/geometry';
 import hands from './fixtures/hands.json';
 
 /** Thế tay có landmark thật nhìn thẳng trong fixtures/hands.json. */
-export type Shape = 'palm' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75';
+export type Shape = 'palm' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
+  /** Tay thả lỏng, rồi từng ngón chạm ngón cái. Số cuối là đã khép được mấy phần trăm. */
+  | 'ready' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`;
 interface Fixture { name: string; photo?: boolean; label: string; score: number; landmarks: number[][]; world: number[][] }
 
 export const ASPECT = 16 / 9;
@@ -60,16 +63,17 @@ export function random(seed: number): () => number {
   };
 }
 
-export interface Step { t: number; frame: GestureFrame; result: InteractionResult }
+export interface Step { t: number; frame: GestureFrame; result: InteractionResult; /** Chỗ điều khiển con trỏ trong khung hình đã lật gương. */ control: Point | null }
 export interface PlayerOptions { profile: Profile; side?: Config['hand']; noise?: number; jitterMs?: number; seed?: number; at?: Point }
 
-/** Phát một kịch bản tay qua Gesture Engine và Interaction Engine đúng như lúc chạy thật. */
+/** Phát một kịch bản tay qua engine cử chỉ, điểm dẫn con trỏ và engine thao tác đúng như lúc chạy thật. */
 export class Player {
   readonly steps: Step[] = [];
   t = 1000;
   isPaused = false;
   private gesture = initialGesture();
   private interaction = initialInteraction();
+  private control: ControlState | null = null;
   private current: HandSample | null = null;
   private at: Point;
   private turn = UPRIGHT;
@@ -128,10 +132,11 @@ export class Player {
     const noisy = hands.map((h) => ({ ...h, landmarks: h.landmarks.map((p) => ({ x: p.x + this.noise(), y: p.y + this.noise(), z: p.z })) }));
     const { profile, side } = this.options;
     const frame = stepGesture(this.gesture, noisy, this.t, ASPECT, rulesFor(profile.mappings, this.isPaused), side);
-    const result = stepInteraction(this.interaction, frame, profile, this.isPaused, this.t);
+    this.control = trackControl(this.control, frame, profile.pointer.point, isGripping(this.interaction, frame));
+    const result = stepInteraction(this.interaction, frame, this.control?.at ?? null, profile, this.isPaused);
     [this.gesture, this.interaction] = [frame.state, result.state];
     if (result.intents.some((i) => i.type === 'togglePause')) this.isPaused = !this.isPaused;
-    this.steps.push({ t: this.t, frame, result });
+    this.steps.push({ t: this.t, frame, result, control: this.control?.at ?? null });
   }
 
   get intents(): Intent[] { return this.steps.flatMap((s) => s.result.intents); }

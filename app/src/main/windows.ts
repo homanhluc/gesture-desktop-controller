@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { BrowserWindow, screen, type BrowserWindowConstructorOptions } from 'electron';
-import type { Display } from '../core/topology';
+import type { Display } from '../engines/pointer';
 import { boundingBox, center, type Rect } from '../shared/geometry';
-import type { CalibrationView, EngineCommand, OverlayView } from '../shared/ipc';
+import type { EngineCommand, OverlayView } from '../shared/ipc';
 import { ORIGIN } from './assets';
 
 const HUD = { width: 300, height: 52, margin: 14 };
@@ -95,15 +95,16 @@ function switchView(target: Display, displays: readonly Display[], language: Ove
   return { type: 'switch', language, name: target.name, aspect: box.width / box.height, monitors: displays.map((d) => ({ ...share(d.pixels), isTarget: d.id === target.id })) };
 }
 
-/** Thanh trạng thái, báo đổi màn và mục tiêu hiệu chỉnh, luôn nằm trên cùng. */
+/** Thanh trạng thái, báo đổi màn và hướng dẫn hiệu chỉnh, luôn nằm trên cùng. */
 export class Overlays {
   private hud: BrowserWindow | null = null;
   private hudKey = '';
   private banner: BrowserWindow | null = null;
   private flash = () => {};
-  private targets = new Map<string, BrowserWindow>();
+  private guide: BrowserWindow | null = null;
+  private measuring: Extract<OverlayView, { type: 'calibration' }> | null = null;
 
-  owns(id: number): boolean { return [...this.targets.values()].some((w) => w.webContents.id === id); }
+  owns(id: number): boolean { return this.guide?.webContents.id === id; }
 
   showHud(view: Extract<OverlayView, { type: 'hud' }> | null, display: Display | undefined): void {
     if (!view || !display) {
@@ -138,34 +139,24 @@ export class Overlays {
     this.banner = null;
   }
 
-  showCalibration(view: CalibrationView | null, region: readonly Display[], language: OverlayView['language']): void {
-    if (!view) {
-      for (const window of this.targets.values()) window.destroy();
-      this.targets.clear();
+  /** Phủ kín một màn, và nhận bàn phím để Esc huỷ được. Mở ở màn nào thì ở yên màn đó tới lúc đo xong. */
+  showCalibration(view: Extract<OverlayView, { type: 'calibration' }> | null, display: Display | undefined): void {
+    if (!view || (!this.guide && !display)) {
+      this.guide?.destroy();
+      this.guide = null;
       return;
     }
-    for (const display of region) {
-      const window = this.targets.get(display.id) ?? this.openTarget(display);
-      window.webContents.send('overlay', this.targetView(view, display, language));
-    }
+    this.measuring = view;
+    this.guide ??= this.openGuide(display!);
+    this.guide.webContents.send('overlay', view);
   }
 
-  private openTarget(display: Display): BrowserWindow {
-    const window = open('overlay', { ...overlayOptions, ...display.bounds, backgroundColor: '#12201c', enableLargerThanScreen: true });
+  private openGuide({ bounds }: Display): BrowserWindow {
+    const window = open('overlay', { ...overlayOptions, ...bounds, backgroundColor: '#12201c', enableLargerThanScreen: true });
     window.setAlwaysOnTop(true, 'screen-saver');
-    window.webContents.on('did-finish-load', () => { window.setBounds(display.bounds); window.show(); });
-    this.targets.set(display.id, window);
+    // Lời hướng dẫn đầu tiên tới trước khi trang tải xong nên bị mất: gửi lại, đừng để màn hình trống tới khi camera có hình.
+    window.webContents.on('did-finish-load', () => { window.setBounds(bounds); window.show(); window.webContents.send('overlay', this.measuring); });
     return window;
-  }
-
-  private targetView(view: CalibrationView, display: Display, language: OverlayView['language']): OverlayView {
-    const target = view.targets[Math.min(view.index, view.targets.length - 1)]!;
-    const { x, y, width, height } = display.pixels;
-    const isHere = target.x >= x && target.y >= y && target.x < x + width && target.y < y + height;
-    return {
-      type: 'calibration', language, index: view.index, total: view.targets.length, progress: view.progress, problem: view.problem, isDone: view.error !== null,
-      target: isHere ? { x: (target.x - x) / width, y: (target.y - y) / height } : null,
-    };
   }
 }
 

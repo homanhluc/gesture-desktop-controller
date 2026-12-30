@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { initialGesture, rulesFor, stepGesture } from '../src/core/gesture';
-import type { HandSample } from '../src/core/landmarks';
+import { initialGesture, rulesFor, stepGesture } from '../src/engines/gesture/gesture';
+import type { HandSample } from '../src/engines/gesture/landmarks';
 import { createProfiles } from '../src/shared/defaults';
 import { isSwipe } from '../src/shared/gestures';
 import { Player, type Shape } from './player';
 import { loadRealMoves } from './realHand';
 
-const airMouse = createProfiles()[0]!;
+const airMouse = createProfiles('linux')[0]!;
 const swipes = (p: Player) => p.events.filter((e) => e.startsWith('begin:Swipe'));
 /** Bàn tay xoè đặt yên ở góc nghỉ tự nhiên của tay phải khi tì khuỷu tay. */
 const resting = (name: Shape = 'palm', roll = -10) => new Player({ profile: airMouse }).to(name).bend({ roll }, 33).hold(500).reset();

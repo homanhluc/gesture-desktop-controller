@@ -38,9 +38,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return <Context value={{ state, profile: activeProfile(config), t, update, updateProfile }}>{children}</Context>;
 }
 
-/** Số liệu 30 lần mỗi giây: component tự chọn phần mình cần, chỉ vẽ lại khi phần đó đổi. */
+/** Số liệu 30 lần mỗi giây: component tự chọn phần mình cần, chỉ vẽ lại khi phần đó đổi. Tắt điều khiển thì về giá trị đầu. */
 export function useLive<T extends string | number | boolean | null>(select: (live: Live) => T, initial: T): T {
   const [value, setValue] = useState(initial);
+  const { state } = useApp();
   useEffect(() => window.app.onLive((live) => setValue(select(live))), []);
-  return value;
+  return state.mode === 'off' ? initial : value;
 }

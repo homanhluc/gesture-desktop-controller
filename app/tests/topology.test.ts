@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutSignature, neighbor, nextDisplay, switchTarget, usable } from '../src/core/topology';
+import { layoutSignature, neighbor, nextDisplay, switchTarget, usable } from '../src/engines/pointer/topology';
 import { LAYOUTS, layout } from './displays';
 
 const real = LAYOUTS['bố cục máy thật']!;

@@ -1,24 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { advance, DEFAULT_GAIN, initialCursor, stepCursor, toDesktop, type CursorContext, type CursorState } from '../src/core/cursor';
-import { displayAt, usable, type Display } from '../src/core/topology';
+import { advance, initialCursor, stepCursor, type CursorContext, type CursorState } from '../src/engines/pointer/cursor';
+import type { Range } from '../src/engines/pointer/range';
+import { displayAt, usable, type Display } from '../src/engines/pointer/topology';
 import type { Profile } from '../src/shared/config';
-import { boundingBox, distance, type Point } from '../src/shared/geometry';
+import { distance, type Point } from '../src/shared/geometry';
 import { createProfiles } from '../src/shared/defaults';
 import { LAYOUTS } from './displays';
 
 const FRAME_MS = 33;
 const PALM = { x: 0.1, y: 0.18 };
-const POINTER = { ...createProfiles()[0]!.pointer, mode: 'absolute' as const };
-/** Vùng khung hình mà người dùng đã hiệu chỉnh để phủ hết vùng điều khiển. */
-const area = { x: 0.2, y: 0.2, width: 0.6, height: 0.5 };
-const matrix = [1 / area.width, 0, -area.x / area.width, 0, 1 / area.height, -area.y / area.height];
-const at = (u: number, v: number): Point => ({ x: area.x + u * area.width, y: area.y + v * area.height });
+const POINTER = createProfiles('linux')[0]!.pointer;
+/** Tầm tay phủ hết vùng điều khiển, theo lòng bàn tay. Tay nghỉ ở giữa khung hình. */
+const RANGE: Range = { right: { x: 2, y: 0 }, down: { x: 0, y: 1.3 }, rest: { x: 0.5, y: 0.5 } };
+/** Chỗ tay ở phần (u, v) của tầm tay. */
+const at = (u: number, v: number): Point => ({ x: 0.5 + (u - 0.5) * RANGE.right.x * PALM.x, y: 0.5 + (v - 0.5) * RANGE.down.y * PALM.y });
+
+function placed(ctx: CursorContext, pointer: Partial<Profile['pointer']>): CursorState {
+  let state = initialCursor();
+  for (let i = 1; i <= 5; i++) state = stepCursor(state, { t: i * FRAME_MS, control: at(0.5, 0.5), palm: PALM, isFrozen: false, follow: 1 }, { ...POINTER, ...pointer }, ctx);
+  return state;
+}
 
 const context = (region: Display[], overrides: Partial<CursorContext> = {}): CursorContext => ({
-  region: usable(region), gap: 'nearest', matrix, gain: DEFAULT_GAIN, displaySensitivity: {}, ...overrides,
+  region: usable(region), gap: 'nearest', range: RANGE, displaySensitivity: {}, ...overrides,
 });
 
-function run(path: Point[], ctx: CursorContext, pointer: Partial<Profile['pointer']> = {}, start: CursorState = initialCursor()) {
+/** Đặt tay ở chỗ nghỉ rồi di theo `path`. */
+function run(path: Point[], ctx: CursorContext, pointer: Partial<Profile['pointer']> = {}, start = placed(ctx, pointer)) {
   const positions: Point[] = [];
   let state = start;
   path.forEach((control, i) => {
@@ -108,8 +116,8 @@ describe('độ mượt và chống nhảy', () => {
   });
 
   it('chế độ tuyệt đối: đóng băng thì đứng yên, thôi đóng băng thì lướt tới chỗ tay đang chỉ chứ không nhảy vọt', () => {
-    const before = run(hold(at(0.4, 0.5)), ctx).state;
-    const step = (s: CursorState, isFrozen: boolean) => stepCursor(s, { t: s.t + FRAME_MS, control: at(0.6, 0.5), palm: PALM, isFrozen, follow: 1 }, POINTER, ctx);
+    const before = run(hold(at(0.3, 0.5)), ctx).state;
+    const step = (s: CursorState, isFrozen: boolean) => stepCursor(s, { t: s.t + FRAME_MS, control: at(0.7, 0.5), palm: PALM, isFrozen, follow: 1 }, POINTER, ctx);
     let s = before;
     for (let i = 0; i < 10; i++) s = step(s, true);
     expect(s.position).toEqual(before.position);
@@ -148,13 +156,5 @@ describe('độ mượt và chống nhảy', () => {
       return run(line({ x: 0.4, y: 0.5 }, { x: 0.5, y: 0.5 }, 30), context([d]), { mode: 'relative', acceleration: 0 }, initialCursor(from)).state.position!.x - from.x;
     };
     expect(travel(hidpi) / travel(normal)).toBeCloseTo(2, 1);
-  });
-
-  it('đã hiệu chỉnh: tâm vùng tay là tâm desktop, độ nhạy phóng quanh tâm', () => {
-    const box = boundingBox(ctx.region.map((d) => d.pixels));
-    const c = toDesktop(at(0.5, 0.5), 1, matrix, box);
-    expect(c.x).toBeCloseTo(2880, -1);
-    expect(toDesktop(at(0.5, 0.5), 2, matrix, box)).toEqual(c);
-    expect(toDesktop(at(0.75, 0.5), 2, matrix, box).x).toBeCloseTo(5759, 0);
   });
 });

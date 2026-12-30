@@ -1,19 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Live } from '../../shared/ipc';
-import { BONES, FINGERTIP } from './Glyph';
+import { ENGINES, type Live } from '../../shared/ipc';
+import type { PointerPoint } from '../../shared/points';
+import { Check } from './fields';
+import { BONES, placeOf } from './Glyph';
 import { useApp, useLive } from './store';
 
 const LIGHT = { dark: 0.2, bright: 0.82 };
 const INK = '#eef2ea';
 const SIGNAL = '#ff7a45';
+const ZONE = 'rgb(255 122 69 / 16%)';
 
-function draw(canvas: HTMLCanvasElement, live: Live): void {
+function draw(canvas: HTMLCanvasElement, live: Live, point: PointerPoint): void {
   const scale = window.devicePixelRatio;
   const { clientWidth, clientHeight } = canvas;
   if (canvas.width !== clientWidth * scale) [canvas.width, canvas.height] = [clientWidth * scale, clientHeight * scale];
   const g = canvas.getContext('2d')!;
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.clearRect(0, 0, clientWidth, clientHeight);
+  if (live.zone) {
+    g.beginPath();
+    for (const p of live.zone) g.lineTo(p.x * clientWidth, p.y * clientHeight);
+    g.closePath();
+    g.fillStyle = ZONE;
+    g.fill();
+    g.strokeStyle = SIGNAL;
+    g.lineWidth = 2;
+    g.stroke();
+  }
   if (!live.hand) return;
   // Lật gương để tay phải của người dùng nằm bên phải hình.
   const points = live.hand.map((p) => ({ x: (1 - p.x) * clientWidth, y: p.y * clientHeight }));
@@ -31,10 +44,10 @@ function draw(canvas: HTMLCanvasElement, live: Live): void {
     g.arc(p.x, p.y, 4, 0, Math.PI * 2);
     g.fill();
   }
-  const tip = points[FINGERTIP]!;
+  const tip = placeOf(points, point);
   g.fillStyle = g.strokeStyle = SIGNAL;
   g.beginPath();
-  g.arc(tip.x, tip.y, live.phase === 'pressed' || live.phase === 'dragging' ? 12 : 8, 0, Math.PI * 2);
+  g.arc(tip.x, tip.y, live.phase === 'pressed' || live.phase === 'dragging' || live.phase === 'switching' ? 12 : 8, 0, Math.PI * 2);
   g.fill();
   if (live.hold > 0) {
     g.lineWidth = 4;
@@ -66,17 +79,43 @@ function Preview() {
   return <video ref={video} autoPlay muted playsInline />;
 }
 
-export function Stage() {
+const tenth = (v: number) => Math.round(v * 10) / 10;
+
+/** Từng engine mất bao lâu cho một khung hình. Chỉ đọc số khi đang mở. */
+function Engines() {
   const { state, t } = useApp();
+  const text = useLive((l) => JSON.stringify([...ENGINES.map((e) => l.metrics.engines[e]), { ms: l.metrics.latencyMs, p95: l.metrics.latencyP95 }].map(({ ms, p95 }) => [tenth(ms), tenth(p95)])), '[]');
+  const rows = JSON.parse(text) as [ms: number, p95: number][];
+  const slowest = ENGINES[rows.slice(0, -1).reduce((top, [ms], i) => (ms > rows[top]![0] ? i : top), 0)];
+  const format = (v: number) => `${v.toLocaleString(state.config.language)} ms`;
+  return (
+    <table className="engines">
+      <thead><tr><td /><th scope="col">{t('metrics.typical')}</th><th scope="col">{t('metrics.slow')}</th></tr></thead>
+      <tbody>
+        {[...ENGINES, 'total' as const].map((name, i) => rows[i] && (
+          <tr key={name} className={name === slowest ? 'slowest' : undefined}>
+            <th scope="row">{t(name === 'total' ? 'metrics.total' : `engine.${name}`)}{name === slowest && <em>{t('metrics.slowest')}</em>}</th>
+            <td>{format(rows[i][0])}</td><td>{format(rows[i][1])}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function Stage() {
+  const { state, profile, t } = useApp();
+  const { enabled: hasPointer, mode, point } = profile.pointer;
   const [hasPreview, setPreview] = useState(true);
+  const [hasNumbers, setNumbers] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const label = useLive((l) => (l.label ? `${l.label}|${Math.round(l.confidence * 20) * 5}` : ''), '');
-  const line = useLive((l) => [l.metrics.fps.toFixed(0), l.metrics.inferenceMs.toFixed(0), l.metrics.latencyMs.toFixed(0)].join('|'), '');
+  const line = useLive((l) => [l.metrics.fps, l.metrics.engines.vision.ms, l.metrics.latencyMs].map((v) => v.toFixed(0)).join('|'), '');
   const [light, setLight] = useState<number | null>(null);
   useEffect(() => window.app.onLive((live) => {
-    if (canvas.current) draw(canvas.current, live);
+    if (canvas.current) draw(canvas.current, live, point);
     if (live.brightness !== null) setLight(Math.round(live.brightness * 20) / 20);
-  }), []);
+  }), [point]);
 
   const isRunning = state.camera.status === 'running';
   const [gesture, confidence] = label.split('|');
@@ -92,8 +131,14 @@ export function Stage() {
         {isRunning && advice && <p className="advice">{t(advice)}</p>}
       </div>
       <footer>
-        <label><input type="checkbox" checked={hasPreview} onChange={(e) => setPreview(e.target.checked)} /> {t('camera.preview')}</label>
-        {isRunning && fps && <span className="numbers">{t('metrics.line', { fps, inference: inference!, latency: latency! })}</span>}
+        {isRunning && hasPointer && mode === 'absolute' && <p>{t('calibration.zone')}</p>}
+        <Check label={t('camera.preview')} value={hasPreview} onChange={setPreview} />
+        {isRunning && fps && (
+          <details onToggle={(e) => setNumbers(e.currentTarget.open)}>
+            <summary>{t('metrics.line', { fps, inference: inference!, latency: latency! })}</summary>
+            {hasNumbers && <Engines />}
+          </details>
+        )}
       </footer>
     </section>
   );

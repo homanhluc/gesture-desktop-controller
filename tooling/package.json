@@ -1,0 +1,18 @@
+{
+  "name": "gesture-tooling",
+  "private": true,
+  "type": "module",
+  "description": "Môi trường kiểm chứng cho app/: desktop ảo, bàn tay ảo, kiểm thử toàn chuỗi. Không đi kèm bản phát hành.",
+  "scripts": {
+    "e2e:x11": "rigs/x11.sh node e2e/run.mjs",
+    "e2e:wayland": "rigs/wayland.sh node e2e/run.mjs",
+    "ui": "rigs/x11.sh node ui/run.mjs",
+    "analyze": "node analyze.mjs",
+    "fixtures": "node virtual-hand/fixtures.mjs"
+  },
+  "devDependencies": {
+    "@webxr-input-profiles/assets": "^1.0.20",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}

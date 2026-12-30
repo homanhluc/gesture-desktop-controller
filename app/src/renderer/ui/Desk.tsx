@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Display } from '../../core/topology';
+import type { Display } from '../../engines/pointer';
 import type { Profile } from '../../shared/config';
 import { boundingBox } from '../../shared/geometry';
 import { Segmented } from './fields';
@@ -11,13 +11,11 @@ const GAP = 10;
 function Monitor({ display, box, isTarget, onPick }: { display: Display; box: { x: number; y: number; width: number; height: number }; isTarget: boolean; onPick: (() => void) | null }) {
   const { state, t } = useApp();
   const { x, y, width, height } = display.pixels;
-  const status = state.calibrations[display.id] ?? 'none';
   const inner = (
     <>
       <b>{display.name}</b>
       <span>{width}×{height}{display.scale !== 1 && ` ${Math.round(display.scale * 100)}%`}</span>
       {display.isPrimary && <span>{t('desk.primary')}</span>}
-      {status !== 'none' && <span className={`calibration ${status}`}>{t(`calibration.${status}`)}</span>}
     </>
   );
   const style = { left: x - box.x, top: y - box.y, width, height };

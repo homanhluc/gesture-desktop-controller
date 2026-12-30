@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { GESTURES, isMomentary, isPose, TAP, type Gesture } from './gestures';
+import type { Point } from './geometry';
+import { GESTURES, isPose, isSwipe, type Gesture } from './gestures';
 import { MEDIA_KEYS, parseKeys } from './keys';
+import { POINTER_POINTS, type PointerPoint } from './points';
 
 /** Giới hạn an toàn: ngưỡng thấp hơn mức này khiến một thoáng nhận nhầm cũng thành thao tác thật. */
 export const LIMITS = {
@@ -8,13 +10,11 @@ export const LIMITS = {
   poseHoldMs: { min: 150, max: 3000 },
   pinchHoldMs: { min: 30, max: 500 },
   pauseHoldMs: 800,
-  /** Giơ hai ngón lâu hơn mức này rồi mới gập thì không còn là một cú chạm. */
-  tapMaxMs: 700,
   cooldownMs: { min: 50, max: 5000 },
 } as const;
 
 /** Tăng khi bộ cử chỉ hoặc ý nghĩa các thông số mặc định đổi; file cũ hơn được nâng cấp lúc mở app. */
-export const CONFIG_VERSION = 2;
+export const CONFIG_VERSION = 4;
 
 const keyCombo = z.string().refine((s) => parseKeys(s) !== null, 'keys.invalid');
 const button = z.enum(['left', 'right', 'middle']);
@@ -27,6 +27,7 @@ const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('keys'), keys: keyCombo }),
   z.object({ type: z.literal('media'), key: z.enum(MEDIA_KEYS) }),
   z.object({ type: z.literal('display'), to: z.enum(['left', 'right', 'up', 'down', 'next']) }),
+  z.object({ type: z.literal('switchApp') }),
   z.object({ type: z.literal('togglePause') }),
 ]);
 export type Action = z.infer<typeof action>;
@@ -49,6 +50,8 @@ const profile = z.object({
   kind: z.enum(['airMouse', 'presentation', 'media', 'custom']),
   pointer: z.object({
     enabled: z.boolean(),
+    /** Điểm trên bàn tay mà con trỏ đi theo. */
+    point: z.enum(POINTER_POINTS),
     mode: z.enum(['absolute', 'relative']),
     sensitivity: z.number().min(0.2).max(5),
     smoothing: z.number().min(0).max(1),
@@ -66,20 +69,30 @@ const profile = z.object({
 });
 export type Profile = z.infer<typeof profile>;
 
+/** Tầm tay tối thiểu, theo lòng bàn tay: hẹp hơn thì tay run nhẹ con trỏ cũng nhảy xa. `slant` là sin của góc giữa hai trục. */
+const LEAST_RANGE = { width: 0.4, height: 0.25, slant: 0.5 };
+/** Tầm tay đủ rộng, đúng chiều, và hai trục đủ khác hướng để với tới được mọi chỗ trên màn hình. */
+export function isUsableRange({ right, down }: { right: Point; down: Point }): boolean {
+  const [width, height] = [Math.hypot(right.x, right.y), Math.hypot(down.x, down.y)];
+  return right.x > 0 && down.y > 0 && width >= LEAST_RANGE.width && height >= LEAST_RANGE.height
+    && right.x * down.y - right.y * down.x >= LEAST_RANGE.slant * width * height;
+}
+
+const vector = z.object({ x: z.number(), y: z.number() });
+/**
+ * Tầm tay thoải mái của người dùng, phủ vừa đúng vùng điều khiển. Tính theo lòng bàn tay và so với chỗ đặt tay, nên tay
+ * đặt ở đâu trước camera hay điều khiển màn nào cũng dùng được.
+ */
 const calibration = z.object({
-  /** 'desktop' cho toàn bộ desktop, hoặc ID màn hình. */
-  scope: z.string(),
-  cameraId: z.string(),
-  aspect: z.number().positive(),
-  /** Chữ ký bố cục màn hình lúc hiệu chỉnh; khác đi nghĩa là hiệu chỉnh đã cũ. */
-  layout: z.string(),
-  /** Affine: u = a·x + b·y + c; v = d·x + e·y + f */
-  matrix: z.array(z.number()).length(6),
-  /** Chế độ tương đối: số pixel logic cho mỗi chiều dài lòng bàn tay. */
-  gain: z.number().positive(),
-  error: z.number(),
+  /** Điểm con trỏ đi theo lúc đo. Điểm khác thì đi được quãng khác, nên mỗi điểm có hiệu chỉnh riêng. */
+  point: z.enum(POINTER_POINTS),
+  /** Quãng tay đi để con trỏ chạy từ mép trái sang mép phải, và từ mép trên xuống mép dưới. */
+  right: vector,
+  down: vector,
+  /** Lúc tay nghỉ thì con trỏ ở đâu trong vùng điều khiển, 0..1. */
+  rest: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
   createdAt: z.string(),
-});
+}).refine(isUsableRange, 'calibration.unusable');
 export type Calibration = z.infer<typeof calibration>;
 
 export const configSchema = z
@@ -120,32 +133,28 @@ export const configSchema = z
 export type Config = z.infer<typeof configSchema>;
 
 export interface Conflict {
-  code: 'mapping.duplicate' | 'mapping.tapOverlap' | 'mapping.usedInSequence' | 'mapping.sequenceOverlap' | 'mapping.needsEnd' | 'mapping.holdTooShort' | 'mapping.pauseTooShort';
+  code: 'mapping.duplicate' | 'mapping.usedInSequence' | 'mapping.sequenceOverlap' | 'mapping.needsEnd' | 'mapping.holdTooShort' | 'mapping.pauseTooShort';
   ids: string[];
 }
 
 const startsWith = (long: Gesture[], short: Gesture[]) => short.every((g, i) => long[i] === g);
-const isOnly = (m: Mapping, g: Gesture) => m.trigger.length === 1 && m.trigger[0] === g;
-/** Chạm hai ngón bắt đầu bằng giơ hai ngón, nên việc gán cho thế giơ phải chờ hết thời gian của một cú chạm. Cuộn thì không sao: chưa đưa tay là chưa cuộn. */
-const isTapOverlap = (tap: Mapping, held: Mapping) => isOnly(tap, TAP) && isOnly(held, 'Victory') && held.action.type !== 'scroll' && held.holdMs < LIMITS.tapMaxMs;
+/** Những việc kéo dài tới lúc thôi cử chỉ: giữ chuột, giữ bảng chọn ứng dụng mở, và cuộn. */
+const LASTING: readonly Action['type'][] = ['mouseHold', 'switchApp', 'scroll'];
 
 /** Xung đột mà app không có quy tắc ưu tiên để tự giải quyết. Có xung đột thì không cho lưu. */
 export function findConflicts(mappings: readonly Mapping[]): Conflict[] {
   const active = mappings.filter((m) => m.enabled);
   const single = active.flatMap((m) => {
-    const first = m.trigger[0]!;
     const isSequence = m.trigger.length > 1;
     const found: Conflict[] = [];
-    // Giữ chuột và cuộn cần biết lúc nào kết thúc; vuốt, chạm và chuỗi cử chỉ không có điểm kết thúc. Riêng vuốt thì cuộn đúng một đoạn.
-    const needsEnd = m.action.type === 'mouseHold' ? isMomentary(first) : m.action.type === 'scroll' && first === TAP;
-    if (needsEnd || (isSequence && (m.action.type === 'mouseHold' || m.action.type === 'scroll'))) found.push({ code: 'mapping.needsEnd', ids: [m.id] });
+    // Vuốt và chuỗi cử chỉ không có điểm kết thúc. Riêng vuốt thì cuộn đúng một đoạn.
+    if (LASTING.includes(m.action.type) && (isSequence || (isSwipe(m.trigger[0]!) && m.action.type !== 'scroll'))) found.push({ code: 'mapping.needsEnd', ids: [m.id] });
     if (m.trigger.some(isPose) && m.holdMs < LIMITS.poseHoldMs.min) found.push({ code: 'mapping.holdTooShort', ids: [m.id] });
     if (m.action.type === 'togglePause' && !isSequence && m.holdMs < LIMITS.pauseHoldMs) found.push({ code: 'mapping.pauseTooShort', ids: [m.id] });
     return found;
   });
   const pairs = active.flatMap((a, i) =>
     active.slice(i + 1).flatMap((b): Conflict[] => {
-      if (isTapOverlap(a, b) || isTapOverlap(b, a)) return [{ code: 'mapping.tapOverlap', ids: [a.id, b.id] }];
       const [short, long] = a.trigger.length <= b.trigger.length ? [a, b] : [b, a];
       if (short.trigger.length === long.trigger.length) {
         return startsWith(long.trigger, short.trigger) ? [{ code: 'mapping.duplicate', ids: [a.id, b.id] }] : [];
@@ -161,3 +170,4 @@ export function findConflicts(mappings: readonly Mapping[]): Conflict[] {
 }
 
 export const activeProfile = (c: Config): Profile => c.profiles.find((p) => p.id === c.profileId) ?? c.profiles[0]!;
+export const calibrationFor = ({ calibrations }: { calibrations: readonly Calibration[] }, point: PointerPoint): Calibration | null => calibrations.find((saved) => saved.point === point) ?? null;

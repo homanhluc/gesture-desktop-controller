@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialGesture, rulesFor, stepGesture } from '../src/core/gesture';
+import { initialGesture, rulesFor, stepGesture } from '../src/engines/gesture/gesture';
 import type { Mapping, Profile } from '../src/shared/config';
 import { createMapping, createProfiles } from '../src/shared/defaults';
 import { POSES } from '../src/shared/gestures';

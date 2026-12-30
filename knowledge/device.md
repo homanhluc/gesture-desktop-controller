@@ -1,0 +1,43 @@
+# device: ý định ra hệ điều hành, và webcam
+
+`InputController` là cổng duy nhất nhấn nút và phím. Mỗi hệ điều hành là một adapter trong `adapters.ts`, `x11.ts`, `portal.ts`, `win32.ts`, `darwin.ts`.
+
+## Đã kiểm tới đâu
+
+| Nền tảng | Cách gửi | Người dùng phải làm gì | Đã kiểm |
+|---|---|---|---|
+| Ubuntu, X11 | XTEST | không gì cả | e2e trong Xorg ảo, 3 màn |
+| Ubuntu, GNOME Wayland | portal RemoteDesktop | hộp thoại: chọn mọi màn, bật Allow Remote Interaction, Share. Lần sau dùng lại token | e2e trong GNOME 46 ảo, 3 màn |
+| KDE và Wayland khác | cũng portal đó, nếu desktop có | như trên | **Not tested** |
+| Windows | SendInput | không gì cả. Cửa sổ chạy quyền admin thì Windows chặn | **Not tested** |
+| macOS | CGEvent | cho phép Camera và Accessibility | **Not tested** |
+| scale khác 100%, bộ cài đóng gói | | | **Not tested** |
+
+Kết quả e2e gần nhất ở `tooling/results/e2e-<rig>.json` (riêng từng máy, không commit). Biên dịch được không có nghĩa là chạy được:
+giữ nguyên chữ Not tested cho tới khi có người thử trên máy thật.
+
+## Đường nhả nút và phím
+
+Kẹt một nút là người dùng mất quyền dùng chuột của chính họ, nên có nhiều lớp. Sửa một lớp thì vẫn phải còn đủ các lớp kia:
+
+| Chuyện xảy ra | Ai nhả |
+|---|---|
+| mất tay quá 150 ms | engine `gesture` báo `isLost`, `action` buông thứ đang giữ |
+| camera hoặc cửa sổ engine đứng 250 ms | `main/controller.ts` phát khung hình trống |
+| tạm dừng, dừng, đổi màn, đổi chế độ, hiệu chỉnh, rút màn hình | `InputController.releaseAll()` |
+| gửi lệnh bị lỗi, lỗi không bắt được | `InputController` nhả rồi báo lỗi |
+| app bị giết | X11, Windows, macOS: tiến trình canh chừng `guard.ts`. Wayland: đóng D-Bus là compositor tự nhả |
+
+Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để không có khoảng hở nào nút đang giữ mà không ai biết.
+
+## Bẫy đã gặp
+
+- **Portal xử lý mỗi lời gọi ở một luồng riêng**, hai lệnh gửi liền nhau có thể tới ngược thứ tự. Đo 150 lần: di chuột rồi bấm đúng chỗ 0 lần, Ctrl+C đúng
+  73 lần. Xếp hàng chờ nhau (`notify` trong `portal.ts`): 150 và 149. Lệnh mới nào cũng phải đi qua hàng đó.
+- **GNOME: Super+Tab đổi ứng dụng, Alt+Tab đổi cửa sổ.** macOS là Cmd+Tab, chỗ khác Alt+Tab. Chọn ở `switchKeyOf`.
+- **Wayland không cho app đăng ký phím tắt toàn hệ thống.** App thêm phím vào cài đặt bàn phím của GNOME khi người dùng bấm nút, không tự làm.
+- **Trên Wayland cửa sổ app chạy qua XWayland** (`--ozone-platform=x11`), vì chỉ ở đó nó mới tự đặt vị trí và nằm trên cùng được. Chuột vẫn đi qua portal.
+- **Wayland không cho đọc vị trí chuột.** App chỉ biết con trỏ ở đâu lúc nó đi qua cửa sổ của app, còn lại tự nhớ chỗ mình vừa đặt.
+- **Thông số webcam nằm trong chính camera**, app khác cũng chịu, và nó còn nguyên sau khi app bị giết. App ghi camera đã đổi vào một file để lần mở
+  sau vẫn trả lại được (`restoreFrameRate`).
+- **Ubuntu không báo khoá màn hình cho Electron**: khoá máy thì app không tự tắt camera, máy ngủ thì có. Chưa xử lý, hướng làm ở cuối `action.md`.

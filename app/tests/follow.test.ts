@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAIN, initialCursor, stepCursor, type CursorContext, type CursorState } from '../src/core/cursor';
-import { usable, type Display } from '../src/core/topology';
+import { handZone, initialCursor, stepCursor, type CursorContext, type CursorState } from '../src/engines/pointer/cursor';
+import { rangeFor, type Range } from '../src/engines/pointer/range';
+import { usable, type Display } from '../src/engines/pointer/topology';
 import { createProfiles } from '../src/shared/defaults';
 import { center, distance, type Point } from '../src/shared/geometry';
 import { LAYOUTS } from './displays';
@@ -9,10 +10,11 @@ import { random } from './player';
 /** Cách di mặc định: trong một màn hình, con trỏ đi theo tay đúng tỉ lệ và vùng điều khiển tự nằm ở chỗ tay đặt. */
 const FRAME_MS = 33;
 const PALM = { x: 0.1, y: 0.18 };
-const POINTER = createProfiles()[0]!.pointer;
+const POINTER = createProfiles('linux')[0]!.pointer;
 const SCREEN = LAYOUTS['bố cục máy thật']![0]!;
 const MIDDLE = center(SCREEN.pixels);
-const context = (display: Display = SCREEN): CursorContext => ({ region: usable([display]), gap: 'nearest', matrix: null, gain: DEFAULT_GAIN, displaySensitivity: {} });
+/** Tầm tay của đầu ngón trỏ là quãng chuẩn, nên các số trong file này đều theo lòng bàn tay. */
+const context = (display: Display = SCREEN, range: Range = rangeFor([], 'index')): CursorContext => ({ region: usable([display]), gap: 'nearest', range, displaySensitivity: {} });
 
 /** Bàn tay di trước camera, tính bằng lòng bàn tay quanh chỗ đặt tay ban đầu. */
 class Hand {
@@ -143,5 +145,49 @@ describe('[B1] mượt và ngắm được', () => {
     const usual = steps.reduce((a, b) => a + b, 0) / steps.length;
     expect(Math.min(...steps)).toBeGreaterThan(usual * 0.4);
     expect(Math.max(...steps)).toBeLessThan(usual * 1.8);
+  });
+});
+
+describe('[D3] con trỏ theo đúng tầm tay đã đo', () => {
+  const { x, y, width, height } = SCREEN.pixels;
+  /** Lúc tay chậm lại con trỏ cố ý đi thiếu một chút để dễ ngắm, nên tới góc trong khoảng này là đạt. */
+  const NEAR = width * 0.03;
+  /** Tay người dùng nằm nghiêng: đưa ngang thì hơi chếch lên, chỗ nghỉ lệch về bên trái và phía dưới. */
+  const tilted: Range = { right: { x: 1.2, y: -0.3 }, down: { x: 0.2, y: 0.7 }, rest: { x: 0.3, y: 0.7 } };
+  const reach = (hand: Hand, { right, down, rest }: Range, u: number, v: number) => hand.go(right.x * (u - rest.x) + down.x * (v - rest.y), right.y * (u - rest.x) + down.y * (v - rest.y), 700).hold(400).position;
+
+  it('đặt tay là con trỏ đứng ở chỗ nghỉ đã đo, không phải lúc nào cũng giữa màn', () => {
+    const { position } = new Hand(context(SCREEN, tilted)).hold(300);
+    expect(distance(position, { x: x + 0.3 * width, y: y + 0.7 * height })).toBeLessThan(5);
+  });
+
+  it.each([[0, 0], [1, 0], [1, 1], [0, 1]] as const)('đưa tay tới góc (%d, %d) của tầm tay là con trỏ tới đúng góc màn', (u, v) => {
+    const position = reach(new Hand(context(SCREEN, tilted)).hold(300), tilted, u, v);
+    expect(distance(position, { x: x + u * (width - 1), y: y + v * (height - 1) })).toBeLessThan(NEAR);
+  });
+
+  it('đưa tay theo chiều ngang đã đo thì con trỏ đi ngang, dù tay chếch lên', () => {
+    const hand = new Hand(context(SCREEN, tilted)).hold(300);
+    const from = hand.position;
+    const to = reach(hand, tilted, 0.6, 0.7);
+    expect(to.x - from.x).toBeGreaterThan(width * 0.25);
+    expect(Math.abs(to.y - from.y)).toBeLessThan(height * 0.02);
+  });
+
+  it('vùng tay báo cho giao diện: đưa tay tới góc nào của vùng thì con trỏ ở đúng góc đó', () => {
+    const ctx = context(SCREEN, tilted);
+    const zone = handZone(new Hand(ctx).hold(300).state, POINTER, ctx)!;
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
+    corners.forEach(([u, v], i) => {
+      const hand = new Hand(ctx).hold(300);
+      const [dx, dy] = [(zone[i]!.x - 0.5) / PALM.x, (zone[i]!.y - 0.5) / PALM.y];
+      expect(distance(hand.go(dx, dy, 700).hold(400).position, { x: x + u * (width - 1), y: y + v * (height - 1) }), `góc ${u},${v}`).toBeLessThan(NEAR);
+    });
+  });
+
+  it('kiểu touchpad, hoặc chưa đặt tay, thì không có vùng tay', () => {
+    const ctx = context();
+    expect(handZone(initialCursor(), POINTER, ctx)).toBeNull();
+    expect(handZone(new Hand(ctx).hold(300).state, { ...POINTER, mode: 'relative' }, ctx)).toBeNull();
   });
 });

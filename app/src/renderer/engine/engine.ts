@@ -2,9 +2,7 @@ import type { GestureRecognizer } from '@mediapipe/tasks-vision';
 import type { EngineBridge } from '../../preload/engine';
 import type { Config } from '../../shared/config';
 import type { CameraStatus, EngineCommand } from '../../shared/ipc';
-import { createBrightnessMeter } from './brightness';
-import { cameraProblem, listCameras, openCamera } from './camera';
-import { createRecognizer, toSamples } from './vision';
+import { cameraProblem, createBrightnessMeter, createRecognizer, listCameras, openCamera, toSamples } from '../../engines/vision';
 
 declare global {
   interface Window { engine: EngineBridge }
@@ -19,7 +17,7 @@ const MAX_CONSECUTIVE_ERRORS = 5;
 
 /** Mỗi lần bật hoặc tắt tăng số này; vòng lặp cũ thấy khác số của mình thì tự thoát. */
 let generation = 0;
-let loaded: { key: string; recognizer: GestureRecognizer } | null = null;
+let loaded: { key: string; recognizer: Promise<GestureRecognizer> } | null = null;
 let current: MediaStreamTrack | null = null;
 
 function report(status: CameraStatus, detail: string | null = null): void {
@@ -36,15 +34,16 @@ function closeCamera(): void {
   current = null;
 }
 
-/** Đổi GPU/CPU hoặc số tay thì dựng lại; còn không thì dùng tiếp để bật lại gần như tức thì. */
-async function recognizerFor(vision: Config['vision']): Promise<GestureRecognizer> {
+/** Đổi GPU/CPU hoặc số tay thì dựng lại; còn không thì dùng tiếp, kể cả bản đang nạp dở, để bật lại gần như tức thì. */
+function recognizerFor(vision: Config['vision']): Promise<GestureRecognizer> {
   const key = JSON.stringify(vision);
   if (loaded?.key === key) return loaded.recognizer;
-  loaded?.recognizer.close();
-  loaded = null;
-  const recognizer = await createRecognizer(vision);
-  loaded = { key, recognizer };
-  return recognizer;
+  loaded?.recognizer.then((old) => old.close(), () => undefined);
+  const next = { key, recognizer: createRecognizer(vision) };
+  loaded = next;
+  // Nạp hỏng thì bỏ đi để lần thử sau dựng lại; lỗi vẫn tới tay start() để báo người dùng.
+  next.recognizer.catch(() => { if (loaded === next) loaded = null; });
+  return next.recognizer;
 }
 
 /** Đọc từng khung mới nhất. Bộ đệm chỉ giữ một khung nên xử lý chậm thì bỏ khung cũ, không dồn trễ. */
@@ -85,6 +84,8 @@ async function start(command: Extract<EngineCommand, { type: 'start' }>): Promis
   while (id === generation) {
     try {
       const recognizer = await recognizerFor(command.vision);
+      // Người dùng đã bấm dừng trong lúc model còn đang nạp: không bật camera lên nữa.
+      if (id !== generation) return;
       const track = await openCamera(command.camera);
       if (id !== generation) return track.stop();
       current = track;

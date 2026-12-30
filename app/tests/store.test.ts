@@ -1,10 +1,11 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultConfig, loadConfig, saveConfig } from '../src/main/store';
 import { CONFIG_VERSION } from '../src/shared/config';
-import { createProfiles } from '../src/shared/defaults';
+import { createMapping, createProfiles } from '../src/shared/defaults';
+import type { PointerPoint } from '../src/shared/points';
 
 let folder = '';
 let file = '';
@@ -23,25 +24,34 @@ describe('[D1] lưu và đọc cấu hình', () => {
     expect(readdirSync(folder)).toEqual(['config.json']);
   });
 
-  it.each([['không phải JSON', '{"version":'], ['thiếu trường', '{"version":2}'], ['mảng', '[]'], ['rỗng', '']])('file hỏng (%s): dùng mặc định và giữ lại bản hỏng', (_, text) => {
+  it.each([
+    ['không phải JSON', '{"version":'], ['thiếu trường', `{"version":${CONFIG_VERSION}}`], ['mảng', '[]'], ['rỗng', ''],
+    ['bản 1 có số sai', '{"version":1,"camera":{"fps":"nhanh"}}'], ['bản 2 thiếu trường', '{"version":2}'], ['bản 2 có chế độ sai', '{"version":2,"profileId":"a","profiles":[{"id":"a","mappings":[]}]}'],
+    ['bản 3 thiếu trường', '{"version":3}'],
+  ])('file hỏng (%s): dùng mặc định và giữ lại bản hỏng', (_, text) => {
     writeFileSync(file, text);
-    const { config, backup } = loadConfig(file);
+    const { config, backup, upgradedFrom } = loadConfig(file);
     expect(config).toEqual(defaultConfig());
+    expect(upgradedFrom).toBeNull();
     expect(readFileSync(backup!, 'utf8')).toBe(text);
+    expect(readdirSync(folder)).toEqual([basename(backup!)]);
   });
 });
 
-describe('nâng cấp cấu hình từ bản cũ', () => {
+/** Hiệu chỉnh kiểu cũ, theo từng màn hình. */
+const OLD_CALIBRATION = { scope: 'eDP-1', cameraId: 'cam', aspect: 16 / 9, layout: 'eDP-1@0,0,1920x1200*1/0', matrix: [2.2, -0.3, -0.4, 0.3, 2.5, -1], gain: 390, error: 120, createdAt: '2026-12-30T12:21:08.481Z' };
+
+describe('nâng cấp cấu hình từ bản 1', () => {
   const old = () => ({
-    ...defaultConfig(), version: 1, language: 'en', hand: 'left', profileId: 'media', shortcuts: { toggle: 'Ctrl+Alt+H', stop: 'Ctrl+Alt+Y' },
-    profiles: createProfiles().map((p) => ({ ...p, pointer: { ...p.pointer, mode: 'relative' }, displays: { ...p.displays, mode: 'unified' } })),
+    ...defaultConfig(), version: 1, language: 'en', hand: 'left', profileId: 'media', shortcuts: { toggle: 'Ctrl+Alt+H', stop: 'Ctrl+Alt+Y' }, calibrations: [OLD_CALIBRATION],
+    profiles: createProfiles(process.platform).map((p) => ({ ...p, pointer: { ...p.pointer, mode: 'relative' }, displays: { ...p.displays, mode: 'unified' } })),
   });
 
   it('giữ cài đặt chung và chế độ đang chọn, còn các chế độ lấy bộ cử chỉ mới', () => {
     writeFileSync(file, JSON.stringify(old()));
     const { config, upgradedFrom } = loadConfig(file);
-    expect(config).toMatchObject({ version: CONFIG_VERSION, language: 'en', hand: 'left', profileId: 'media', shortcuts: { toggle: 'Ctrl+Alt+H', stop: 'Ctrl+Alt+Y' } });
-    expect(config.profiles).toEqual(createProfiles());
+    expect(config).toMatchObject({ version: CONFIG_VERSION, language: 'en', hand: 'left', profileId: 'media', shortcuts: { toggle: 'Ctrl+Alt+H', stop: 'Ctrl+Alt+Y' }, calibrations: [] });
+    expect(config.profiles).toEqual(createProfiles(process.platform));
     expect(upgradedFrom).toBe(1);
   });
 
@@ -56,5 +66,88 @@ describe('nâng cấp cấu hình từ bản cũ', () => {
   it('chế độ đang chọn không còn thì về Air Mouse', () => {
     writeFileSync(file, JSON.stringify({ ...old(), profileId: 'tự tạo' }));
     expect(loadConfig(file).config.profileId).toBe('airMouse');
+  });
+});
+
+describe('nâng cấp cấu hình từ bản 2', () => {
+  const NEW_TOUCHES = ['Pinch_Ring', 'Pinch_Pinky'];
+  /** Đúng như bản 2 ghi ra khi chưa ai chỉnh gì: chưa chọn được điểm dẫn, chuột phải là chạm hai ngón, ngón áp út và ngón út chưa có việc. */
+  const profiles = () => createProfiles(process.platform).map(({ pointer: { point: _, ...pointer }, ...p }) => ({
+    ...p,
+    pointer,
+    mappings: p.mappings.filter((m) => !NEW_TOUCHES.includes(m.trigger[0]!)).map((m) => (m.trigger[0] === 'Pinch_Middle' ? { ...m, trigger: ['Victory_Tap'], confidence: 0.5 } : m)),
+  }));
+  const upgrade = (change: object) => {
+    writeFileSync(file, JSON.stringify({ ...defaultConfig(), version: 2, profiles: profiles(), ...change }));
+    return loadConfig(file);
+  };
+
+  it('chưa chỉnh gì thì thành đúng bộ mặc định mới, bản cũ được chép lại nguyên vẹn', () => {
+    const text = JSON.stringify({ ...defaultConfig(), version: 2, profiles: profiles() });
+    const { config, backup, upgradedFrom } = upgrade({});
+    expect(config).toEqual(defaultConfig());
+    expect(upgradedFrom).toBe(2);
+    expect(backup).toBe(`${file}.v2`);
+    expect(readFileSync(backup!, 'utf8')).toBe(text);
+    expect(loadConfig(file)).toEqual({ config, backup: null, upgradedFrom: null });
+  });
+
+  it('khoá một màn thì vẫn khoá màn đó, còn hiệu chỉnh kiểu cũ thì bỏ', () => {
+    const displays = { mode: 'single', target: 'eDP-1', gap: 'nearest' };
+    const { config } = upgrade({ profiles: profiles().map((p) => (p.id === 'airMouse' ? { ...p, displays } : p)), calibrations: [OLD_CALIBRATION] });
+    expect(config).toEqual({ ...defaultConfig(), profiles: createProfiles(process.platform).map((p) => (p.id === 'airMouse' ? { ...p, displays } : p)) });
+  });
+
+  it('giữ mọi thứ người dùng đã chỉnh trong một chế độ có sẵn', () => {
+    const [airMouse, ...rest] = profiles();
+    const own = createMapping('own', ['ILoveYou'], { type: 'keys', keys: 'Ctrl+T' });
+    const pointer = { ...airMouse!.pointer, mode: 'relative', sensitivity: 1.7 };
+    const scroll = { speed: 2.5, invert: true };
+    // Tắt chuột phải, bỏ vuốt đổi màn, thêm một cử chỉ của riêng mình.
+    const mappings = [...airMouse!.mappings.filter((m) => m.action.type !== 'display').map((m) => (m.id === 'right' ? { ...m, enabled: false } : m)), own];
+    const { config } = upgrade({ profileId: 'custom', language: 'en', profiles: [{ ...airMouse, name: 'Của tôi', pointer, scroll, mappings }, ...rest] });
+    expect(config).toMatchObject({ profileId: 'custom', language: 'en' });
+    expect(config.profiles[0]).toMatchObject({ name: 'Của tôi', pointer: { ...pointer, point: 'palm' }, scroll });
+    expect(config.profiles[0]!.mappings.map((m) => `${m.id}${m.enabled ? '' : ' tắt'}`)).toEqual(['left', 'right tắt', 'apps', 'back', 'double tắt', 'scroll', 'flickUp', 'flickDown', 'pause', 'own']);
+    expect(config.profiles[0]!.mappings.at(-1)).toEqual(own);
+    expect(config.profiles.slice(1)).toEqual(createProfiles(process.platform).slice(1));
+  });
+
+  it('chế độ tự tạo chỉ đổi chạm hai ngón thành ngón giữa, không bị thêm việc lạ', () => {
+    const undo = createMapping('undo', ['Closed_Fist', 'Pinch_Middle'], { type: 'keys', keys: 'Ctrl+Z' });
+    const mine = { ...profiles()[0]!, id: 'mine', name: 'Riêng', mappings: [{ ...undo, trigger: ['Closed_Fist', 'Victory_Tap'] }] };
+    const { config } = upgrade({ profileId: 'mine', profiles: [...profiles(), mine] });
+    expect(config.profileId).toBe('mine');
+    expect(config.profiles.at(-1)).toEqual({ ...mine, pointer: { ...mine.pointer, point: 'palm' }, mappings: [undo] });
+  });
+
+  it('ngón đã có việc thì giữ việc đó, chỉ ngón còn trống nhận việc mới', () => {
+    const ring = createMapping('ring', ['Closed_Fist', 'Pinch_Ring'], { type: 'keys', keys: 'F5' });
+    const { config } = upgrade({ profiles: profiles().map((p) => (p.id === 'airMouse' ? { ...p, mappings: [...p.mappings, ring] } : p)) });
+    const triggers = config.profiles[0]!.mappings.map((m) => m.trigger.join('+'));
+    expect(triggers).toContain('Closed_Fist+Pinch_Ring');
+    expect(triggers).not.toContain('Pinch_Ring');
+    expect(triggers).toContain('Pinch_Pinky');
+  });
+});
+
+describe('nâng cấp cấu hình từ bản 3', () => {
+  const REACH = { point: 'thumb' as const, right: { x: 2, y: 0.1 }, down: { x: -0.1, y: 1.4 }, rest: { x: 0.5, y: 0.6 }, createdAt: '2026-12-30T12:21:08.481Z' };
+  const following = (...points: PointerPoint[]) => createProfiles(process.platform).map((p, i) => ({ ...p, pointer: { ...p.pointer, sensitivity: 1.6, point: points[i] ?? points[0]! } }));
+
+  it('con trỏ đang theo ngón cái thì chuyển sang tâm bàn tay, tầm tay đã đo và mọi thứ khác giữ nguyên', () => {
+    const old = { ...defaultConfig(), language: 'en' as const, profiles: following('thumb'), calibrations: [REACH] };
+    const text = JSON.stringify({ ...old, version: 3 });
+    writeFileSync(file, text);
+    const { config, backup, upgradedFrom } = loadConfig(file);
+    expect(config).toEqual({ ...old, profiles: following('palm') });
+    expect([upgradedFrom, backup]).toEqual([3, `${file}.v3`]);
+    expect(readFileSync(backup!, 'utf8')).toBe(text);
+    expect(loadConfig(file)).toEqual({ config, backup: null, upgradedFrom: null });
+  });
+
+  it('đã tự chọn điểm khác thì giữ điểm đó', () => {
+    writeFileSync(file, JSON.stringify({ ...defaultConfig(), version: 3, profiles: following('thumb', 'index') }));
+    expect(loadConfig(file).config.profiles.map((p) => p.pointer.point)).toEqual(['palm', 'index', 'palm', 'palm']);
   });
 });

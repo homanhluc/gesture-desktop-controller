@@ -1,7 +1,7 @@
-import type { Phase } from '../core/interaction';
-import type { HandSample } from '../core/landmarks';
-import type { Command } from '../core/session';
-import type { Display } from '../core/topology';
+import type { Phase } from '../engines/action';
+import type { HandSample } from '../engines/gesture';
+import type { Command } from '../engines/session';
+import type { Display } from '../engines/pointer';
 import type { Config } from './config';
 import type { Point, Vec3 } from './geometry';
 import type { Label } from './gestures';

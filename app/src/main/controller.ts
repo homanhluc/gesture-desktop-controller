@@ -1,18 +1,16 @@
-import { calibrationStatus } from '../core/calibration';
-import { startCalibration, stepCalibration, type CalibratorState } from '../core/calibrator';
-import type { HandSample } from '../core/landmarks';
-import { initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../core/session';
-import { layoutSignature, usable, type Display } from '../core/topology';
+import type { InputController } from '../engines/device';
+import type { HandSample } from '../engines/gesture';
+import { calibrationStep, rangeFor, startCalibration, stepCalibration, usable, type CalibrationState, type Display, type Range } from '../engines/pointer';
+import { initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../engines/session';
 import { activeProfile, type Config } from '../shared/config';
 import { center, type Point } from '../shared/geometry';
 import type { AppStatus, CalibrationView, CameraState, ControlMode, EngineCommand, EngineFrame, EngineMessage, Live, NoticeCode } from '../shared/ipc';
-import type { InputController } from './input/controller';
 import { MetricsWindow } from './metrics';
 
 /** Không có khung hình mới lâu hơn mức này thì tự phát khung trống để phiên nhả mọi thao tác. */
 export const STALL_MS = 250;
 const TICK_MS = 50;
-const CALIBRATION_DONE_MS = 1500;
+const CALIBRATION_DONE_MS = 2500;
 const CAMERA_FAILED = new Set(['denied', 'missing', 'busy', 'error']);
 
 export interface Outputs {
@@ -21,7 +19,7 @@ export interface Outputs {
   live(live: Live): void;
   frame(frame: EngineFrame, live: Live, commands: readonly Command[], latencyMs: number): void;
   switched(display: Display): void;
-  calibration(view: CalibrationView | null, region: readonly Display[]): void;
+  calibration(view: CalibrationView | null): void;
   notice(code: NoticeCode, detail?: string): void;
   log(message: string): void;
 }
@@ -43,12 +41,11 @@ export class Controller {
   private session: SessionState = initialSession();
   private last: { t: number; at: number; aspect: number } | null = null;
   private view: SessionResult['view'] | null = null;
-  private calibrator: (CalibratorState & { returnTo: ControlMode; doneAt: number | null }) | null = null;
+  private calibration: { state: CalibrationState; returnTo: ControlMode; doneAt: number | null } | null = null;
   /** Tăng mỗi lần dừng, để lần bật đang chờ người dùng đồng ý không tự chạy sau khi đã bấm dừng. */
   private stops = 0;
   private timer: NodeJS.Timeout | null = null;
   camera: CameraState = { status: 'off', label: null, width: 0, height: 0, fps: 0, devices: [], detail: null };
-  private cameraId = '';
 
   constructor(private readonly deps: ControllerDeps) {}
 
@@ -114,16 +111,15 @@ export class Controller {
     if (wasRunning) this.deps.out.notice('emergencyStopped');
   }
 
-  calibrate(scope: string | null): void {
-    if (scope === null) return this.closeCalibration();
-    const region = usable(this.deps.displays()).filter((d) => scope === 'desktop' || d.id === scope);
-    if (region.length === 0) return;
+  /** Đo tầm tay thoải mái cho điểm đang dẫn con trỏ. Bấm lại lúc đang đo thì đo từ đầu. */
+  calibrate(): void {
     this.release();
-    const returnTo = this.calibrator?.returnTo ?? this.modeNow;
-    this.calibrator = { ...startCalibration(scope, region), returnTo, doneAt: null };
+    this.calibration = { state: startCalibration(), returnTo: this.calibration?.returnTo ?? this.modeNow, doneAt: null };
     this.enter('calibrating');
     this.showCalibration();
   }
+
+  cancelCalibration(): void { this.closeCalibration(); }
 
   selectDisplay(id: string): void {
     const display = usable(this.deps.displays()).find((d) => d.id === id);
@@ -141,10 +137,9 @@ export class Controller {
         this.camera = { ...this.camera, devices: message.devices };
         return this.deps.out.stateChanged();
       case 'camera': {
-        const { type: _, id, ...state } = message;
+        const { type: _, id: __, ...state } = message;
         const wasLost = this.camera.status === 'lost';
         this.camera = { ...this.camera, ...state };
-        this.cameraId = id ?? this.cameraId;
         this.deps.out.log(`camera: ${state.status}${state.detail ? ` (${state.detail})` : ''}`);
         if (state.status !== 'running') this.release();
         else if (wasLost) this.deps.out.notice('cameraRecovered');
@@ -164,34 +159,27 @@ export class Controller {
   }
 
   displaysChanged(): void {
-    const layout = layoutSignature(this.deps.displays());
     const target = this.session.targetId;
     void this.deps.input.displaysChanged(this.deps.displays());
     if (this.modeNow === 'calibrating') this.closeCalibration();
     // Chạy ngay một khung trống với bố cục mới: phiên tự nhả nút và bỏ toạ độ cũ, không chờ khung hình kế tiếp.
     if (this.last) this.step([], this.elapsed(), this.last.aspect);
     if (target && !this.deps.displays().some((d) => d.id === target)) this.deps.out.notice('targetLost', target);
-    const { calibrations } = this.deps.config();
-    if (calibrations.length > 0 && !calibrations.some((c) => c.layout === layout)) this.deps.out.notice('calibrationStale');
     this.deps.out.stateChanged();
   }
 
   configChanged(before: Config, after: Config): void {
     const [old, now] = [activeProfile(before), activeProfile(after)];
-    if (old.id !== now.id || JSON.stringify(old.displays) !== JSON.stringify(now.displays)) {
-      this.release();
-      this.session = { ...this.session, targetId: null };
-    }
+    const isChanged = (of: (p: typeof old, c: Config) => unknown) => JSON.stringify(of(old, before)) !== JSON.stringify(of(now, after));
+    const hasNewDisplays = isChanged((p) => [p.id, p.displays]);
+    const hasNewRange = isChanged((p, c) => [p.pointer.point, p.pointer.mode, rangeFor(c.calibrations, p.pointer.point)]);
+    // Mapping đang giữ nút mà bị gỡ thì không còn cử chỉ nào kết thúc nó, nên phải nhả ngay.
+    if (hasNewDisplays || hasNewRange || isChanged((p) => p.mappings)) this.release();
+    if (hasNewDisplays) this.session = { ...this.session, targetId: null };
+    // Điểm dẫn con trỏ hoặc tầm tay đổi: chỗ đặt tay cũ không còn đúng, con trỏ bắt đầu lại từ chỗ nghỉ.
+    if (hasNewRange) this.session = { ...this.session, control: null, cursor: { ...initialSession().cursor, position: this.session.cursor.position } };
     const hasNewCamera = JSON.stringify([before.camera, before.vision]) !== JSON.stringify([after.camera, after.vision]);
     if (hasNewCamera && this.modeNow !== 'off') this.startEngine();
-  }
-
-  calibrations(): Record<string, ReturnType<typeof calibrationStatus>> {
-    const layout = layoutSignature(this.deps.displays());
-    const { calibrations } = this.deps.config();
-    // Camera chưa từng bật thì chưa biết ID: coi như vẫn là camera đã hiệu chỉnh gần nhất.
-    const camera = this.cameraId || (calibrations.at(-1)?.cameraId ?? '');
-    return Object.fromEntries(['desktop', ...this.deps.displays().map((d) => d.id)].map((scope) => [scope, calibrationStatus(calibrations, scope, camera, layout)]));
   }
 
   private enter(mode: ControlMode): void {
@@ -223,7 +211,7 @@ export class Controller {
   private elapsed(): number { return this.last ? this.last.t + (this.deps.now() - this.last.at) : 0; }
 
   private watchdog(): void {
-    if (this.calibrator?.doneAt && this.deps.now() - this.calibrator.doneAt > CALIBRATION_DONE_MS) this.closeCalibration();
+    if (this.calibration?.doneAt && this.deps.now() - this.calibration.doneAt > CALIBRATION_DONE_MS) this.closeCalibration();
     if (!this.last || this.deps.now() - this.last.at < STALL_MS || this.modeNow === 'off') return;
     this.step([], this.elapsed(), this.last.aspect);
     this.emitLive([], null);
@@ -237,29 +225,38 @@ export class Controller {
       this.session = { ...this.session, gesture: initialSession().gesture };
     }
     this.last = { t: frame.t, at: this.deps.now(), aspect: frame.aspect };
-    const commands = this.step(frame.hands, frame.t, frame.aspect);
+    const { commands, times, deviceMs } = this.step(frame.hands, frame.t, frame.aspect);
     const latency = Date.now() - frame.arrivedAt;
-    this.deps.metrics.add(frame.t, frame.inferenceMs, latency);
+    this.deps.metrics.add(frame.t, latency, { vision: frame.inferenceMs, ...times, device: deviceMs });
     this.deps.out.frame(frame, this.emitLive(commands, frame), commands, latency);
   }
 
-  private step(hands: readonly HandSample[], t: number, aspect: number): Command[] {
+  private step(hands: readonly HandSample[], t: number, aspect: number): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
     const config = this.deps.config();
     const isControlling = this.modeNow === 'on' || this.modeNow === 'test';
     const context: SessionContext = {
       profile: activeProfile(config), displays: this.deps.displays(), calibrations: config.calibrations, displaySensitivity: config.displaySensitivity,
-      hand: config.hand, cameraId: this.cameraId, aspect, isPaused: !isControlling,
+      hand: config.hand, aspect, isPaused: !isControlling, now: this.deps.now,
     };
     const result = stepSession(this.followMouse(), hands, t, context);
     const wasActive = this.view?.control != null;
     this.session = result.state;
     this.view = result.view;
+    const sentAt = this.deps.now();
     if (this.modeNow === 'on') this.deps.input.execute(result.commands);
-    if (this.modeNow === 'calibrating') this.stepCalibrator(t);
-    if (result.isPauseToggled) this.modeNow === 'on' ? this.pause() : this.resume();
+    const deviceMs = this.deps.now() - sentAt;
+    if (this.modeNow === 'calibrating') this.stepCalibration(t);
+    if (result.isPauseToggled) this.togglePause();
     if (result.switchedTo) this.announceSwitch(result.switchedTo);
     if (wasActive !== (result.view.control != null)) this.deps.out.stateChanged();
-    return result.commands;
+    return { commands: result.commands, times: result.times, deviceMs };
+  }
+
+  /** Cử chỉ tạm dừng. Đang hiệu chỉnh thì nó huỷ việc đó, để người đang nằm khỏi phải với tới bàn phím. */
+  private togglePause(): void {
+    if (this.modeNow === 'calibrating') return this.closeCalibration();
+    if (this.modeNow === 'on') return this.pause();
+    this.resume();
   }
 
   /** Không có tay thì người dùng có thể đang dùng chuột thật: lần điều khiển sau bắt đầu từ chỗ, và từ màn, có con trỏ. */
@@ -276,35 +273,34 @@ export class Controller {
     this.deps.out.stateChanged();
   }
 
-  private stepCalibrator(t: number): void {
-    if (!this.calibrator || this.calibrator.doneAt) return;
-    const { control, palm } = this.view!;
-    const hand = control && palm && this.session.gesture.isPointing ? { control, palm } : null;
-    const next = stepCalibration(this.calibrator, hand, t);
-    this.calibrator = { ...this.calibrator, ...next, doneAt: next.fit ? this.deps.now() : null };
-    if (next.fit) this.saveCalibration(next.scope, next.fit);
+  private stepCalibration(t: number): void {
+    if (!this.calibration || this.calibration.doneAt) return;
+    const { control, gesture: { hand, isPointing, lastSeen } } = this.session;
+    const at = control && hand && isPointing && lastSeen === t ? { control: control.at, palm: hand.palm } : null;
+    const state = stepCalibration(this.calibration.state, at, t);
+    this.calibration = { ...this.calibration, state, doneAt: state.range ? this.deps.now() : null };
+    if (state.range) this.saveRange(state.range);
     this.showCalibration();
   }
 
-  private saveCalibration(scope: string, fit: NonNullable<CalibratorState['fit']>): void {
+  private saveRange(range: Range): void {
     const config = this.deps.config();
-    const layout = layoutSignature(this.deps.displays());
-    const others = config.calibrations.filter((c) => !(c.scope === scope && c.cameraId === this.cameraId && c.layout === layout));
-    const saved = { scope, cameraId: this.cameraId, aspect: this.last!.aspect, layout, matrix: fit.matrix, gain: fit.gain, error: fit.error, createdAt: new Date().toISOString() };
-    this.deps.saveConfig({ ...config, calibrations: [...others, saved] });
-    this.deps.out.log(`đã hiệu chỉnh ${scope}, sai số ${fit.error.toFixed(0)} px`);
+    const { point } = activeProfile(config).pointer;
+    this.deps.saveConfig({ ...config, calibrations: [...config.calibrations.filter((c) => c.point !== point), { point, ...range, createdAt: new Date().toISOString() }] });
+    this.deps.out.log(`đã hiệu chỉnh tầm tay cho ${point}: ngang ${Math.hypot(range.right.x, range.right.y).toFixed(2)}, dọc ${Math.hypot(range.down.x, range.down.y).toFixed(2)} lòng bàn tay`);
   }
 
   private showCalibration(): void {
-    const c = this.calibrator;
-    if (c) this.deps.out.calibration({ scope: c.scope, targets: [...c.targets], index: c.samples.length, progress: c.progress, problem: c.problem, error: c.fit?.error ?? null }, c.region);
+    if (!this.calibration) return;
+    const { state } = this.calibration;
+    this.deps.out.calibration({ step: calibrationStep(state), progress: state.progress, hand: state.hand, reached: state.reached, problem: state.problem });
   }
 
   private closeCalibration(): void {
-    if (!this.calibrator) return;
-    const { returnTo } = this.calibrator;
-    this.calibrator = null;
-    this.deps.out.calibration(null, []);
+    if (!this.calibration) return;
+    const { returnTo } = this.calibration;
+    this.calibration = null;
+    this.deps.out.calibration(null);
     this.release();
     if (returnTo === 'off') void this.stop();
     else this.setMode(returnTo === 'on' && !this.deps.input.isReady ? 'paused' : returnTo);
@@ -314,7 +310,7 @@ export class Controller {
     const view = this.view;
     const live: Live = {
       phase: view?.phase ?? 'idle', label: view?.label ?? null, confidence: view?.confidence ?? 0, hold: view?.hold ?? 0, side: view?.side ?? null,
-      hand: frame?.hands.find((h) => h.side === view?.side)?.landmarks ?? null, control: view?.control ?? null, cursor: this.session.cursor.position,
+      hand: frame?.hands.find((h) => h.side === view?.side)?.landmarks ?? null, control: view?.control ?? null, zone: view?.zone ?? null, cursor: this.session.cursor.position,
       brightness: frame?.brightness ?? null, metrics: this.deps.metrics.current, commands: this.modeNow === 'test' ? commands : [],
     };
     this.deps.out.live(live);
