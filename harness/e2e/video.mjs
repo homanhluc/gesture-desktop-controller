@@ -1,0 +1,20 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runJob } from '../virtual-hand/launch.mjs';
+import { SCENARIOS } from './scenarios.mjs';
+
+const CACHE = join(dirname(fileURLToPath(import.meta.url)), '../.cache/videos');
+
+/** Video của một kịch bản; chỉ quay lại khi kịch bản đổi. */
+export function videoFor(name) {
+  const steps = SCENARIOS[name];
+  const file = join(CACHE, `${name}-${createHash('sha256').update(JSON.stringify(steps)).digest('hex').slice(0, 10)}.mjpeg`);
+  if (existsSync(file)) return file;
+  mkdirSync(CACHE, { recursive: true });
+  runJob({ type: 'job-video', out: `${file}.tmp`, steps });
+  renameSync(`${file}.tmp`, file);
+  return file;
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) for (const name of process.argv.slice(2)) console.log(videoFor(name));

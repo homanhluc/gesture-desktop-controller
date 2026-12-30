@@ -1,0 +1,100 @@
+:root {
+  --pine: #12302a; --pine-deep: #0c231e; --pine-line: #2b5248; --on-pine: #eef2ea; --on-pine-soft: #a9bdb4;
+  --paper: #f3f5ef; --card: #fdfefb; --ink: #14231f; --soft: #55645e; --line: #d3d9ce;
+  --signal: #ff7a45; --signal-ink: #a63c12; --warn: #f2c14e; --bad: #ffb4a4;
+  --round: 10px; --step: 8px;
+  color: var(--ink); background: var(--paper); font: 400 14px/1.5 'Be Vietnam Pro', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+h1, h2 { font-family: 'Bricolage Grotesque Variable', 'Be Vietnam Pro', sans-serif; font-weight: 640; letter-spacing: -0.01em; text-wrap: balance; }
+h1 { font-size: 40px; line-height: 1.1; }
+h2 { font-size: 20px; }
+button, select, input, output { font: inherit; color: inherit; }
+button, select { min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); cursor: pointer; }
+button:hover { border-color: var(--soft); }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+input[type='checkbox'] { width: 17px; height: 17px; margin: 0; accent-color: var(--signal-ink); vertical-align: -3px; }
+
+/* Dải xanh thông: bên trái là bàn tay, bên phải là màn hình, chấm cam nối hai bên. */
+.field { background: var(--pine); color: var(--on-pine); padding: calc(var(--step) * 3); display: grid; gap: calc(var(--step) * 2.5); }
+.status { display: flex; justify-content: space-between; align-items: flex-start; gap: calc(var(--step) * 3); }
+.status p { color: var(--on-pine-soft); max-width: 62ch; margin-top: 4px; min-height: 1.5em; }
+.status.active h1, .status.test h1 { color: var(--signal); }
+.status.paused h1 { color: var(--warn); }
+.status.error h1, .status.permissionRequired h1, .status.cameraDisconnected h1 { color: var(--bad); }
+nav { display: flex; gap: var(--step); flex-shrink: 0; }
+.field button { background: transparent; border-color: var(--pine-line); color: var(--on-pine); }
+.field button:hover { border-color: var(--on-pine-soft); }
+nav button { min-height: 44px; padding: 0 20px; white-space: nowrap; }
+.field nav .main { background: var(--signal); border-color: var(--signal); color: #2b0f04; font-weight: 600; padding: 0 32px; }
+.field nav .stop { background: var(--on-pine); border-color: var(--on-pine); color: var(--pine); font-weight: 600; }
+
+.scene { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: calc(var(--step) * 4); }
+.stage, .desk { display: grid; grid-template-rows: 300px auto; gap: calc(var(--step) * 1.5); }
+.scene footer { color: var(--on-pine-soft); }
+.stage .view { position: relative; height: 100%; max-width: 100%; border-radius: var(--round); overflow: hidden; background: var(--pine-deep); }
+.view video, .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.view video { transform: scaleX(-1); object-fit: cover; opacity: 0.72; }
+.view .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; color: var(--on-pine-soft); }
+.view .label, .view .advice { position: absolute; left: 12px; padding: 4px 10px; border-radius: 6px; background: rgb(12 35 30 / 82%); }
+.view .label { bottom: 12px; }
+.view .advice { top: 12px; color: var(--warn); }
+.stage footer { display: flex; justify-content: space-between; gap: 16px; }
+
+.desk .map { display: grid; place-items: center; min-height: 0; }
+.monitors { position: relative; height: 100%; max-width: 100%; }
+.monitor { position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 8px 10px !important; min-height: 0; overflow: hidden; font-size: 12px; line-height: 1.35; text-align: left; border: 1.5px solid var(--pine-line) !important; border-radius: 6px; color: var(--on-pine-soft) !important; }
+.monitor b { font-size: 14px; color: var(--on-pine); }
+.monitor.target { background: rgb(238 242 234 / 7%) !important; border-color: var(--on-pine-soft) !important; }
+.monitor.missing { border-style: dashed !important; border-color: var(--warn) !important; }
+.cursor { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 5px rgb(255 122 69 / 25%); pointer-events: none; }
+.cursor.idle { background: var(--on-pine-soft); box-shadow: none; }
+
+.segmented { display: inline-flex; flex-wrap: wrap; min-width: 0; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); }
+.segmented label { cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented span { display: block; padding: 3px 10px; border-radius: 7px; white-space: nowrap; }
+.segmented input:checked + span { background: var(--pine); color: var(--on-pine); }
+.segmented input:focus-visible + span { outline: 2px solid var(--signal); outline-offset: 2px; }
+.field .segmented { background: transparent; border-color: var(--pine-line); }
+.field .segmented input:checked + span { background: var(--on-pine); color: var(--pine); }
+.desk footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+
+aside { display: grid; }
+aside p { display: flex; align-items: center; gap: 12px; padding: 8px calc(var(--step) * 3); border-bottom: 1px solid var(--line); }
+aside span { flex: 1; }
+aside button { min-height: 28px; padding: 0 10px; }
+.notice { background: #fff3d6; }
+.recording { background: #fbe9e1; color: var(--signal-ink); }
+.recording i { width: 9px; height: 9px; border-radius: 50%; background: var(--signal); }
+
+.paper { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: calc(var(--step) * 4); padding: calc(var(--step) * 3); align-items: start; }
+.guide ul { list-style: none; margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 16px; }
+.guide li { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: var(--round); }
+.guide li.active { background: #ffe6da; }
+.guide b { display: block; font-weight: 600; line-height: 1.35; }
+.guide div > span { color: var(--soft); }
+.glyph { width: 46px; height: 46px; flex-shrink: 0; fill: none; stroke: var(--pine); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.glyph circle { fill: var(--signal); stroke: none; }
+.glyph.swipe .hand { opacity: 0.35; }
+.glyph.swipe path { stroke: var(--signal-ink); stroke-width: 3; }
+
+.quick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.row .name { width: 132px; flex-shrink: 0; color: var(--soft); }
+.row .calibration { flex: 1; }
+.calibration.layoutChanged, .calibration.cameraChanged { color: var(--signal-ink); }
+.monitor .calibration.valid { color: var(--on-pine); }
+.monitor .calibration.layoutChanged, .monitor .calibration.cameraChanged { color: var(--warn); }
+.slider input { flex: 1; appearance: none; height: 20px; background: none; cursor: pointer; }
+.slider input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--pine) var(--fill), var(--line) var(--fill)); }
+.slider input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--pine); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--pine); }
+.slider output { width: 44px; text-align: right; }
+kbd { font: inherit; padding: 3px 10px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--card); }
+kbd.needsSetup, kbd.taken, kbd.unsupported { color: var(--soft); border-style: dashed; }
+.note { color: var(--soft); padding-left: 144px; max-width: 72ch; }
+.note button { display: block; margin-top: 6px; color: var(--ink); }
+.quiet { justify-self: start; margin-left: 144px; background: none; }
+@media (max-width: 1020px) { .segmented span { padding: 3px 8px; } .row .name { width: 116px; } .note { padding-left: 128px; } .quiet { margin-left: 128px; } }

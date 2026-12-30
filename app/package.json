@@ -1,0 +1,43 @@
+{
+  "name": "gesture-desktop-controller",
+  "productName": "Gesture Desktop Controller",
+  "version": "0.1.0",
+  "description": "Điều khiển chuột, bàn phím và media trên desktop thật bằng cử chỉ tay qua webcam, xử lý hoàn toàn trên máy.",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "postinstall": "node scripts/fetch-assets.mjs",
+    "start": "electron-vite build && electron . --ozone-platform=x11",
+    "build": "electron-vite build",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "dist": "electron-vite build && electron-builder"
+  },
+  "dependencies": {
+    "@homebridge/dbus-native": "^0.7.9",
+    "koffi": "^3.6.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource/be-vietnam-pro": "^6.0.1",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

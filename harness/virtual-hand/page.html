@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "app://rig/three/build/three.module.js", "three/addons/": "app://rig/three/examples/jsm/" } }</script>
+<script type="module">
+  const { ipcRenderer } = require('electron');
+  const job = JSON.parse(process.env.HAND_JOB);
+  try {
+    const { run } = await import(`./${job.type}.mjs`);
+    await run(job, { save: (file, data) => ipcRenderer.invoke('append', file, data), log: (text) => console.log('>' + text) });
+    ipcRenderer.send('done', 0);
+  } catch (error) {
+    console.error(error?.stack ?? String(error));
+    ipcRenderer.send('done', 1);
+  }
+</script>

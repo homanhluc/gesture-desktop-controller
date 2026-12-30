@@ -1,0 +1,22 @@
+# Cài hoặc build lại được
+node_modules/
+app/out/
+app/dist/
+coverage/
+# npm ci tự tải lại và đối chiếu checksum (app/scripts/fetch-assets.mjs)
+app/resources/models/
+app/resources/wasm/
+
+# Toạ độ tay ghi từ webcam của bạn, và kết quả đo trên máy này
+recordings/
+results/
+.cache/
+
+# Riêng từng máy
+.claude/settings.local.json
+.env
+.env.*
+*.log
+*.tsbuildinfo
+.DS_Store
+__pycache__/

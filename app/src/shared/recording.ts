@@ -1,0 +1,34 @@
+import type { Phase } from '../core/interaction';
+import type { HandSample } from '../core/landmarks';
+import type { Command } from '../core/session';
+import type { Display } from '../core/topology';
+import type { Config } from './config';
+import type { Point, Vec3 } from './geometry';
+import type { Label } from './gestures';
+import type { CameraStatus, ControlMode, NoticeCode, PlatformInfo } from './ipc';
+
+/** Bàn tay nén gọn: toạ độ nhân 10 000 rồi làm tròn, đủ chính xác tới 0,1 px ở 1280×720. */
+export interface PackedHand { side: 'Left' | 'Right'; label: string; score: number; points: number[]; world: number[] }
+
+/** Từng dòng của file ghi. Đủ để chạy lại toàn bộ phiên điều khiển bằng engine mới và so với lúc ghi. */
+export type RecordEntry =
+  | { type: 'start'; version: string; platform: PlatformInfo; config: Config; displays: readonly Display[] }
+  | { type: 'config'; config: Config }
+  | { type: 'displays'; displays: readonly Display[] }
+  | { type: 'mode'; mode: ControlMode }
+  | { type: 'camera'; status: CameraStatus; label: string | null; width: number; height: number; fps: number }
+  | { type: 'notice'; code: NoticeCode }
+  /** Người dùng bấm "Vừa bị sai": lỗi nằm trong vài giây ngay trước dòng này. */
+  | { type: 'mark' }
+  | {
+    type: 'frame'; t: number; aspect: number; inferenceMs: number; latencyMs: number; brightness: number | null; hands: PackedHand[];
+    phase: Phase; label: Label | null; confidence: number; cursor: Point | null; commands: readonly Command[];
+  };
+
+const SCALE = 1e4;
+const round = (value: number, scale: number) => Math.round(value * scale) / scale;
+const pack = (points: readonly Vec3[]) => points.flatMap((p) => [p.x, p.y, p.z].map((v) => Math.round(v * SCALE)));
+const unpack = (values: readonly number[]): Vec3[] => Array.from({ length: values.length / 3 }, (_, i) => ({ x: values[i * 3]! / SCALE, y: values[i * 3 + 1]! / SCALE, z: values[i * 3 + 2]! / SCALE }));
+
+export const packHand = (h: HandSample): PackedHand => ({ side: h.side, label: h.label, score: round(h.score, 1e3), points: pack(h.landmarks), world: pack(h.world) });
+export const unpackHand = (h: PackedHand): HandSample => ({ side: h.side, label: h.label, score: h.score, landmarks: unpack(h.points), world: unpack(h.world) });
