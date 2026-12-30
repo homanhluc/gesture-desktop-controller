@@ -154,10 +154,10 @@ export function stepGesture(state: GestureState, hands: readonly HandSample[], t
   const aiming = stance(state.aiming, hand.isRaised && isPointing(hand, indexLength, state.aiming.isOn), t, AIMING_MS);
   const { isNew, ...step } = isReady ? stepContact(state, hand, trail, t) : { contact: null, openSince: t, candidates: [], isNew: false };
   const { contact } = step;
+  const isForming = contact !== null && t - contact.since <= FORMING_MS;
   const splayed = stance(state.splayed, isSplayed(hand), t, SPLAY_MS);
   const isBurst = isReady && splayed.isOn && !state.splayed.isOn && hand.isRaised && contact === null && t - state.closedAt <= BURST.withinMs;
   const closedAt = isBurst ? -Infinity : isReady && hand.splay.straight < BURST.closed ? t : state.closedAt;
-  const isForming = contact !== null && t - contact.since <= FORMING_MS;
   return {
     state: {
       tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, closedAt, resting,

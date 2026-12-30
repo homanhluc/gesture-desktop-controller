@@ -1,16 +1,18 @@
-import { initialInteraction, isGripping, stepInteraction, type Intent, type InteractionResult } from '../src/engines/action/interaction';
-import { initialGesture, rulesFor, stepGesture, type GestureFrame } from '../src/engines/gesture/gesture';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { initialInteraction, stepInteraction, type Intent, type InteractionResult } from '../src/engines/action/interaction';
+import { initialGesture, stepGesture, type GestureFrame } from '../src/engines/gesture/gesture';
 import type { HandSample } from '../src/engines/gesture/landmarks';
-import { trackControl, type ControlState } from '../src/engines/pointer/control';
-import type { Config, Profile } from '../src/shared/config';
-import type { Point, Vec3 } from '../src/shared/geometry';
+import type { Config } from '../src/shared/config';
+import { distance, type Point, type Vec3 } from '../src/shared/geometry';
+import { unpackHand, type PackedHand } from '../src/shared/recording';
 import hands from './fixtures/hands.json';
 import { random } from './random';
 
 /** Thế tay có landmark thật nhìn thẳng trong fixtures/hands.json. */
 export type Shape = 'palm' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
   /** Tay thả lỏng, rồi từng ngón chạm ngón cái. Số cuối là đã khép được mấy phần trăm. */
-  | 'ready' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`
+  | 'ready' | 'touchBoth' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`
   /** Tay nắm hờ, rồi từng ngón búng ra; `Lying` là bàn tay ngả ra như lúc nằm. */
   | 'grip' | 'gripLying' | `flick${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75 | 'Lying'}`;
 interface Fixture { name: string; photo?: boolean; label: string; score: number; landmarks: number[][]; world: number[][] }
@@ -21,7 +23,15 @@ const PALM_POINTS = [0, 5, 9, 13, 17];
 const vec = ([x, y, z]: number[]): Vec3 => ({ x: x!, y: y!, z: z! });
 const mix = (a: readonly Vec3[], b: readonly Vec3[], k: number) => a.map((p, i) => ({ x: p.x + (b[i]!.x - p.x) * k, y: p.y + (b[i]!.y - p.y) * k, z: p.z + (b[i]!.z - p.z) * k }));
 
+/** Chụm ba lấy từ cảnh bàn tay ảo quay riêng, vì bộ mẫu tĩnh không có. */
+const scenes = JSON.parse(gunzipSync(readFileSync(new URL('../../tooling/score/touches.json.gz', import.meta.url))).toString()) as { touch: string; frames: { t: number; hand: PackedHand }[] }[];
+const pinched = (view: number): HandSample => {
+  const apart = ({ landmarks: [, , , , thumb, , , , index, , , , middle] }: HandSample) => Math.max(distance(thumb!, index!), distance(thumb!, middle!));
+  return scenes.filter((s) => s.touch === 'both')[view]!.frames.map((f) => unpackHand(f.hand)).reduce((a, b) => (apart(b) < apart(a) ? b : a));
+};
+
 export const shape = (name: Shape, view = 0): HandSample => {
+  if (name === 'touchBoth') return pinched(view);
   const found = (hands as Fixture[]).filter((s) => s.name === name && !s.photo)[view];
   if (!found) throw new Error(`không có mẫu ${name}/${view}`);
   return { side: 'Right', label: found.label, score: found.score, landmarks: found.landmarks.map(vec), world: found.world.map(vec) };
@@ -38,16 +48,17 @@ function moveTo(hand: HandSample, at: Point): HandSample {
   return { ...hand, landmarks: hand.landmarks.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) };
 }
 
-/** Góc xoay cổ tay, tính bằng độ. roll: nghiêng sang phải của người dùng là dương; pitch: gập bàn tay về phía camera. */
-export interface Turn { roll: number; pitch: number }
-const UPRIGHT: Turn = { roll: 0, pitch: 0 };
+/** Góc xoay cổ tay, tính bằng độ. roll: nghiêng sang phải của người dùng là dương; pitch: gập bàn tay về phía camera; twist: lật bàn tay quanh cẳng tay. */
+export interface Turn { roll: number; pitch: number; twist: number }
+const UPRIGHT: Turn = { roll: 0, pitch: 0, twist: 0 };
 
-/** Xoay bàn tay quanh cổ tay như khi tì khuỷu tay. Toạ độ 3D giữ nguyên vì độ duỗi của ngón không đổi. */
-export function turnHand(hand: HandSample, { roll, pitch }: Turn): HandSample {
+/** Xoay bàn tay quanh cổ tay như khi tì khuỷu tay. Toạ độ 3D chỉ đổi khi lật tay, vì engine đọc độ lật từ đó. */
+export function turnHand(hand: HandSample, { roll, pitch, twist }: Turn): HandSample {
   const wrist = hand.landmarks[0]!;
-  const [r, p] = [(roll * Math.PI) / 180, (pitch * Math.PI) / 180];
+  const [r, p, w] = [(roll * Math.PI) / 180, (pitch * Math.PI) / 180, (twist * Math.PI) / 180];
   return {
     ...hand,
+    world: hand.world.map(({ x, y, z }) => ({ x: x * Math.cos(w) + z * Math.sin(w), y, z: z * Math.cos(w) - x * Math.sin(w) })),
     landmarks: hand.landmarks.map((point) => {
       const [x, y, z] = [(point.x - wrist.x) * ASPECT, point.y - wrist.y, (point.z - wrist.z) * ASPECT];
       const bent = y * Math.cos(p) - z * Math.sin(p);
@@ -57,24 +68,23 @@ export function turnHand(hand: HandSample, { roll, pitch }: Turn): HandSample {
   };
 }
 
-export interface Step { t: number; frame: GestureFrame; result: InteractionResult; /** Chỗ điều khiển con trỏ trong khung hình đã lật gương. */ control: Point | null }
-export interface PlayerOptions { profile: Profile; side?: Config['hand']; noise?: number; jitterMs?: number; seed?: number; at?: Point }
+export interface Step { t: number; frame: GestureFrame; result: InteractionResult }
+export interface PlayerOptions { side?: Config['hand']; noise?: number; jitterMs?: number; seed?: number; at?: Point }
 
-/** Phát một kịch bản tay qua engine cử chỉ, điểm dẫn con trỏ và engine thao tác đúng như lúc chạy thật. */
+/** Phát một kịch bản tay qua engine cử chỉ và engine thao tác đúng như lúc chạy thật. */
 export class Player {
   readonly steps: Step[] = [];
   t = 1000;
   isPaused = false;
   private gesture = initialGesture();
   private interaction = initialInteraction();
-  private control: ControlState | null = null;
   private current: HandSample | null = null;
   private at: Point;
   private turn = UPRIGHT;
   private readonly next: () => number;
   private readonly options: Required<Omit<PlayerOptions, 'at'>>;
 
-  constructor({ at = { x: 0.5, y: 0.5 }, ...options }: PlayerOptions) {
+  constructor({ at = { x: 0.5, y: 0.5 }, ...options }: PlayerOptions = {}) {
     this.options = { side: 'right', noise: 0.0015, jitterMs: 6, seed: 7, ...options };
     this.at = at;
     this.next = random(this.options.seed);
@@ -92,7 +102,7 @@ export class Player {
   bend(to: Partial<Turn>, ms: number): this {
     const [from, target] = [this.turn, { ...this.turn, ...to }];
     this.each(ms, (k) => {
-      this.turn = { roll: from.roll + (target.roll - from.roll) * k, pitch: from.pitch + (target.pitch - from.pitch) * k };
+      this.turn = { roll: from.roll + (target.roll - from.roll) * k, pitch: from.pitch + (target.pitch - from.pitch) * k, twist: from.twist + (target.twist - from.twist) * k };
       this.show(this.current!);
     });
     return this;
@@ -124,17 +134,15 @@ export class Player {
   feed(hands: HandSample[]): void {
     this.t += FRAME_MS + (this.next() - 0.5) * 2 * this.options.jitterMs;
     const noisy = hands.map((h) => ({ ...h, landmarks: h.landmarks.map((p) => ({ x: p.x + this.noise(), y: p.y + this.noise(), z: p.z })) }));
-    const { profile, side } = this.options;
-    const frame = stepGesture(this.gesture, noisy, this.t, ASPECT, rulesFor(profile, this.isPaused), side, profile.fingers);
-    this.control = trackControl(this.control, frame, profile.pointer.point, isGripping(this.interaction, frame));
-    const result = stepInteraction(this.interaction, frame, this.control?.at ?? null, profile, this.isPaused);
+    const frame = stepGesture(this.gesture, noisy, this.t, ASPECT, this.options.side);
+    const result = stepInteraction(this.interaction, frame, frame.state.hand?.center ?? null, this.isPaused);
     [this.gesture, this.interaction] = [frame.state, result.state];
-    if (result.intents.some((i) => i.type === 'togglePause')) this.isPaused = !this.isPaused;
-    this.steps.push({ t: this.t, frame, result, control: this.control?.at ?? null });
+    this.steps.push({ t: this.t, frame, result });
   }
 
   get intents(): Intent[] { return this.steps.flatMap((s) => s.result.intents); }
-  get events(): string[] { return this.steps.flatMap((s) => s.frame.events.map((e) => `${e.type}:${e.gesture}`)); }
+  /** Các cú chạm nhận ra được, mỗi cú tính một lần. */
+  get touches(): string[] { return this.steps.flatMap((s) => (s.frame.isNew ? [s.frame.touch!] : [])); }
   get last(): Step { return this.steps.at(-1)!; }
   /** Bỏ các bước đã ghi để chỉ xét phần kịch bản tiếp theo. */
   reset(): this {

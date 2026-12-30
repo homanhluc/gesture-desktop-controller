@@ -34,8 +34,8 @@ Cách đo, số nào tin được tới đâu: `knowledge/measuring.md`.
 ```bash
 node tooling/analyze.mjs                      # người dùng vừa chạy app và thấy sai: bản ghi mới nhất cho biết chuyện gì xảy ra
 node tooling/score.mjs --save                 # lưu mốc TRƯỚC khi sửa dòng đầu tiên, sửa rồi thì không còn gì để so
-node tooling/score.mjs                        # khoảng 10 giây: đúng, thoải mái, nhanh, so với mốc
-node tooling/score.mjs --show Pinch_Ring      # từng ca khác nhau, kèm ảnh; chưa sửa gì thì là mọi ca
+node tooling/score.mjs                        # khoảng 15 giây: đúng, con trỏ, nhanh, so với mốc
+node tooling/score.mjs --show right           # từng ca khác nhau, kèm ảnh; chưa sửa gì thì là mọi ca
 node tooling/score.mjs --since 2026-12-30T13  # chỉ các lần dùng gần đây, theo đầu tên file trong recordings
 npm --prefix app test -- tests/gesture.test.ts
 npm --prefix app run typecheck && npm --prefix app test

@@ -13,16 +13,15 @@ tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" 
 
 ## Đường đi của một khung hình
 
-`stepCursor`: lọc nhiễu (`oneEuro.ts`), vùng chết, chỗ đặt tay (`aim`), rồi quãng đi (`followHand`). `session.ts` lùi về chỗ ngắm nếu vừa chạm, rồi `lookAhead` vẽ con
-trỏ đi trước một khung hình để bù trễ. `position` là chỗ thật và là chỗ bấm; phần đi trước (`ahead`) chỉ để vẽ. `engines/device/glide.ts` kéo con
-trỏ thật theo như lò xo, mỗi bước 8 ms.
+`stepCursor`: lọc nhiễu (`oneEuro.ts`), vùng chết, chỗ đặt tay (`aim`), rồi quãng đi (`followHand`). `session.ts` lùi về chỗ ngắm nếu vừa chạm.
+`engines/device/glide.ts` kéo con trỏ thật theo như lò xo, mỗi bước 8 ms.
 
 ## Bắt đầu ở đâu
 
 | Triệu chứng | Chỗ |
 |---|---|
 | rung lúc ngắm | `PRECISION`, `DEAD_ZONE_PALMS`, `FILTER` trong `cursor.ts` |
-| trễ | `FILTER`, `lookAhead` trong `cursor.ts` |
+| trễ | `FILTER` trong `cursor.ts`, `SPRING_MS` trong `engines/device/glide.ts` |
 | khựng theo nhịp camera | `SPRING_MS` trong `engines/device/glide.ts` |
 | ì, đưa tay chậm mà con trỏ tới thiếu | giảm `PRECISION.fullSpeed`; ngắm đích nhỏ sẽ khó hơn |
 | bấm lệch | `NOISE` và `MAX_REWIND` trong `settle.ts` |

@@ -34,12 +34,8 @@ jobs:
       - if: github.ref_type == 'tag'
         shell: bash
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
-      # shortcut: bốn file test còn kiểm profile và thế tay đã bỏ nên đứng ngoài, viết lại xong thì đổi về npm run typecheck và npm test.
-      - shell: bash
-        run: |
-          npx vitest run --exclude tests/gesture.test.ts --exclude tests/interaction.test.ts --exclude tests/landmarks.test.ts --exclude tests/session.test.ts
-          npx tsc -p . > types.txt || true
-          ! grep '^src/' types.txt
+      - run: npm run typecheck
+      - run: npm test
       - run: npm run dist
       # Cài rồi mở thử đúng bản vừa đóng gói (Mac thì mở thẳng): --stop nạp hết code và thư viện gốc rồi tự thoát.
       - shell: bash

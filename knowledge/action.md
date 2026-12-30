@@ -1,17 +1,17 @@
 # action: cử chỉ ra ý định
 
-Đọc mapping của người dùng rồi phát ý định (nhấn, kéo, cuộn, đổi ứng dụng). Chưa biết toạ độ hay hệ điều hành. Mỗi lúc chỉ giữ một thao tác.
+Biến cú chạm từ engine `gesture` thành ý định của chuột (nhấn, kéo, cuộn, chọn hay đóng ứng dụng). Chưa biết toạ độ màn hình hay hệ điều hành. Mỗi lúc chỉ giữ một thao tác.
+Máy trạng thái là `Contact.stage` trong `interaction.ts`: chờ, đè, kéo, cuộn, đã bỏ.
+
+## Bấm
+
+Chạm nhanh thì bấm lúc ngón **mở ra**, vì tới lúc đó mới chắc là một ngón hay cả ba, và nắm tay nghỉ giữa chừng thì không gửi gì. Giữ quá `HOLD_MS` là đè, để kéo.
+Ngón giữa giữ quá `TAP_MS` thì coi là nghỉ tay, không bấm.
 
 ## Cuộn
 
-Cuộn như cần gạt: hai ngón rời chỗ bắt đầu càng xa thì chạy càng nhanh. Hằng số là `SCROLL` trong `interaction.ts`. Đo trên 24 lần cuộn thật:
-
-- Giơ hai ngón rồi 405 ms sau trang mới chạy: 150 ms giữ, phần còn lại là tay chưa ra khỏi vùng chết `SCROLL_DEAD_PALMS`.
-- 620 trong 925 khung hình đang cuộn, trang đứng yên vì tay còn trong vùng chết.
-- Tốc độ p50 3,5 nấc/giây, p95 14,2. Đổi giữa hai khung hình liền nhau p95 1,3 nấc/giây.
-
-Than "gắt" thì hỏi đúng loại nào: nhanh quá là `notchesPerSecond` hoặc "Tốc độ cuộn" trong app, vọt lên đột ngột là `exponent`, giật cục là
-nhịp camera. Tốc độ cuộn là ý thích, nên bộ chấm chỉ in số chứ không phán hơn kém.
+Cuộn như cần gạt: chụm ba ngón rồi rời chỗ bắt đầu càng xa thì trang chạy càng nhanh, về chỗ cũ là dừng. Hằng số là `SCROLL` trong `interaction.ts`.
+Than "gắt" thì hỏi đúng loại nào: nhanh quá là `notchesPerSecond`, vọt lên đột ngột là `exponent`, giật cục là nhịp camera.
 
 ## Double click
 
@@ -25,14 +25,11 @@ Phím nào thì engine `device` chọn, xem `device.md`.
 
 ## Thêm một việc cho cử chỉ
 
-Việc đó có sẵn phím tắt thì chỉ cần đặt tên cho phím trong `namedKeys` (`app/src/shared/describe.ts`) và thêm lời ở `app/src/shared/locales/`. Không cần loại mới.
+Thêm loại vào `Intent` trong `interaction.ts` rồi typecheck dẫn qua `session.ts` tới `engines/device/controller.ts` và từng hệ điều hành. Chỗ typecheck **không** báo:
 
-Cần loại mới thì thêm vào `action` trong `app/src/shared/config.ts`, rồi typecheck dẫn qua `defaults.ts`, `interaction.ts`, `session.ts`. Hai chỗ typecheck **không** báo:
+- `EXPECTED` trong `tooling/score/acts.mjs`, và cảnh cho tay ảo trong `tooling/virtual-hand/touches.mjs`: thiếu thì bộ chấm không biết việc mới.
 
-- `run()` trong `engines/device/controller.ts`. Thiếu thì cử chỉ được nhận mà không có gì xảy ra.
-- `choices()` trong `app/src/renderer/ui/assign.ts`. Thiếu thì người dùng không có chỗ nào để chọn.
-
-Việc kéo dài tới lúc thôi cử chỉ (như giữ chuột) còn phải có trong `LASTING` của `config.ts` và nhả được trong `releaseHeld`, nếu không mất tay là kẹt.
+Việc kéo dài tới lúc thôi cử chỉ (như giữ chuột) còn phải nhả được trong `releaseHeld`, nếu không mất tay là kẹt.
 
 Riêng **khoá màn hình**: gán phím thì gọn, nhưng trên Ubuntu khoá xong app vẫn mở camera và vẫn nhận cử chỉ, vì Electron chỉ báo `lock-screen` trên Windows
 và macOS. Làm phần tự dừng trước: GNOME phát tín hiệu `ActiveChanged` ở `org.gnome.ScreenSaver` trên D-Bus session, cùng chỗ có sẵn lệnh `Lock()`.

@@ -7,15 +7,15 @@ engine, để sửa engine thì thước không xê dịch theo.
 
 | Nguồn | Tốt để | Không nói được |
 |---|---|---|
-| tay ảo: 40 cảnh qua MediaPipe thật, 3 tốc độ, 30 và 17 fps | từng ngón chạm có ra đúng một việc không, nhận trễ bao lâu | bàn tay thật của người dùng |
-| bản ghi tay thật | thao tác lọt ra, khựng, giật, cú phải làm lại | chất lượng tuyệt đối: gần hết được ghi lúc con trỏ còn theo ngón trỏ |
+| tay ảo: 120 cảnh qua MediaPipe thật, 3 tốc độ, 30 và 17 fps | từng ngón chạm có ra đúng một việc không, nhận trễ bao lâu | bàn tay thật của người dùng |
+| bản ghi tay thật, từ `2026-12-30T13-38` | việc lọt ra, con trỏ rung và lệch, từng cú khác mốc | cú nào là cố ý: chỉ 92 cú trong `score/labels.json` đã có người xem |
 
 - Một hai cú đổi trên bản ghi là bình thường. Đọc cột mất và thêm, rồi `--show` để xem từng ca trước khi kết luận.
 - Ca "thêm" chưa chắc là tốt: có thể là cú thật vừa bắt được, cũng có thể là nhầm. Nhìn đường khoảng cách ngón trong ảnh.
 - Mili giây đổi theo việc khác đang chạy trên máy. Số lượng và khoảng cách thì chạy lại vẫn ra đúng như cũ.
 - **Mỏi tay không đo được.** Các số "thoải mái" chỉ là thứ thay thế. Đổi cách dùng tay thì nhờ người dùng thử vài phút rồi hỏi.
 
-Đổi bộ thao tác mặc định thì sửa `SIGNS` trong `score/measure.mjs`, và chạy `node --test tooling/score/score.test.mjs` để chắc bộ chấm còn biết chê.
+Đổi việc của cử chỉ thì sửa `EXPECTED` trong `score/acts.mjs` và nhãn trong `score/labels.json`, và chạy `node --test tooling/score/score.test.mjs` để chắc bộ chấm còn biết chê.
 
 ## Bản ghi (`tooling/recordings/`)
 

@@ -98,7 +98,7 @@ Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một
 - **Có ánh sáng phía trước mặt.** Phòng tối thì phần lớn webcam tự chạy chậm lại và con trỏ sẽ giật. Tránh ngồi quay lưng vào cửa sổ sáng.
 - **Lòng bàn tay hướng về camera**, đừng che mặt.
 - **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây, từ đó tay chỉ cần đi trong một vùng nhỏ.
-- **Nhìn ba chấm** trên đỉnh màn hình. Trắng là app đã thấy tay, vàng là những ngón đang làm việc.
+- **Nhìn ba chấm** trên đỉnh màn hình. Trắng là app đã thấy tay, vàng là những ngón đang làm việc. Không thích thì ẩn đi trong Cài đặt.
 
 ## Riêng tư
 

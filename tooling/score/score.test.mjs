@@ -2,40 +2,31 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { GESTURES, measureMotion, measureTouches, redoneOf, TOUCHES } from './measure.mjs';
-import { loadEngine, readTouches, relaxedHand } from './replay.mjs';
+import { ACTS, measureRecordings, measureScenes, SCENES } from './acts.mjs';
+import { loadEngine, readActs } from './replay.mjs';
 
 const engine = await loadEngine(join(import.meta.dirname, '../../app/src'));
-const touches = readTouches(engine.unpackHand).filter((t) => t.slower === 1 && t.rate === 30);
-const hand = relaxedHand(engine.unpackHand);
-const rightOf = (e) => measureTouches(e, touches).filter((t) => t.result === 'đúng');
-const withPointer = (change) => ({ ...engine, profile: { ...engine.profile, pointer: { ...engine.profile.pointer, ...change } } });
+const scenes = readActs(engine.unpackHand).filter((s) => s.slower === 1 && s.rate === 30);
+const rightOf = (e) => measureScenes(e, scenes).filter((s) => s.result === 'đúng');
+const without = (act) => ({ play: (frames) => engine.play(frames).map((s) => ({ ...s, acts: s.acts.filter((a) => a !== act) })) });
 
-test('mọi cử chỉ đang bật mặc định đều được đếm', () => {
-  const used = engine.profile.mappings.filter((m) => m.enabled).flatMap((m) => m.trigger);
-  assert.deepEqual(used.filter((g) => !GESTURES.includes(g)), [], 'thêm cách nhận ra cử chỉ này vào SIGNS trong measure.mjs');
+test('mọi cảnh tay ảo đều có việc mong đợi, và cảnh nào cũng có lúc làm đúng', () => {
+  assert.deepEqual([...new Set(scenes.map((s) => s.touch))].filter((touch) => !SCENES.includes(touch)), [], 'thêm cảnh này vào EXPECTED trong acts.mjs');
+  assert.deepEqual(SCENES.filter((touch) => !rightOf(engine).some((s) => s.touch === touch)), []);
 });
 
-test('nhận ra được cú chạm của cả bốn ngón', () => {
-  const seen = new Set(rightOf(engine).map((t) => t.want));
-  assert.deepEqual(TOUCHES.filter((g) => !seen.has(g)), []);
+test('engine thôi làm một việc, hay làm thừa một việc, thì điểm giảm', () => {
+  const now = rightOf(engine).length;
+  for (const act of ['left', 'right', 'scroll', 'close']) assert.ok(rightOf(without(act)).length < now, act);
+  const noisy = { play: (frames) => engine.play(frames).map((s, i) => (i === 5 ? { ...s, acts: [...s.acts, 'left'] } : s)) };
+  assert.ok(measureScenes(noisy, scenes).every((s) => s.result !== 'đúng' || s.touch.endsWith('ndex')));
 });
 
-test('đòi chạm chặt hơn thì điểm tay ảo giảm', () => {
-  const strict = { ...engine, profile: { ...engine.profile, mappings: engine.profile.mappings.map((m) => ({ ...m, confidence: 0.9 })) } };
-  assert.ok(rightOf(strict).length < rightOf(engine).length);
-});
-
-test('giảm độ nhạy thì tay phải với xa hơn, làm mượt tối đa thì con trỏ tới nơi muộn hơn', () => {
-  const now = measureMotion(engine, hand);
-  assert.ok(measureMotion(withPointer({ sensitivity: 0.6 }), hand).width > now.width * 1.3);
-  assert.ok(measureMotion(withPointer({ smoothing: 1 }), hand).settleMs > now.settleMs);
-});
-
-test('cú chạm bị hụt rồi chạm lại thì tính là phải làm lại, còn hai cú đều được nhận thì không', () => {
-  const gaps = [0.6, 0.6, 0.4, 0.15, 0.4, 0.6, 0.6, 0.6, 0.6, 0.4, 0.1];
-  const hands = gaps.map((gap, i) => ({ t: i * 100, gaps: [gap, 1, 1, 1] }));
-  const [first, second] = [{ t: 300, gesture: 'Finger_Index' }, { t: 1000, gesture: 'Finger_Index' }];
-  assert.deepEqual(redoneOf([second], hands), [true]);
-  assert.deepEqual(redoneOf([first, second], hands), [false, false]);
+test('việc xảy ra ngay trước khi tay rời khung hình là việc lọt ra', () => {
+  const hand = scenes[0].frames[0].hands[0];
+  const frames = Array.from({ length: 60 }, (_, i) => ({ t: i * 100, s: i / 10, aspect: 16 / 9, hands: i < 20 ? [hand] : [] }));
+  const actAt = (n) => ({ play: () => frames.map((f, i) => ({ t: f.t, acts: i === n ? ['left'] : [] })) });
+  const leaks = (n) => measureRecordings(actAt(n), [{ name: '', frames }]).leaks;
+  assert.deepEqual([leaks(18), leaks(5)], [[1], [0]]);
+  assert.ok(ACTS.includes('left'));
 });

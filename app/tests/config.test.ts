@@ -5,14 +5,14 @@ const RANGE: Range = { right: { x: 1.4, y: 0.1 }, down: { x: -0.1, y: 0.8 }, res
 const parse = (change: object) => configSchema.safeParse({ ...defaultConfig(), ...change });
 
 describe('[D1] cấu hình bản 6', () => {
-  it('mặc định: tiếng Việt, tay phải, tốc độ 1, màn chính, camera mặc định, chưa đo tầm tay', () => {
-    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, range: null });
+  it('mặc định: tiếng Việt, tay phải, tốc độ 1, màn chính, camera mặc định, hiện ba chấm, chưa đo tầm tay', () => {
+    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, showHud: true, range: null });
     expect(configSchema.parse({ version: CONFIG_VERSION })).toEqual(defaultConfig());
   });
 
   it('nhận giá trị ở hai đầu, chặn giá trị ngoài khoảng và bản khác', () => {
     for (const speed of [SPEED.min, SPEED.max]) expect(parse({ speed }).success, `${speed}`).toBe(true);
-    for (const bad of [{ speed: SPEED.min - 0.1 }, { speed: SPEED.max + 0.1 }, { hand: 'any' }, { language: 'fr' }, { displayId: 'x'.repeat(201) }, { cameraId: 3 }, { version: CONFIG_VERSION - 1 }]) {
+    for (const bad of [{ speed: SPEED.min - 0.1 }, { speed: SPEED.max + 0.1 }, { hand: 'any' }, { language: 'fr' }, { displayId: 'x'.repeat(201) }, { cameraId: 3 }, { showHud: 'no' }, { version: CONFIG_VERSION - 1 }]) {
       expect(parse(bad).success, JSON.stringify(bad)).toBe(false);
     }
   });

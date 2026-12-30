@@ -1,8 +1,6 @@
-// Tài liệu còn khớp code không: file và hằng số nhắc tới có thật, bảng cử chỉ và điểm dẫn con trỏ trong README đúng với bộ mặc định. Chạy: node tooling/check.mjs
+// Tài liệu còn khớp code không: file, hằng số và hàm nhắc tới có thật. Chạy: node tooling/check.mjs
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
-import { loadModule } from './score/replay.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 /** Chỉ có trên máy đang dùng, máy mới chưa có. */
@@ -27,27 +25,8 @@ function missingIn(doc) {
   return [...paths.filter((path) => !isFile(path)), ...symbols.filter((symbol) => !words.has(symbol))].map((name) => `${doc}: không thấy ${name}`);
 }
 
-const flatten = (node, prefix = '') => Object.entries(node).flatMap(([key, value]) => (typeof value === 'string' ? [[prefix + key, value]] : flatten(value, `${prefix}${key}.`)));
-const rowsOf = (table) => table.trim().split('\n').map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
-
-async function wrongDefaults() {
-  const [{ createProfiles }, { describeAction }] = await Promise.all(['shared/defaults.ts', 'shared/describe.ts'].map((path) => loadModule(join(ROOT, 'app/src'), path)));
-  const text = Object.fromEntries(flatten(JSON.parse(read('app/src/shared/locales/vi.json'))));
-  const say = (mapping) => { const [key, params = {}] = describeAction(mapping, 'linux'); return text[key].replace(/\{(\w+)\}/g, (_, name) => params[name]); };
-  const tables = [...read('README.md').matchAll(/(?:^\|.*\n)+/gm)].map(([table]) => rowsOf(table));
-  const profiles = createProfiles('linux');
-  const point = `${text[`point.${profiles[0].pointer.point}`]} (mặc định)`;
-  const wrongPoint = read('README.md').includes(point) ? [] : [`README.md: con trỏ mặc định phải là "${point}"`];
-  return wrongPoint.concat(profiles.flatMap(({ kind, name, mappings }) => {
-    const title = kind === 'airMouse' ? 'Việc' : name;
-    const [header, , ...rows] = tables.find(([first]) => first[0] === 'Cử chỉ' && first.includes(title)) ?? [[]];
-    const written = Object.fromEntries(rows.map((row) => [row[0], row[header.indexOf(title)]]).filter(([, does]) => does));
-    const actual = Object.fromEntries(mappings.filter((m) => m.enabled).map((m) => [m.trigger.map((g) => text[`gesture.${g}`]).join(', '), say(m)]));
-    return isDeepStrictEqual(written, actual) ? [] : [`README.md: bảng ${name} khác mặc định. Đúng ra là:\n${Object.entries(actual).map((pair) => `  ${pair.join(': ')}`).join('\n')}`];
-  }));
-}
-
-const docs = ['CLAUDE.md', 'README.md', ...readdirSync(join(ROOT, 'knowledge')).map((file) => `knowledge/${file}`)];
-const problems = [...docs.flatMap(missingIn), ...(await wrongDefaults())];
+// decisions.md là nhật ký: tên cũ trong đó là đúng.
+const docs = ['CLAUDE.md', 'README.md', 'README.vi.md', ...readdirSync(join(ROOT, 'knowledge')).filter((file) => file !== 'decisions.md').map((file) => `knowledge/${file}`)];
+const problems = docs.flatMap(missingIn);
 console.log(problems.join('\n') || `Khớp: ${docs.length} tài liệu`);
 process.exitCode = problems.length > 0 ? 1 : 0;

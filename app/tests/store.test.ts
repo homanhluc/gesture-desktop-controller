@@ -50,7 +50,7 @@ const upgrade = (raw: object) => {
   writeFileSync(file, JSON.stringify(raw));
   return loadConfig(file);
 };
-const KEPT = { version: CONFIG_VERSION, language: 'en', hand: 'left', cameraId: 'cam-1', displayId: 'DP-1' };
+const KEPT = { version: CONFIG_VERSION, language: 'en', hand: 'left', showHud: true, cameraId: 'cam-1', displayId: 'DP-1' };
 
 describe('nâng cấp cấu hình cũ', () => {
   it.each([

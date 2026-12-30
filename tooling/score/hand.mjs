@@ -4,8 +4,8 @@ const [WRIST, THUMB] = [0, 4];
 const FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]];
 /** Cổ tay và bốn gốc ngón: phần không nhúc nhích khi chỉ các ngón cử động. */
 const RIGID = [0, 5, 9, 13, 17];
-/** Việc của từng ngón, theo thứ tự trên. */
-export const TOUCHES = ['Finger_Index', 'Finger_Middle', 'Finger_Ring', 'Finger_Pinky'];
+/** Những ngón có việc khi chạm ngón cái, theo thứ tự trên. */
+export const TOUCHES = ['trỏ', 'giữa'];
 
 export const flat = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const deep = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);

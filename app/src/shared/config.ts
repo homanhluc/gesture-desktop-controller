@@ -43,6 +43,8 @@ export const configSchema = z.object({
   displayId: z.string().max(200).nullable().default(null),
   /** Camera được dùng, null là camera mặc định của máy. */
   cameraId: z.string().max(200).nullable().default(null),
+  /** Hiện ba chấm trạng thái trên đỉnh màn hình lúc điều khiển. */
+  showHud: z.boolean().default(true),
   /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
   range: range.nullable().default(null),
 });

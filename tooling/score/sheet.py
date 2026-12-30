@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 COLUMNS, WIDTH, HEIGHT = 4, 380, 170
 FINGERS = [('trỏ', '#d62728'), ('giữa', '#1f77b4'), ('áp út', '#2ca02c'), ('út', '#9467bd')]
-PHASES = {'move': '#dddddd', 'pressed': '#d62728', 'dragging': '#8c1a1b', 'switching': '#2ca02c', 'scrolling': '#ff9900', 'paused': '#111111'}
+PHASES = {'move': '#dddddd', 'pressed': '#d62728', 'dragging': '#8c1a1b', 'scrolling': '#ff9900', 'paused': '#111111'}
 
 data = json.load(sys.stdin)
 cells, axis = data['cells'], data['axis']
@@ -18,7 +18,7 @@ except OSError:
 x = 6
 for name, color in FINGERS:
     draw.text((x, 2), f'{axis["name"]} {name}', fill=color, font=font); x += 110
-draw.text((x, 2), 'vạch trên: bản nay, vạch dưới: bản mốc (đỏ nhấn, xanh lá đổi app, cam cuộn). Đường xám ngang: ' + axis['note'], fill='black', font=font)
+draw.text((x, 2), 'vạch trên: bản nay, vạch dưới: bản mốc (đỏ nhấn hoặc chụm, cam cuộn). Đường xám ngang: ' + axis['note'], fill='black', font=font)
 
 for n, cell in enumerate(cells):
     left, top = n % COLUMNS * WIDTH, n // COLUMNS * HEIGHT + 18

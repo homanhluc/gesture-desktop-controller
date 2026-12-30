@@ -62,6 +62,7 @@ export function Settings() {
       </div>
       <Row label={t('settings.hand')}><Segmented label={t('settings.hand')} value={config.hand} options={[['left', t('settings.left')], ['right', t('settings.right')]]} onChange={(hand) => update({ hand })} /></Row>
       <Row label={t('settings.language')}><Segmented label={t('settings.language')} value={config.language} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} onChange={(language) => update({ language })} /></Row>
+      <Row label={t('settings.hud')}><Segmented label={t('settings.hud')} value={config.showHud ? 'on' : 'off'} options={[['on', t('settings.shown')], ['off', t('settings.hidden')]]} onChange={(shown) => update({ showHud: shown === 'on' })} /></Row>
       {screens.length > 1 && (
         <Choice label={t('settings.display')} value={config.displayId} options={screens.map((d) => (d.isPrimary ? ['', t('settings.primary', { name: d.name })] : [d.id, d.name]))} onChange={(displayId) => update({ displayId })} />
       )}

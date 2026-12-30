@@ -100,7 +100,7 @@ It pulls the new code, then installs and builds it. If you changed a file that t
 - **Light your hand from the front.** In a dark room most webcams slow down and the pointer gets choppy. Avoid a bright window behind you.
 - **Keep your palm facing the camera** and out of the way of your face.
 - **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds, and your hand then stays inside a small area.
-- **Watch the three dots** at the top of the screen. White means the app sees your hand, yellow shows the fingers it is acting on.
+- **Watch the three dots** at the top of the screen. White means the app sees your hand, yellow shows the fingers it is acting on. You can hide them in Settings.
 
 ## Privacy
 

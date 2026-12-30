@@ -2,173 +2,109 @@
 // Dùng: node tooling/analyze.mjs [file.jsonl.gz ...]   (không nêu file thì lấy lần ghi mới nhất)
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadModule, readEntries } from './score/replay.mjs';
+import { percentile, readHand } from './score/hand.mjs';
+import { closingsOf } from './score/presses.mjs';
+import { actsOf, habitsOf, loadModule, readEntries } from './score/replay.mjs';
 
 const HERE = import.meta.dirname;
-const [{ initialSession, stepSession }, { choose: chooseFinger, begin: readClosing }, { closeness, extractFeatures, mean }, { unpackHand }, { activeProfile }, { createProfiles }, { FINGERS: TOUCHES }, { translate }] = await Promise.all(
-  ['engines/session.ts', 'engines/gesture/touch.ts', 'engines/gesture/landmarks.ts', 'shared/recording.ts', 'shared/config.ts', 'shared/defaults.ts', 'shared/gestures.ts', 'shared/i18n.ts'].map((path) => loadModule(join(HERE, '../app/src'), path)),
-);
+const [{ initialSession, stepSession }, { unpackHand }, touch] = await Promise.all(['engines/session.ts', 'shared/recording.ts', 'engines/gesture/touch.ts'].map((path) => loadModule(join(HERE, '../app/src'), path)));
 
-const FINGERS = ['trỏ', 'giữa', 'áp út', 'út'];
-/** Từ bản cấu hình này tay thả lỏng và chạm ngón vào ngón cái, nên phát lại được bằng đúng cấu hình lúc ghi. */
-const RELAXED_VERSION = 3;
-/** Ngón đã khép tới mức này, sát dưới ngưỡng mặc định, mà app không nhận là chạm thì coi là hụt. */
-const NEAR_TOUCH = 0.45;
-/** Khép lại ít hơn mức này là tay nhúc nhích, không phải định chạm. */
-const MIN_DROP = 0.15;
-const NEAR_MS = 400;
-/** Khép vào rồi thành nắm tay hoặc giơ hai ngón ngay sau đó thì không phải định chạm. */
-const NEXT_SHAPE_MS = 300;
-const PATH_MS = 1000;
-const SPEED_WINDOW_MS = 100;
 const DROPOUT_MS = 1000;
 const JUMP_PX = 500;
 const SLOW_MS = 150;
 /** Mỗi khung hình mất hơn mức này thì người dùng thấy app đứng hẳn, không còn là chậm. */
 const FREEZE_MS = 1000;
+/** Khung hình cách nhau hơn mức này là engine đã khởi động lại hoặc máy đứng. */
+const BREAK_MS = 1000;
+/** Ngón tới sát thế này là đã chạm, dù engine có nhận hay không. */
+const TOUCHING = 0.22;
 const MARK_LOOKBACK_MS = 6000;
-/** Số khung hình sau khi con trỏ ngừng dùng để đoán nguyên nhân: cú chạm và mất tay lộ ra trễ vài khung. */
-const STOP_WINDOW = 6;
-const MAX_LISTED = 14;
+const MAX_LISTED = 20;
 
-const percentile = (values, p) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))] ?? 0;
+const NAMES = { left: 'bấm trái', double: 'bấm đúp', right: 'bấm phải', scroll: 'cuộn', apps: 'mở chọn ứng dụng', close: 'đóng ứng dụng', other: 'việc của bản cũ' };
+const TOUCH_NAMES = { index: 'chạm ngón trỏ', middle: 'chạm ngón giữa', both: 'chụm ba ngón' };
 const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
-const SWITCHER = { open: 'mở bảng chọn ứng dụng', next: 'sang ứng dụng kế', previous: 'về ứng dụng trước', close: 'chọn ứng dụng' };
-function nameOf(c) {
-  switch (c.type) {
-    case 'button': return `${c.button}${c.clicks === 2 ? ' đúp' : ''} ${c.isDown ? 'xuống' : 'lên'}`;
-    case 'keys': return `phím ${c.keys}`;
-    case 'media': return `media ${c.key}`;
-    case 'switchApp': return SWITCHER[c.step];
-    default: return c.type;
-  }
-}
+const share = (part, all) => `${((part.length * 100) / Math.max(1, all.length)).toFixed(0)}%`;
 const isControlling = (f) => f.mode === 'on' || f.mode === 'test';
-const isSteering = (f) => f.phase === 'move' || f.phase === 'dragging';
 const isFrozen = (f) => f?.latencyMs > FREEZE_MS;
-const isAct = (c) => c.type !== 'move' && c.type !== 'scroll';
-const countText = (texts) => [...Map.groupBy(texts, (t) => t)].sort((a, b) => b[1].length - a[1].length).map(([text, all]) => `${text} ×${all.length}`).join(', ');
 
-/** Trước cấu hình bản 5 chỉ có kiểu chạm vào ngón cái, và các ngón mang tên khác. */
-const FLICK_VERSION = 5;
-const OLD_FINGERS = { Pinch: 'Finger_Index', Pinch_Middle: 'Finger_Middle', Pinch_Ring: 'Finger_Ring', Pinch_Pinky: 'Finger_Pinky' };
-
-/** Bản cũ dùng cử chỉ khác và con trỏ theo đầu ngón trỏ, nên lấy cử chỉ và điểm tracking mặc định bây giờ, bỏ hiệu chỉnh. */
-function modernize(config) {
-  if (config.version >= FLICK_VERSION) return config;
-  if (config.version >= RELAXED_VERSION) return { ...config, profiles: config.profiles.map((p) => ({ ...p, fingers: 'touch', mappings: p.mappings.map((m) => ({ ...m, trigger: m.trigger.map((g) => OLD_FINGERS[g] ?? g) })) })) };
-  const now = createProfiles();
-  return { ...config, calibrations: [], profiles: config.profiles.map((p) => ({ ...p, fingers: now[0].fingers, pointer: { ...p.pointer, point: now[0].pointer.point }, mappings: now.find((n) => n.id === p.id)?.mappings ?? [] })) };
+/** Gắn cấu hình, bố cục màn hình và chế độ đang có hiệu lực vào từng khung hình. `s` là mili giây từ đầu file. */
+function framesOf(entries) {
+  let [habits, displays, mode, camera] = [null, [], 'off', null];
+  return entries.flatMap((e) => {
+    if (e.type === 'start' || e.type === 'config') habits = habitsOf(e.config);
+    if (e.type === 'start' || e.type === 'displays') displays = e.displays;
+    if (e.type === 'mode') mode = e.mode;
+    if (e.type === 'camera') camera = e;
+    return e.type === 'frame' ? [{ ...e, s: e.at - entries[0].at, habits, displays, mode, camera, hands: e.hands.map(unpackHand) }] : [];
+  });
 }
 
-/** Gắn cấu hình, bố cục màn hình và chế độ đang có hiệu lực vào từng khung hình. */
-function* frames(entries) {
-  let [config, displays, mode, camera] = [null, [], 'off', null];
-  for (const e of entries) {
-    if (e.type === 'start') [config, displays] = [modernize(e.config), e.displays];
-    else if (e.type === 'config') config = modernize(e.config);
-    else if (e.type === 'displays') displays = e.displays;
-    else if (e.type === 'mode') mode = e.mode;
-    else if (e.type === 'camera') camera = e;
-    else if (e.type === 'frame') yield { ...e, config, displays, mode, camera, hands: e.hands.map(unpackHand) };
-  }
-}
+/** Việc ở từng khung hình. Một lần cuộn là nhiều lệnh nhỏ liền nhau: chỉ tính lúc bắt đầu. */
+const withActs = (list) => list.map((f, i) => {
+  const isScroll = (x) => x?.commands.some((c) => c.type === 'scroll');
+  return { ...f, acts: [...actsOf(f.commands), ...(isScroll(f) && !isScroll(list[i - 1]) ? ['scroll'] : [])] };
+});
 
 /** Cùng những khung hình đó, nhưng phản ứng là của engine hiện tại. */
 function replay(list) {
-  let state = initialSession();
-  let last = -Infinity;
-  return list.map((f) => {
-    if (f.t < last) state = initialSession();
+  let [state, last] = [initialSession(), -Infinity];
+  return withActs(list.map((f) => {
+    if (f.t < last || f.t - last > BREAK_MS) state = initialSession();
     last = f.t;
-    const result = stepSession(state, f.hands, f.t, {
-      profile: activeProfile(f.config), displays: f.displays, calibrations: f.config.calibrations, displaySensitivity: f.config.displaySensitivity,
-      hand: f.config.hand, aspect: f.aspect, isPaused: !isControlling(f),
-    });
+    const { side, range } = f.habits;
+    const result = stepSession(state, f.hands, f.t, { config: { hand: side, speed: 1, displayId: null, range }, displays: f.displays, aspect: f.aspect, isPaused: !isControlling(f) });
     state = result.state;
-    return { ...f, phase: result.view.phase, label: result.view.label, cursor: state.cursor.position, commands: result.commands };
-  });
+    return { ...f, phase: result.view.phase, touch: result.view.touch, cursor: state.cursor.position, commands: result.commands, gesture: state.gesture, contact: state.interaction.contact };
+  }));
 }
 
-/** Thế tay có nghĩa riêng nên không dẫn con trỏ. Để dư so với ngưỡng của engine, vì chỉ dùng khi đã biết con trỏ ngừng. */
-function shapeOf({ poses, reaches }) {
-  if (poses.Victory > 0.35) return 'giơ hai ngón';
-  if (Math.max(...reaches) < 1) return 'nắm tay';
-  return mean(reaches) > 1.2 || poses.Open_Palm > 0.6 ? 'xoè thẳng bàn tay' : null;
+/** Vì sao engine cho rằng cú chạm này không cố ý. */
+function whyDropped({ gesture: { hand, trail, resting } }, name) {
+  if (!hand) return 'mất dấu tay';
+  if (resting.isOn) return hand.isRaised ? 'tay đang nắm lại' : 'bàn tay buông thõng';
+  if (touch.isLyingFlat(hand)) return 'bàn tay nằm ngang về phía camera';
+  if (touch.isRolling(hand, trail)) return 'cổ tay đang lật';
+  if (name === 'both' && touch.isCurled(hand)) return 'các ngón đang co';
+  if (touch.isRushing(hand, trail)) return 'cả bàn tay đang đi nhanh';
+  return name === 'middle' ? 'giữ quá lâu hoặc tay dời đi' : 'không rõ';
 }
 
-/** Tốc độ của một điểm trên tay ở cuối đoạn, theo lòng bàn tay mỗi giây. */
-function speedAt(path, pointOf) {
-  const to = path.at(-1);
-  const from = path.findLast((p) => to.t - p.t >= SPEED_WINDOW_MS) ?? path[0];
-  const [a, b, palm] = [pointOf(from.hand), pointOf(to.hand), to.hand.palm];
-  return Math.hypot((b.x - a.x) / palm.x, (b.y - a.y) / palm.y) / (Math.max(to.t - from.t, 1) / 1000);
-}
-
-/** Đoạn đường vừa qua của các ngón, đúng dạng engine nhớ. `change` để thử thay độ duỗi của từng ngón. */
-const traceOf = (path, change = (reach) => reach) => path.map(({ t, hand }) => ({ t, signals: hand.gaps, reaches: hand.reaches.map(change) }));
-
-/**
- * Vì sao ngón đó đã tới sát ngón cái mà app không nhận là chạm. `path` là một giây cuối, kết thúc ở lúc gần nhất.
- * Bỏ từng điều kiện một rồi hỏi lại chính engine: bỏ điều kiện nào mà thành chạm thì lý do là điều kiện đó.
- */
-function whyMissed(path, finger, usable, confidence) {
-  const { hand } = path.at(-1);
-  const isClosing = (trace, motion) => readClosing(trace, finger, motion, null) !== null;
-  const motion = { speed: speedAt(path, (h) => h.tips), palmSpeed: speedAt(path, (h) => h.points.palm) };
-  if (chooseFinger(traceOf(path), usable) === null) return chooseFinger(traceOf(path, () => 1), usable) === null ? 'ngón khác cũng đang sát ngón cái' : 'các ngón khác cũng đang co';
-  if (!isClosing(traceOf(path), motion)) {
-    if (isClosing(traceOf(path), { speed: 0, palmSpeed: 0 })) return 'tay đang di nhanh';
-    if (isClosing(traceOf(path, (r, i) => (i === finger ? r : 1)), motion)) return 'ngón khác cùng co duỗi theo';
-    return isClosing(traceOf(path, (r, i) => (i === finger ? 1.2 : r)), motion) ? 'ngón đã co sẵn trước khi khép' : 'khép quá chậm hoặc chưa tách hẳn ra trước đó';
+/** Những cú engine nhận là chạm rồi bỏ, không ra việc gì. Chụm ba rồi thả sớm thì vốn không có việc. */
+function droppedTouches(now) {
+  const found = [];
+  let current = null;
+  for (const [i, f] of now.entries()) {
+    const isSame = f.contact && current?.since === f.contact.since;
+    if (current && !isSame && current.why && !current.hasActed && !f.acts.length) found.push({ s: current.s, text: `${TOUCH_NAMES[current.touch]} nhưng bị bỏ: ${current.why}` });
+    if (!f.contact) current = null;
+    else if (!isSame) current = { since: f.contact.since, s: f.s, touch: f.contact.touch, why: null, hasActed: false };
+    if (!current) continue;
+    if (f.contact.stage === 'done' && now[i - 1]?.contact?.stage !== 'done' && !f.acts.length) current.why ??= whyDropped(f, f.touch);
+    current.hasActed ||= f.acts.length > 0;
+    current.touch = f.contact.touch;
   }
-  if (closeness(hand.gaps[finger]) < confidence) return 'chưa đủ sát';
-  return hand.touches[finger] < confidence ? 'đầu ngón cuộn quá sâu' : 'chạm quá nhanh hoặc sát ngay cú trước';
+  return found;
 }
 
-/** Những lần một ngón tách ra rồi khép tới sát ngón cái mà không có thao tác nào. */
-function* nearTouches(live) {
-  const list = live.map((f) => ({ t: f.t, at: f.at, frame: f, hand: f.hands[0] && extractFeatures(f.hands[0], f.aspect) }));
-  const lastSecond = (i) => list.slice(0, i + 1).filter((p) => p.hand && list[i].at - p.at <= PATH_MS);
-  const nearest = list.map(({ hand, frame }, i) => {
-    if (!hand || activeProfile(frame.config).fingers === 'flick') return null;
-    const mapped = TOUCHES.map((g) => activeProfile(frame.config).mappings.find((m) => m.enabled && m.trigger.includes(g)));
-    const usable = [0, 1, 2, 3].filter((n) => mapped[n]);
-    if (!usable.some((n) => closeness(hand.gaps[n]) > NEAR_TOUCH)) return null;
-    const finger = chooseFinger(traceOf(lastSecond(i)), usable) ?? usable.toSorted((a, b) => hand.gaps[a] - hand.gaps[b])[0];
-    return closeness(hand.gaps[finger]) > NEAR_TOUCH ? { finger, usable, gap: hand.gaps[finger], confidence: mapped[finger].confidence } : null;
-  });
-  for (let i = 0; i < list.length; i++) {
-    if (!nearest[i]) continue;
-    let [best, end] = [i, i];
-    while (nearest[end + 1]) if (nearest[++end].gap < nearest[best].gap) best = end;
-    const [first, { finger, usable, gap, confidence }] = [i, nearest[best]];
-    i = end;
-    const path = lastSecond(best);
-    const near = list.filter((p) => p.at >= list[first].at - NEAR_MS && p.at <= list[end].at + NEAR_MS);
-    if (near.some(({ frame }) => frame.phase === 'scrolling' || frame.commands.some(isAct))) continue;
-    const becomesShape = near.some((p) => p.hand && p.t >= list[best].t && p.t - list[best].t <= NEXT_SHAPE_MS && shapeOf(p.hand));
-    if (becomesShape || !path.some(({ hand }) => hand.gaps[finger] > gap + MIN_DROP)) continue;
-    yield { frame: list[best].frame, gap, text: `ngón ${FINGERS[finger]} tới sát ngón cái (cách ${gap.toFixed(2)}) mà không nhận: ${whyMissed(path, finger, usable, confidence)}` };
-  }
+/** Những lần ngón đã tới sát ngón cái mà engine không nhận là chạm. */
+function missedTouches(now) {
+  const hands = now.map(readHand);
+  return closingsOf(hands)
+    .filter(({ to, depth }) => depth <= TOUCHING && isControlling(now[to]) && now.slice(Math.max(0, to - 5), to + 6).every((f) => f.touch === null))
+    .map(({ to, kind, depth }) => ({ s: now[to].s, text: `ngón ${['trỏ', 'giữa'][kind]} tới sát ngón cái (cách ${depth.toFixed(2)}, duỗi ${hands[to].reaches[kind].toFixed(2)}) mà không nhận` }));
 }
 
-/** Trên đường tới ngón xa hơn, ngón cái lướt sát các ngón gần: cùng một cú hụt nên chỉ giữ lần sát nhất. */
-function missedTouches(live) {
-  const near = [...nearTouches(live)];
-  return near.filter((n) => !near.some((o) => o.gap < n.gap && Math.abs(o.frame.at - n.frame.at) <= NEAR_MS));
-}
-
-function findMoments(list, start) {
-  const moments = [];
-  const add = (f, text) => moments.push({ at: f.at - start, text });
-  const live = list.filter(isControlling);
+function troubles(list) {
+  const found = [];
+  const add = (f, text) => found.push({ s: f.s, text });
   let gone = null;
-  live.forEach((f, i) => {
-    const previous = live[i - 1];
+  list.forEach((f, i) => {
+    const previous = list[i - 1];
+    if (!isControlling(f)) { gone = null; return; }
     if (isFrozen(f) && !isFrozen(previous)) {
-      const next = live.findIndex((x, n) => n > i && !isFrozen(x));
-      add(f, `đứng hình ${((live.at(next < 0 ? -1 : next - 1).at - (previous ?? f).at) / 1000).toFixed(1)} giây`);
+      const next = list.findIndex((x, n) => n > i && !isFrozen(x));
+      add(f, `đứng hình ${((list.at(next < 0 ? -1 : next - 1).s - (previous ?? f).s) / 1000).toFixed(1)} giây`);
     } else if (!isFrozen(f) && f.latencyMs > SLOW_MS) add(f, `xử lý chậm ${f.latencyMs} ms`);
     if (previous?.cursor && f.cursor && f.phase === 'move' && previous.phase === 'move') {
       const jump = Math.hypot(f.cursor.x - previous.cursor.x, f.cursor.y - previous.cursor.y);
@@ -176,91 +112,61 @@ function findMoments(list, start) {
     }
     if (f.hands.length === 0) gone ??= previous ?? f;
     else if (gone) {
-      if (f.at - gone.at < DROPOUT_MS && f.at - gone.at > 120) add(f, `mất dấu tay ${f.at - gone.at} ms rồi thấy lại`);
+      if (f.s - gone.s < DROPOUT_MS && f.s - gone.s > 120) add(f, `mất dấu tay ${f.s - gone.s} ms rồi thấy lại`);
       gone = null;
     }
   });
-  for (const { frame, text } of missedTouches(live)) add(frame, text);
-  return moments;
+  return found;
 }
 
-/** Con trỏ nằm sát mép màn nó đang ở. */
-const isAtEdge = ({ cursor: p, displays }) => p !== null && displays.some(({ pixels: d }) => {
-  const [x, y] = [p.x - d.x, p.y - d.y];
-  return x >= 0 && y >= 0 && x < d.width && y < d.height && (x <= 1 || y <= 1 || x >= d.width - 2 || y >= d.height - 2);
-});
-
-const isButtonUp = (c) => c.type === 'button' && !c.isDown;
-
-/** Vì sao con trỏ ngừng đi theo tay ở khung hình thứ i. null là vừa thả nút sau khi kéo: chỉ nghỉ một khung hình rồi đi tiếp. */
-function whyStopped(list, i) {
-  const next = list.slice(i, i + STOP_WINDOW);
-  const finger = next.map((f) => TOUCHES.indexOf(f.label)).find((n) => n >= 0);
-  if (finger !== undefined) return `chạm ngón ${FINGERS[finger]}`;
-  if (next.some((f) => f.hands.length === 0)) return 'mất dấu tay';
-  const hand = extractFeatures(list[i].hands[0], list[i].aspect);
-  const { x, y } = hand.points.palm;
-  if (!hand.canPoint) return Math.min(x, y) < 0 || Math.max(x, y) > 1 ? 'bàn tay ra ngoài khung hình' : 'bàn tay buông thõng';
-  return shapeOf(hand) ?? (list[i].commands.some(isButtonUp) ? null : 'lý do khác');
-}
-
-function describePointer(list) {
-  const live = list.filter(isControlling);
-  const steering = live.filter(isSteering);
-  if (steering.length === 0) return 'Con trỏ chưa di chuyển lần nào.';
-  const share = (part, all) => `${((part.length * 100) / Math.max(1, all.length)).toFixed(0)}%`;
-  const reasons = live.flatMap((f, i) => (i > 0 && isSteering(live[i - 1]) && !isSteering(f) ? [whyStopped(live, i)] : [])).filter(Boolean);
-  const points = new Set(steering.map((f) => translate('vi', `point.${activeProfile(f.config).pointer.point}`)));
-  return `Con trỏ theo ${[...points].join(', ')}: di chuyển ${share(steering, live.filter((f) => f.hands.length > 0))} thời gian thấy tay, nằm sát mép ${share(steering.filter(isAtEdge), steering)}, ngừng ${reasons.length} lần${reasons.length ? ` (${countText(reasons)})` : ''}`;
-}
+const actEvents = (list) => list.flatMap((f) => f.acts.map((act) => ({ s: f.s, text: NAMES[act] ?? act })));
+const countText = (texts) => [...Map.groupBy(texts, (t) => t)].sort((a, b) => b[1].length - a[1].length).map(([text, all]) => `${text} ×${all.length}`).join(', ') || 'không có';
 
 /** Lúc bấm "Vừa bị sai" mà điều khiển đã tắt thì lỗi nằm trước lúc tắt, không phải ngay trước lúc bấm. */
-function lastControlled(list, at) {
-  const f = list.findLast((x) => x.at <= at && isControlling(x));
-  return f && at - f.at > DROPOUT_MS ? f.at : at;
+function lastControlled(list, s) {
+  const f = list.findLast((x) => x.s <= s && isControlling(x));
+  return f && s - f.s > DROPOUT_MS ? f.s : s;
 }
 
-const actsOf = (f) => f.commands.filter(isAct).map(nameOf).join();
-
-function compare(recorded, now, start) {
-  const changed = recorded.flatMap((f, i) => (actsOf(f) === actsOf(now[i]) ? [] : [i]));
+function compare(recorded, now) {
+  const text = (f) => f.acts.map((a) => NAMES[a] ?? a).join(' + ');
+  const changed = recorded.flatMap((f, i) => (text(f) === text(now[i]) ? [] : [i]));
   if (changed.length === 0) return 'Engine hiện tại cho đúng kết quả như lúc ghi.';
-  const first = changed[0];
-  return `Engine hiện tại khác lúc ghi ở ${changed.length} khung hình, đầu tiên lúc ${clock(recorded[first].at - start)}: lúc ghi [${actsOf(recorded[first])}], bây giờ [${actsOf(now[first])}]`;
+  const [i] = changed;
+  return `Engine hiện tại khác lúc ghi ở ${changed.length} khung hình, đầu tiên lúc ${clock(recorded[i].s)}: lúc ghi [${text(recorded[i])}], bây giờ [${text(now[i])}].`;
+}
+
+function printMoments(moments) {
+  const kinds = Map.groupBy(moments, (m) => m.text.replace(/[\d.]+/g, 'N'));
+  if (moments.length > 0) console.log(`Chỗ đáng ngờ: ${moments.length}`);
+  for (const [, all] of [...kinds].sort((a, b) => b[1].length - a[1].length)) console.log(`   ×${all.length}  ${all[0].text}  (${all.slice(0, 5).map((m) => clock(m.s)).join(', ')}${all.length > 5 ? '…' : ''})`);
+}
+
+function printMark(s, list, events) {
+  const at = lastControlled(list, s);
+  console.log(`Bạn đánh dấu sai lúc ${clock(s)}${at === s ? '' : `, khi điều khiển đã tắt; tắt lúc ${clock(at)}`}. Trước đó:`);
+  const before = events.filter((m) => m.s <= at && at - m.s <= MARK_LOOKBACK_MS).sort((a, b) => a.s - b.s).slice(-MAX_LISTED);
+  for (const m of before) console.log(`   ${clock(m.s)}  ${m.text}`);
+  if (before.length === 0) console.log('   không có thao tác nào, có thể app đã bỏ lỡ cử chỉ của bạn');
 }
 
 async function report(file) {
   const entries = await readEntries(file);
-  const start = entries[0]?.at ?? 0;
-  const recorded = [...frames(entries)];
+  const list = withActs(framesOf(entries));
   console.log(`\n── ${file}`);
-  if (recorded.length === 0) return console.log('Chưa có khung hình nào: camera chưa được bật trong lần chạy này.');
-  const isOld = entries.some((e) => e.config && e.config.version < RELAXED_VERSION);
-  const now = replay(recorded);
-  const list = isOld ? now : recorded;
-  const withHand = list.filter((f) => f.hands.length > 0);
-  const gaps = list.slice(1).map((f, i) => f.t - list[i].t).filter((d) => d > 0 && d < 1000);
-  const acts = list.flatMap((f) => f.commands.filter(isAct).filter((c) => c.type !== 'button' || c.isDown).map((c) => ({ at: f.at - start, text: nameOf(c) })));
-  const camera = list.at(-1).camera;
-  console.log(`Camera ${camera?.width}×${camera?.height}, ${list.length} khung hình trong ${clock(list.at(-1).at - list[0].at)}, thấy tay ${((withHand.length * 100) / list.length).toFixed(0)}%`);
-  console.log(`Nhịp ${gaps.length > 0 ? (1000 / percentile(gaps, 0.5)).toFixed(0) : '?'} fps, nhận diện ${percentile(list.map((f) => f.inferenceMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.inferenceMs), 0.95)}), trễ xử lý ${percentile(list.map((f) => f.latencyMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.latencyMs), 0.95)})`);
-  if (isOld) console.log('Ghi bằng bản cũ, lúc con trỏ còn theo ngón trỏ. Phần dưới là phản ứng của engine hiện tại với đúng những khung hình đó.');
-  console.log(describePointer(list));
-  console.log(`Thao tác ${isOld ? 'sẽ gửi' : 'đã gửi'}: ${countText(acts.map((a) => a.text)) || 'không có'}`);
-
-  const moments = findMoments(list, start);
-  const kinds = Map.groupBy(moments, (m) => m.text.replace(/[\d.]+/g, 'N'));
-  if (moments.length > 0) console.log(`Chỗ đáng ngờ: ${moments.length}`);
-  for (const [, all] of [...kinds].sort((a, b) => b[1].length - a[1].length)) console.log(`   ×${all.length}  ${all[0].text}  (${all.slice(0, 5).map((m) => clock(m.at)).join(', ')}${all.length > 5 ? '…' : ''})`);
-
-  for (const mark of entries.filter((e) => e.type === 'mark')) {
-    const at = lastControlled(list, mark.at) - start;
-    console.log(at === mark.at - start ? `Bạn đánh dấu sai lúc ${clock(at)}. Trước đó:` : `Bạn đánh dấu sai lúc ${clock(mark.at - start)}, khi điều khiển đã tắt. Trước lúc tắt (${clock(at)}):`);
-    const before = [...acts, ...moments].filter((m) => m.at <= at && at - m.at <= MARK_LOOKBACK_MS).sort((a, b) => a.at - b.at).slice(-MAX_LISTED);
-    for (const m of before) console.log(`   ${clock(m.at)}  ${m.text}`);
-    if (before.length === 0) console.log(`   ${isOld ? 'engine hiện tại không làm gì ở đoạn này' : 'không có thao tác nào, có thể app đã bỏ lỡ cử chỉ của bạn'}`);
-  }
-  if (!isOld) console.log(compare(recorded, now, start));
+  if (list.length === 0) return console.log('Chưa có khung hình nào: camera chưa được bật trong lần chạy này.');
+  const now = replay(list);
+  const live = list.filter((f) => isControlling(f) && f.hands.length > 0);
+  const gaps = list.slice(1).map((f, i) => f.t - list[i].t).filter((d) => d > 0 && d < BREAK_MS);
+  const { camera } = list.at(-1);
+  console.log(`Camera ${camera?.width}×${camera?.height}, ${list.length} khung hình trong ${clock(list.at(-1).s - list[0].s)}, thấy tay ${share(list.filter((f) => f.hands.length > 0), list)}`);
+  console.log(`Nhịp ${gaps.length > 0 ? (1000 / percentile(gaps, 0.5)).toFixed(0) : '?'} fps, nhận diện ${percentile(list.map((f) => f.inferenceMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.inferenceMs), 0.95)}), từ camera tới lệnh ${percentile(list.map((f) => f.latencyMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.latencyMs), 0.95)})`);
+  console.log(`Con trỏ đi theo tay ${share(live.filter((f) => f.phase === 'move' || f.phase === 'dragging'), live)} thời gian thấy tay`);
+  console.log(`Việc đã làm: ${countText(actEvents(list).map((a) => a.text))}`);
+  const moments = [...troubles(list), ...droppedTouches(now), ...missedTouches(now)];
+  printMoments(moments);
+  for (const mark of entries.filter((e) => e.type === 'mark')) printMark(mark.at - entries[0].at, list, [...actEvents(list), ...moments]);
+  return console.log(compare(list, now));
 }
 
 const folder = join(HERE, 'recordings');

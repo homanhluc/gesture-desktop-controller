@@ -79,7 +79,7 @@ function main(): void {
 
   const target = () => targetOf(displays, config.displayId);
   const updateHud = () => {
-    const isHidden = controller.mode === 'off' || controller.mode === 'calibrating';
+    const isHidden = !config.showHud || controller.mode === 'off' || controller.mode === 'calibrating';
     overlays.showHud(isHidden ? null : { type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null }, target());
   };
 

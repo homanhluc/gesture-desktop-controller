@@ -25,9 +25,10 @@ function renderHud({ language, status, camera, phase, touch }: Extract<OverlayVi
   }
   const isActive = status === 'active';
   root.querySelector('.hud')!.className = `hud ${status} ${touch ?? ''} ${phase}`;
-  // Đang dùng bình thường thì chỉ còn ba chấm; chữ chỉ hiện khi có chuyện.
-  const word = phase === 'dragging' ? 'act.drag' : phase === 'scrolling' ? 'act.scroll' : touch && (touch !== 'both' || phase === 'pressed') ? `touch.${touch}` : null;
-  const key = isActive ? word : camera === 'starting' ? 'title.starting' : `status.${status}`;
+  // Ba chấm tự nói đã thấy tay chưa và ngón nào đang làm việc. Chữ chỉ hiện khi sắp đóng ứng dụng hoặc có chuyện người dùng phải xử lý.
+  const word = touch === 'both' && phase === 'pressed' ? 'act.close' : null;
+  const isQuiet = status === 'noHand' || status === 'paused';
+  const key = isActive ? word : camera === 'starting' ? 'title.starting' : isQuiet ? null : `status.${status}`;
   setText(root.querySelector('span')!, key ? translate(language, key) : '');
 }
 

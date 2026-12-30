@@ -4,7 +4,7 @@ import type { Display } from '../engines/pointer';
 import type { EngineCommand, OverlayView } from '../shared/ipc';
 import { ORIGIN } from './assets';
 
-const HUD = { width: 760, height: 44, margin: 10 };
+const HUD = { width: 360, height: 24, margin: 6 };
 const PRELOAD = join(import.meta.dirname, '../preload');
 const ICON = join(import.meta.dirname, '../renderer/icons/app.png');
 

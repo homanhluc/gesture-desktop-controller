@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { HandSample } from '../src/engines/gesture/landmarks';
 import type { Vec3 } from '../src/shared/geometry';
-import type { Gesture } from '../src/shared/gestures';
 import { unpackHand, type PackedHand } from '../src/shared/recording';
 
 interface RawHand { side: 'Left' | 'Right'; label: string; score: number; landmarks: number[][]; world: number[][] }
@@ -32,7 +31,7 @@ export const TRUTH = {
 };
 
 /** Khoảng thời gian (giây) mà mỗi cử chỉ thật phải được nhận, xem bằng mắt trên khung xương tay. */
-type Window = readonly [gesture: Gesture, from: number, to: number];
+type Window = readonly [gesture: string, from: number, to: number];
 interface RawSegment { name: string; aspect: number; expected: Window[]; allowed: Window[]; frames: { t: number; hands: PackedHand[] }[] }
 export interface RealSegment extends Omit<RawSegment, 'frames'> { frames: { t: number; hands: HandSample[] }[] }
 

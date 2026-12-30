@@ -315,7 +315,7 @@ export const CASES = [
   {
     name: 'hud', title: 'thanh trạng thái: ba chấm đứng yên một chỗ, chữ chỉ hiện khi có chuyện và không bị cắt',
     async run({ overlay, check }) {
-      const SIZE = [760, 44];
+      const SIZE = [360, 24];
       const show = async (language, status, touch = null, phase = 'move', camera = 'running') => {
         const page = await overlay({ type: 'hud', language, status, camera, touch, phase }, SIZE);
         await page.waitForSelector('.hud');
@@ -335,7 +335,7 @@ export const CASES = [
       check('ba chấm không xê dịch giữa các cảnh', new Set(seen.map(([, s]) => s.left)).size === 1);
       check('vòng chờ chỉ chạy lúc chụm ba ngón mà chưa kéo, đúng quãng phải giữ', seen.every(([name, s]) => s.hold === (name === 'active both pressed' ? CLOSE_HOLD_MS : undefined)), seen.map(([name, s]) => [name, s.hold]));
       check('đang mở camera thì không báo là chưa thấy tay', seen.filter(([name]) => name.endsWith('starting')).map(([, s]) => s.text).join() === 'Đang mở camera,Opening the camera');
-      check('đang dẫn con trỏ thì không có chữ, còn lại đều có', seen.every(([name, s]) => (s.text === '') === ['active', 'active  tracking', 'active both tracking'].includes(name)), seen.map(([, s]) => s.text));
+      check('chỉ có chữ khi sắp đóng ứng dụng, đang mở camera hoặc có lỗi', seen.every(([name, s]) => (s.text !== '') === ['active both pressed', 'noHand  idle starting', 'cameraDisconnected', 'permissionRequired', 'error'].includes(name)), seen.map(([, s]) => s.text));
     },
   },
   {

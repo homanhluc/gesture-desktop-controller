@@ -2,10 +2,10 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 body { user-select: none; cursor: default; color: var(--on-deep); }
 
 /* Ba chấm đứng yên một chỗ, chữ chỉ mọc ra bên phải: nhìn liếc là thấy, không nhảy qua nhảy lại. */
-.hud { position: absolute; left: calc(50% - 30px); top: 0; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 22px; background: rgb(15 67 80 / 92%); box-shadow: inset 0 0 0 1px rgb(242 248 248 / 22%); font-weight: 600; white-space: nowrap; }
+.hud { position: absolute; left: calc(50% - 18px); top: 0; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; background: rgb(15 67 80 / 85%); font-size: 14px; line-height: 1; font-weight: 600; white-space: nowrap; }
 .hud span:empty { display: none; }
-.hud svg { width: 32px; height: 28px; fill: var(--on-deep); overflow: visible; }
-.hud .arrows { display: none; width: 14px; fill: none; stroke: var(--sun); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.hud svg { width: 18px; height: 16px; fill: var(--on-deep); overflow: visible; }
+.hud .arrows { display: none; width: 8px; fill: none; stroke: var(--sun); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 .hud.active.scrolling .arrows { display: block; }
 /* Đang chụm ba ngón mà chưa kéo: vòng quanh ba chấm đầy dần trong đúng quãng phải giữ. */
 .hud .hold { display: none; fill: none; stroke: var(--sun); stroke-width: 4; stroke-dasharray: 1; rotate: -90deg; transform-origin: 15.5px 13.5px; animation: hold linear both; }

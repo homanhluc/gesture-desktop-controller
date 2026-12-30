@@ -88,8 +88,8 @@ kbd { font: inherit; font-size: var(--text); font-weight: 400; }
 /* Bấm xong ngón còn đang mở ra thì tay thoáng như đang nghỉ: chờ một chút mới sáng, để dòng này không nháy sau mỗi cú bấm. */
 .guide .rest.lit { transition-delay: 0.3s; }
 
-.settings { flex: 1; min-height: 0; display: grid; align-content: start; gap: 10px; padding: 8px 12px 0; }
-.row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 16px; min-height: 56px; }
+.settings { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; padding: 4px 12px 0; }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 16px; min-height: 48px; }
 .row > p, .slider { grid-column: 1 / -1; }
 .row > p { color: var(--ink-soft); line-height: 1.35; }
 .row output { font-weight: 600; font-size: var(--lead); font-variant-numeric: tabular-nums; }
@@ -120,6 +120,7 @@ option:checked { background: var(--ink); color: var(--paper); }
   .guide li { grid-template-columns: 74px 1fr; }
   .guide .hand { width: 74px; }
   .settings { gap: 22px; padding-top: 16px; }
+  .row { min-height: 56px; }
   select { width: 240px; }
 }
 @media (prefers-reduced-motion: reduce) { :not(.hold), ::before { animation: none !important; transition: none !important; } }

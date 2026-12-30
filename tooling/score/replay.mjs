@@ -32,7 +32,7 @@ async function contextOf(src) {
 
 const isScroll = (commands) => commands.some((c) => c.type === 'scroll');
 /** Việc của chuột đọc thẳng từ lệnh gửi đi, nên hai bản engine khác hẳn nhau vẫn so được. `other` là mọi thứ ngoài chuột trái, chuột phải, cuộn và phím Win. */
-const actsOf = (commands) => commands.flatMap((c) => {
+export const actsOf = (commands) => commands.flatMap((c) => {
   if (c.type === 'apps' || c.type === 'close') return [c.type];
   if (c.type !== 'button') return c.type === 'move' || c.type === 'scroll' ? [] : ['other'];
   if (!c.isDown) return [];
@@ -66,7 +66,7 @@ export async function readEntries(file) {
 }
 
 /** Lấy từ cấu hình lúc ghi những gì thuộc về bàn tay: tay nào, tầm tay đã đo cho tâm bàn tay. Còn lại dùng mặc định của bản đang chấm. */
-function habitsOf({ version, hand, range, calibrations = [] }) {
+export function habitsOf({ version, hand, range, calibrations = [] }) {
   const measured = range ?? (version >= PALM_RANGE_VERSION ? calibrations.find((c) => c.point === 'palm') : null);
   return { side: hand === 'left' ? 'left' : 'right', range: measured ? { right: measured.right, down: measured.down, rest: measured.rest } : null };
 }

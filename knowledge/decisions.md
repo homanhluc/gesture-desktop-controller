@@ -52,19 +52,18 @@ Số từ `pointer.mjs`, p50 và p95, mọi bản ghi từ 13-38. Hàng đầu d
 README dẫn thẳng tới `releases/latest/download/<file>`, nên tên file bộ cài không có số phiên bản. Số phiên bản lấy từ tag lúc dựng. `release.yml` cài và mở thử đúng bản vừa dựng
 trên từng hệ điều hành trước khi đưa lên bản nháp. Không làm tự cập nhật: app đã hứa không gọi mạng, cập nhật là tải file mới cài đè.
 
-Bốn file test (gesture, interaction, landmarks, session) còn kiểm profile và thế tay đã bỏ nên đứng ngoài bước chặn phát hành, các test còn lại vẫn chặn.
-`.exe` dựng chéo trên Linux: app đã đóng gói nạp và thoát sạch trong Wine 9, còn bước cài thì Wine dừng với mã 2, chưa rõ vì sao. Chờ máy Windows của CI trả lời.
+`.exe` dựng chéo trên Linux: app đã đóng gói nạp và thoát sạch trong Wine 9, còn bước cài thì Wine dừng với mã 2. Trên máy Windows của GitHub thì cài và mở được, nên đó là chuyện của Wine.
 
 Icon app cắt từ `app/build/logo.png` bằng `app/scripts/icons.cjs`. Icon khay giữ hình cũ: logo nhoè ở 32 px, và màu của icon khay báo trạng thái.
 
-**Xem lại khi** bốn file test đã viết lại, hoặc có chứng chỉ ký app để bỏ cảnh báo của Windows và macOS.
+**Xem lại khi** có chứng chỉ ký app để bỏ cảnh báo của Windows và macOS.
 
 ## 31/12/2026: một script Node để cài và mở app trên cả ba hệ điều hành
 
 `installs/run.mjs` thay phần việc của `run.sh`; `installs/update.mjs` là git pull rồi `run.mjs --install-only`. Lý do: Windows không có bash, và bash 3.2 của macOS báo lỗi khi `run-prod.sh`
 dùng mảng rỗng cùng `set -u`. Ubuntu 23.10 trở lên chặn sandbox của Electron chạy từ `node_modules`: `run.mjs` cấp quyền cho `chrome-sandbox` bằng sudo, không dùng `--no-sandbox`.
 
-Clone sạch trong rig X11: lần đầu 61 giây, lần sau 4 giây. Nhánh sandbox mới thử bằng sudo giả. Windows và macOS: **Not tested**, chờ `.github/workflows/ci.yml` chạy.
+Clone sạch trong rig X11: lần đầu 61 giây, lần sau 4 giây. Nhánh sandbox mới thử bằng sudo giả. Windows và macOS: cài và mở được trên máy của GitHub (`.github/workflows/ci.yml`), chưa ai điều khiển bằng tay thật.
 
 **Xem lại khi** CI đỏ ở một hệ điều hành, hoặc Electron tự lo được sandbox trên Ubuntu.
 

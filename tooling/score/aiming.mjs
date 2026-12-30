@@ -28,8 +28,9 @@ function dice(seed) {
   return { next, normal: () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next()) };
 }
 
-const STILL = { ms: 1000, palms: 0.05, gapMs: 60, opened: 0.35 };
-/** Những đoạn tay thật giữ yên, ngón không chạm nhau. */
+/** Ngón trỏ thẳng thì duỗi từ 1,28; tay thả lỏng tới 1,17 và không dẫn con trỏ. */
+const STILL = { ms: 1000, palms: 0.05, gapMs: 60, opened: 0.35, straight: 1.2 };
+/** Những đoạn tay thật giữ yên ở thế chỉ, ngón không chạm nhau. */
 export function restsOf(runs) {
   return runs.flatMap(({ frames }) => {
     const hands = frames.map(readHand);
@@ -37,7 +38,7 @@ export function restsOf(runs) {
     for (let i = 0, j = 0; i < hands.length; i = j + 1) {
       j = i;
       if (!hands[i]) continue;
-      const isSame = (h) => h && Math.min(h.gaps[0], h.gaps[1]) > STILL.opened && Math.min(h.reaches[0], h.reaches[1]) > 0.95 && flat(rigid(h), rigid(hands[i])) < STILL.palms * hands[i].palm;
+      const isSame = (h) => h && Math.min(h.gaps[0], h.gaps[1]) > STILL.opened && h.reaches[0] >= STILL.straight && flat(rigid(h), rigid(hands[i])) < STILL.palms * hands[i].palm;
       while (isSame(hands[j + 1]) && frames[j + 1].t - frames[j].t < STILL.gapMs) j += 1;
       if (frames[j].t - frames[i].t >= STILL.ms) rests.push({ palm: mean(hands.slice(i, j + 1).map((h) => h.palm)), at: rigid(hands[i]), hands: frames.slice(i, j + 1).map((f) => f.hands[0]), aspect: frames[i].aspect, side: frames[i].hands[0].side.toLowerCase() });
     }

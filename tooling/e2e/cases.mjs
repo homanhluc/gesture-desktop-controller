@@ -241,6 +241,10 @@ export const CASES = [
       const [x, y] = [bar.x + bar.width / 2, bar.y + bar.height / 2];
       clickAt(x, y);
       check('bấm vào giữa thanh thì ứng dụng bên dưới nhận được', await until(() => target.of('press').length === 1, 2000), clicks(target));
+      await desk.configure({ showHud: false });
+      check('ẩn trong Cài đặt thì biến mất ngay dù đang điều khiển', await until(async () => (await desk.overlays()).length === 0, 1500));
+      await desk.configure({ showHud: true });
+      check('hiện lại được', await until(async () => (await desk.overlays()).length === 1, 1500));
       await desk.control('stop');
       check('dừng thì không còn lớp phủ nào', await until(async () => (await desk.overlays()).length === 0, 1500), JSON.stringify(await desk.overlays()));
     },
