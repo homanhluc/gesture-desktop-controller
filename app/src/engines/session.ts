@@ -4,7 +4,7 @@ import type { Touch } from '../shared/gestures';
 import { initialInteraction, releaseHeld, stepInteraction, type Intent, type InteractionState, type Phase } from './action';
 import { initialGesture, stepGesture, type GestureFrame, type GestureState, type HandSample } from './gesture';
 import {
-  DEFAULT_RANGE, handZone, initialCursor, layoutSignature, pixelsPerPalm, settle, stepCursor, targetOf, TRAIL_MS,
+  DEFAULT_RANGE, handZone, initialCursor, isClosing, layoutSignature, pixelsPerPalm, settle, stepCursor, targetOf, TRAIL_MS,
   type CursorContext, type CursorState, type Display, type Shift, type Trail,
 } from './pointer';
 
@@ -45,6 +45,8 @@ export interface SessionView {
   phase: Phase;
   touch: Touch | null;
   act: Act | null;
+  /** Trang đang cuộn chiều nào, cùng dấu với số nấc gửi đi. 0 là chưa cuộn hoặc đang chờ cú vuốt mới. */
+  scroll: 0 | 1 | -1;
   side: 'Left' | 'Right' | null;
   /** Chỗ điều khiển con trỏ trong khung hình đã lật gương. */
   control: Point | null;
@@ -116,9 +118,12 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const isSeen = hand !== null && frame.state.lastSeen === t;
   // Kéo bắt đầu khi tay đã đi một quãng: nhấn xuống ở chỗ đang ngắm trước, khung hình sau con trỏ mới đi.
   const isPressing = intents.some((i) => i.type === 'press');
+  const recent = base.trail.filter((p) => t - p.t <= TRAIL_MS);
+  // Vừa đi vừa co ngón để bấm thì giữ điểm dẫn, không thì đầu ngón kéo con trỏ tụt xuống. Chưa có điểm dẫn thì phải lấy từ đầu ngón.
+  const isTipLeading = isSeen && frame.state.aiming.isOn && frame.touch === null && (base.cursor.lead === null || !isClosing(recent, hand.gaps));
   // Mất tay thì giữ nguyên chỗ đặt tay, thấy lại sớm là con trỏ đi tiếp.
-  const cursor = isSeen && cursorCtx ? stepCursor(base.cursor, { t, control: hand.center, tip: frame.state.aiming.isOn && frame.touch === null ? hand.tip : null, palm: hand.palm, isFrozen: isFrozen || isPressing, follow, isDragging: interaction.phase === 'dragging' }, cursorCtx) : { ...base.cursor, isFrozen: true };
-  const trail = cursor.position && isSeen ? [...base.trail.filter((p) => t - p.t <= TRAIL_MS), { t, at: cursor.position, gaps: hand.gaps }] : hand ? base.trail : [];
+  const cursor = isSeen && cursorCtx ? stepCursor(base.cursor, { t, control: hand.center, tip: isTipLeading ? hand.tip : null, palm: hand.palm, isFrozen: isFrozen || isPressing, follow, isDragging: interaction.phase === 'dragging' }, cursorCtx) : { ...base.cursor, isFrozen: true };
+  const trail = cursor.position && isSeen ? [...recent, { t, at: cursor.position, gaps: hand.gaps }] : hand ? base.trail : [];
   const shift = cursorCtx && shiftOf(frame, base, intents, cursor.isFrozen);
   const settled = shift ? settle(trail, t, shift, pixelsPerPalm(cursorCtx!)) : cursor.position;
   const press = intents.find((i) => i.type === 'press' || i.type === 'click');
@@ -134,7 +139,7 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   return {
     state: { gesture: frame.state, interaction, cursor: next, layout, trail, lastPress: press ? position : base.lastPress },
     commands: [...dropped, ...(hasMoved ? [{ type: 'move', at: position } as const] : []), ...toCommands(intents)],
-    view: { phase: interaction.phase, touch: frame.touch, act: actOf(intents, base.interaction.phase !== 'scrolling'), side: hand?.side ?? null, control: hand && (cursor.steady ?? hand.center), zone },
+    view: { phase: interaction.phase, touch: frame.touch, act: actOf(intents, !base.interaction.swipe?.direction), scroll: interaction.swipe?.last ?? 0, side: hand?.side ?? null, control: hand && (cursor.steady ?? hand.center), zone },
     times: { gesture: marks[1]! - marks[0]!, action: marks[2]! - marks[1]!, pointer: marks[3]! - marks[2]! },
   };
 }

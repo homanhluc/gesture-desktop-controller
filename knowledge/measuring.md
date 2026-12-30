@@ -34,7 +34,7 @@ App thật, MediaPipe thật, video tay ảo thay webcam, và một ứng dụng
 HOME, D-Bus và màn hình đều tách riêng, nên chạy được khi người dùng đang làm việc. Bỏ rig mà mở app thẳng là điều khiển chuột thật của họ.
 
 - Wayland thoát mã 75 khi máy còn dưới 15 inotify instance: GNOME sẽ treo. Đợi hoặc nhờ người dùng đóng bớt IDE, đừng nâng giới hạn của hệ thống.
-- Rig không có GLX nên app chạy qua Vulkan. Mili giây ở đây gần với máy thật chứ không phải của máy thật.
+- Rig X11 không có GLX nên app ở đó chạy qua Vulkan, còn rig Wayland vẽ đúng đường của app thật. Mili giây ở đây gần với máy thật chứ không phải của máy thật.
 - Video được cất ở `tooling/.cache/videos`, tự quay lại khi kịch bản hoặc bàn tay ảo đổi.
 - Bản build riêng ở `tooling/.cache/app`, nên không đè lên `app/out` mà người dùng đang chạy.
 - Ca đo nhịp khung hình hỏng khi máy đang bận việc nặng. Chạy lại riêng ca đó lúc máy rảnh rồi mới coi là lỗi.

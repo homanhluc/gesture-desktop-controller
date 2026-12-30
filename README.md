@@ -27,8 +27,8 @@
 | <img src="docs/hand-move.svg" width="84" alt="Index finger pointing straight"> | Point your index finger straight, then move your hand | The pointer follows |
 | <img src="docs/hand-index.svg" width="84" alt="Thumb touching index finger"> | Thumb touches index finger | Left click. Twice for a double click, hold and move to drag |
 | <img src="docs/hand-middle.svg" width="84" alt="Thumb touching middle finger"> | Thumb touches middle finger, then lets go | Right click |
-| <img src="docs/hand-scroll.svg" width="84" alt="Three fingertips pinched, with arrows up and down"> | Pinch thumb, index and middle finger, then move up or down | Scroll. Further is faster, back to where you started stops it |
-| <img src="docs/hand-both.svg" width="84" alt="Three fingertips pinched, with a clock"> | Pinch all three and hold still for 2 seconds | Close the app you are using, same as Alt+F4 (Cmd+Q on macOS) |
+| <img src="docs/hand-scroll.svg" width="84" alt="A fist with the thumb out, with curved arrows around the thumb"> | Make a fist with only your thumb out, pause for a beat, then rock your wrist | Scroll. Thumb up scrolls down, thumb down scrolls up. Rock slowly and the page follows; flick and it glides on. Bringing your thumb back does not move the page. To change direction, pause for half a second |
+| <img src="docs/hand-victory.svg" width="84" alt="V sign with index and middle finger, with a clock"> | Make a V sign: index and middle finger straight and wide apart, hold still for 2 seconds | Close the app you are using, same as Alt+F4 (Cmd+Q on macOS) |
 | <img src="docs/hand-burst.svg" width="84" alt="Open hand with all fingers spread"> | From a pinch or curled fingers, spread your whole hand | Choose an app, same as the Win key (Mission Control on macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Loosely closed hand"> | Curl your index finger, make a fist or lower your hand | Nothing. The pointer stays put |
 
@@ -100,7 +100,24 @@ It pulls the new code, then installs and builds it. If you changed a file that t
 - **Light your hand from the front.** In a dark room most webcams slow down and the pointer gets choppy. Avoid a bright window behind you.
 - **Keep your palm facing the camera** and out of the way of your face.
 - **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds, and your hand then stays inside a small area.
-- **Watch the three dots** at the top of the screen. White means the app sees your hand, yellow shows the fingers it is acting on. You can hide them in Settings.
+- **Hand far away or pointer shaky?** Settings → Detail → Medium asks the camera for a sharper 1920×1080 image. High also asks for 60 frames per second, which helps only if your webcam can do it.
+- **Watch the badge next to the pointer.** It shrinks to one small dot while you move, lights up the fingers that click, and shows an arrow while you scroll. You can hide it in Settings.
+
+## What it costs your computer
+
+Measured on a 12-thread Intel Core laptop with Iris Xe graphics, Ubuntu 24.04, camera at 1280×720 and 30 frames per second (Low sharpness, the default):
+
+| When | CPU, % of **one** core | RAM |
+|---|---|---|
+| App open, camera off | 0% | 180–250 MB |
+| On, no hand in view for over 5 seconds | about 17% | about 550 MB |
+| Controlling, app window small or closed | 40–55% | 600–680 MB |
+| Controlling, app window open large | 65–80% | 780–840 MB |
+
+- 50% of one core is about 4% of the whole 12-thread machine. The graphics chip spends 15–20 ms on each 33 ms frame. Graphics load in percent and battery drain have not been measured.
+- **Close the app window while you use it to save power.** The app keeps running in the system tray, it just stops drawing the camera picture.
+- **You can leave it on while you rest.** After 5 seconds without a hand it only looks about 10 times a second, and goes back to full speed when your hand returns.
+- These are estimates: measured in a virtual desktop, including the hand-coordinate recording that the installed app does not do. Another computer, a sharper camera picture or a hot machine gives other numbers. Measure your own: `tooling/rigs/x11.sh node tooling/research/rust/app-cost.mjs busy` (or `away`).
 
 ## Privacy
 

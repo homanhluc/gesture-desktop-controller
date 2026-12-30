@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../../shared/geometry';
 import type { Live } from '../../shared/ipc';
-import { CLOSE_HOLD_MS, type Touch } from '../../shared/gestures';
+import { CLOSE_HOLD_MS, CLOSE_SHOWN_MS, type Touch } from '../../shared/gestures';
 import { Hand, type Pose } from './Hand';
 import { useApp, useLive } from './store';
 
@@ -10,8 +10,8 @@ const LIGHT = { dark: 0.2, bright: 0.82 };
 /** Cú bấm chỉ dài một khung hình, nên giữ tên nó lại đủ lâu để đọc. */
 const ACT_SHOWN_MS = 900;
 const [INK, BONE, FAINT, SUN] = ['#0c333d', '#f2f8f8', 'rgb(242 248 248 / 35%)', '#ffcf40'];
-/** Đang chụm ba ngón mà chưa kéo: giữ tiếp là đóng ứng dụng, kéo là cuộn. */
-const HOLDING = 'touch.both';
+/** Đang giơ chữ V: giữ tiếp là đóng ứng dụng. */
+const HOLDING = 'phase.closing';
 /** Thấy tay mà con trỏ đứng yên: chưa vào thế dẫn con trỏ, hoặc đang nghỉ. */
 const RESTING = 'phase.tracking';
 /** Các đốt xương nối 21 điểm của MediaPipe. */
@@ -22,12 +22,13 @@ const DRAWN_FOR = 360;
 const [THUMB, INDEX, MIDDLE] = [4, 8, 12];
 const TOUCHING: Record<Touch, readonly number[]> = { index: [THUMB, INDEX], middle: [THUMB, MIDDLE], both: [THUMB, INDEX, MIDDLE] };
 
-/** Việc tay đang làm ở khung hình này. Chụm ba ngón đã xong việc mà chưa thả thì không còn gì để báo. */
+/** Việc tay đang làm ở khung hình này. Chụm cả ba ngón thì không có việc gì để báo. */
 function doingIn({ phase, touch }: Live): string | null {
   if (phase === 'paused') return null;
   if (phase === 'dragging') return 'act.drag';
   if (phase === 'scrolling') return 'act.scroll';
-  if (touch) return touch !== 'both' || phase === 'pressed' ? `touch.${touch}` : null;
+  if (phase === 'closing') return HOLDING;
+  if (touch) return touch === 'both' ? null : `touch.${touch}`;
   return phase === 'move' ? 'guide.move' : phase === 'tracking' ? RESTING : null;
 }
 
@@ -53,7 +54,7 @@ function draw(canvas: HTMLCanvasElement, { hand, touch, phase }: Live): void {
   };
   bones(REST_OF_HAND, FAINT, 3);
   bones(WORKING_FINGERS, BONE, 5);
-  const touching = touch ? TOUCHING[touch] : phase === 'move' ? [INDEX] : [];
+  const touching = touch ? TOUCHING[touch] : phase === 'move' ? [INDEX] : phase === 'scrolling' ? [THUMB] : phase === 'closing' ? [INDEX, MIDDLE] : [];
   const dots = (tips: readonly number[], color: string, radius: number) => {
     g.fillStyle = color;
     for (const tip of tips) {
@@ -106,8 +107,8 @@ function Doing() {
     });
     return () => { stop(); window.clearTimeout(timer); };
   }, []);
-  // Vạch chờ phải chạy một mạch từ lúc chụm, nên nó không nhường chỗ cho tên cú bấm ngay trước đó.
-  if (holding === HOLDING) return <p className="doing"><i className="hold" style={{ animationDuration: `${CLOSE_HOLD_MS}ms` }} /><span>{t(HOLDING)}</span></p>;
+  // Vạch chờ phải chạy một mạch, nên nó không nhường chỗ cho tên cú bấm ngay trước đó.
+  if (holding === HOLDING) return <p className="doing"><i className="hold" style={{ animationDuration: `${CLOSE_SHOWN_MS}ms` }} /><span>{t(HOLDING)}</span></p>;
   const name = holding?.startsWith('act.') ? holding : (act?.name ?? holding);
   // Bấm liền hai lần thì `n` đổi, nên nhãn nảy lại và thấy được là có cú mới.
   return name && <p key={act?.n} className={`doing ${name === RESTING ? 'resting' : ''}`}>{t(name)}</p>;

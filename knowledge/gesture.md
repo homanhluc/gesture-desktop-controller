@@ -13,7 +13,9 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 ## Thế tay
 
 - **Dẫn con trỏ** (`POINTING`): ngón trỏ thẳng theo hướng bàn tay. Bàn tay mở cũng có ngón trỏ thẳng nên cũng dẫn.
+- **Chìa ngón cái** (`THUMB`): ngón cái thẳng, tách khỏi nắm tay, bốn ngón kia gập. Tay tựa thì ngón nghiêng 50 tới 82 độ, nên đừng bắt nó đứng thẳng.
 - **Bung tay** (`SPLAY`, `BURST`): từ co ngón tới xoè hết cỡ. Số đo ở `decisions.md`.
+- **Chữ V** (`VICTORY`): trỏ và giữa thẳng, tách rõ, hai ngón kia gập. Hai ngón khép hờ là đang chỉ, nên ngưỡng tách mới là chỗ quyết định. Số đo ở `decisions.md`.
 - **Nghỉ** (`FIST`): nắm lại hoặc buông thõng thì mọi cú chạm bị bỏ.
 
 ## Chạm mà bị bỏ

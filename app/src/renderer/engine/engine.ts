@@ -1,7 +1,8 @@
 import type { GestureRecognizer } from '@mediapipe/tasks-vision';
 import type { EngineBridge } from '../../preload/engine';
+import type { Quality } from '../../shared/config';
 import type { CameraStatus } from '../../shared/ipc';
-import { cameraProblem, createBrightnessMeter, createRecognizer, listCameras, openCamera, toSamples } from '../../engines/vision';
+import { cameraProblem, createBrightnessMeter, createRecognizer, listCameras, looked, openCamera, shouldLook, startPace, toSamples } from '../../engines/vision';
 
 declare global {
   interface Window { engine: EngineBridge }
@@ -48,16 +49,22 @@ async function pump(track: MediaStreamTrack, recognizer: GestureRecognizer, id: 
   const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
   const brightness = createBrightnessMeter();
   let errors = 0;
+  let pace = startPace(performance.now());
   try {
     while (id === generation) {
       const stalled = new Promise<{ done: true; value: undefined }>((resolve) => { setTimeout(resolve, STALL_MS, { done: true, value: undefined }); });
       const { value: frame, done } = await Promise.race([reader.read(), stalled]);
       if (done || !frame) return;
       const [t, arrivedAt] = [performance.now(), Date.now()];
+      if (!shouldLook(pace, t)) {
+        frame.close();
+        continue;
+      }
       try {
         const result = recognizer.recognizeForVideo(frame, t);
         const inferenceMs = performance.now() - t;
         errors = 0;
+        pace = looked(pace, t, result.landmarks.length > 0);
         if (id === generation) window.engine.send({ type: 'frame', frame: { t, arrivedAt, inferenceMs, aspect: frame.displayWidth / frame.displayHeight, hands: toSamples(result), brightness: brightness(frame) } });
       } catch (error) {
         // Một khung lỗi thì bỏ qua; lỗi liên tục nghĩa là GPU đã mất ngữ cảnh, phải dựng lại model.
@@ -74,7 +81,7 @@ async function pump(track: MediaStreamTrack, recognizer: GestureRecognizer, id: 
   }
 }
 
-async function start(cameraId: string | null): Promise<void> {
+async function start(cameraId: string | null, quality: Quality): Promise<void> {
   const id = ++generation;
   closeCamera();
   report('starting');
@@ -83,7 +90,7 @@ async function start(cameraId: string | null): Promise<void> {
       const recognizer = await loadRecognizer();
       // Người dùng đã bấm dừng trong lúc model còn đang nạp: không bật camera lên nữa.
       if (id !== generation) return;
-      const track = await openCamera(cameraId);
+      const track = await openCamera(cameraId, quality);
       if (id !== generation) return track.stop();
       current = track;
       report('running');
@@ -104,7 +111,7 @@ async function start(cameraId: string | null): Promise<void> {
 }
 
 window.engine.onCommand((command) => {
-  if (command.type === 'start') void start(command.cameraId);
+  if (command.type === 'start') void start(command.cameraId, command.quality);
   else {
     generation++;
     closeCamera();

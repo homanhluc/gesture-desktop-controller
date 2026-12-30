@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QUALITIES } from '../src/shared/config';
 import { cameraProblem, openCamera } from '../src/engines/vision/camera';
 import { FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, swapFrameRateMode } from '../src/engines/device/webcam';
 
@@ -77,17 +78,24 @@ describe('[E1] mở camera', () => {
 
   it('mở camera đã chọn, chưa chọn thì camera mặc định', async () => {
     const asked = devices(null);
-    await openCamera('cam');
-    await openCamera(null);
+    await openCamera('cam', 'low');
+    await openCamera(null, 'low');
     expect(asked).toEqual(['cam', null]);
+  });
+
+  it('mức cao hơn chỉ là mong muốn, để camera yếu vẫn mở được', async () => {
+    const asked: MediaTrackConstraints[] = [];
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async ({ video }: { video: MediaTrackConstraints }) => { asked.push(video); return { getVideoTracks: () => ['hình'] }; } } });
+    for (const quality of QUALITIES) await openCamera(null, quality);
+    expect(asked.map(({ width, frameRate }) => [width, frameRate])).toEqual([[{ ideal: 1280 }, { ideal: 30 }], [{ ideal: 1920 }, { ideal: 30 }], [{ ideal: 1920 }, { ideal: 60 }]]);
   });
 
   it('camera đã chọn bị rút thì dùng tạm camera mặc định; bận thì báo bận chứ không đổi camera', async () => {
     const gone = devices('OverconstrainedError');
-    await openCamera('cam');
+    await openCamera('cam', 'low');
     expect(gone).toEqual(['cam', null]);
     const busy = devices('NotReadableError');
-    await expect(openCamera('cam')).rejects.toSatisfy((error) => cameraProblem(error) === 'busy');
+    await expect(openCamera('cam', 'low')).rejects.toSatisfy((error) => cameraProblem(error) === 'busy');
     expect(busy).toEqual(['cam']);
   });
 });

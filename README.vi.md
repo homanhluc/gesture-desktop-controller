@@ -27,8 +27,8 @@
 | <img src="docs/hand-move.svg" width="84" alt="Ngón trỏ duỗi thẳng"> | Duỗi thẳng ngón trỏ rồi đưa tay | Con trỏ đi theo |
 | <img src="docs/hand-index.svg" width="84" alt="Ngón cái chạm ngón trỏ"> | Ngón cái chạm ngón trỏ | Chuột trái. Chạm hai lần là bấm đúp, chạm giữ rồi đưa tay là kéo |
 | <img src="docs/hand-middle.svg" width="84" alt="Ngón cái chạm ngón giữa"> | Ngón cái chạm ngón giữa rồi thả | Chuột phải |
-| <img src="docs/hand-scroll.svg" width="84" alt="Chụm ba đầu ngón, có mũi tên lên xuống"> | Chụm ngón cái, trỏ và giữa rồi kéo lên hoặc xuống | Cuộn. Càng xa càng nhanh, về chỗ cũ là dừng |
-| <img src="docs/hand-both.svg" width="84" alt="Chụm ba đầu ngón, có đồng hồ"> | Chụm cả ba, giữ yên 2 giây | Đóng ứng dụng đang dùng, giống Alt+F4 (Cmd+Q trên macOS) |
+| <img src="docs/hand-scroll.svg" width="84" alt="Nắm tay chìa ngón cái, có mũi tên cong quanh đầu ngón"> | Nắm tay, chìa ngón cái ra, dừng một nhịp rồi lắc cổ tay | Cuộn. Ngón cái lên thì cuộn xuống, xuống thì cuộn lên. Lắc chậm thì trang đi theo, lắc nhanh thì trang trôi tiếp. Đưa ngón về thì trang không lùi. Muốn đổi chiều thì dừng nửa giây |
+| <img src="docs/hand-victory.svg" width="84" alt="Chữ V bằng ngón trỏ và ngón giữa, có đồng hồ"> | Giơ chữ V: ngón trỏ và ngón giữa thẳng, tách rộng, giữ yên 2 giây | Đóng ứng dụng đang dùng, giống Alt+F4 (Cmd+Q trên macOS) |
 | <img src="docs/hand-burst.svg" width="84" alt="Bàn tay xoè hết các ngón"> | Đang chụm hoặc co ngón thì bung cả bàn tay ra | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Bàn tay nắm hờ"> | Co ngón trỏ, nắm tay hoặc hạ tay | Không gì cả. Con trỏ đứng yên |
 
@@ -98,7 +98,24 @@ Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một
 - **Có ánh sáng phía trước mặt.** Phòng tối thì phần lớn webcam tự chạy chậm lại và con trỏ sẽ giật. Tránh ngồi quay lưng vào cửa sổ sáng.
 - **Lòng bàn tay hướng về camera**, đừng che mặt.
 - **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây, từ đó tay chỉ cần đi trong một vùng nhỏ.
-- **Nhìn ba chấm** trên đỉnh màn hình. Trắng là app đã thấy tay, vàng là những ngón đang làm việc. Không thích thì ẩn đi trong Cài đặt.
+- **Tay ở xa hay con trỏ rung?** Vào Cài đặt → Độ nét, chọn Vừa để xin camera hình nét hơn (1920×1080). Cao thì xin thêm 60 hình mỗi giây, chỉ có ích khi webcam làm được.
+- **Nhìn dấu cạnh con trỏ.** Đang đưa tay thì chỉ có một chấm nhỏ, bấm thì các ngón đang chạm sáng vàng, cuộn thì có mũi tên. Không thích thì ẩn đi trong Cài đặt.
+
+## Tốn bao nhiêu máy
+
+Đo trên laptop Intel Core 12 luồng, đồ hoạ Iris Xe, Ubuntu 24.04, camera 1280×720 ở 30 hình mỗi giây (độ nét Thấp, mặc định):
+
+| Lúc | CPU, % của **một** nhân | RAM |
+|---|---|---|
+| App mở, chưa bật camera | 0% | 180–250 MB |
+| Đã bật, không thấy tay quá 5 giây | khoảng 17% | khoảng 550 MB |
+| Đang điều khiển, cửa sổ app thu nhỏ hoặc đóng | 40–55% | 600–680 MB |
+| Đang điều khiển, cửa sổ app mở to | 65–80% | 780–840 MB |
+
+- 50% của một nhân là chừng 4% cả máy 12 luồng. Card đồ hoạ mất 15–20 ms cho mỗi khung hình 33 ms. Chưa đo phần trăm card đồ hoạ và lượng pin.
+- **Đóng cửa sổ app khi dùng cho nhẹ máy.** App vẫn chạy ở khay hệ thống, chỉ không phải vẽ hình camera nữa.
+- **Cứ để app bật khi nghỉ tay.** Vắng tay quá 5 giây thì app chỉ dò khoảng 10 lần mỗi giây, tay giơ lên là chạy đủ nhịp lại.
+- Đây là ước tính: đo trong desktop ảo, có kèm phần ghi toạ độ tay mà bản cài không làm. Máy khác, camera nét hơn hay máy đang nóng sẽ ra số khác. Tự đo: `tooling/rigs/x11.sh node tooling/research/rust/app-cost.mjs busy` (hoặc `away`).
 
 ## Riêng tư
 

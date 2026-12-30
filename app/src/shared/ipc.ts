@@ -2,7 +2,7 @@ import type { Phase } from '../engines/action';
 import type { HandSample } from '../engines/gesture';
 import type { CalibrationProblem, CalibrationStep, Display } from '../engines/pointer';
 import type { Act } from '../engines/session';
-import type { Config, ShortcutName } from './config';
+import type { Config, Quality, ShortcutName } from './config';
 import type { Point, Vec3 } from './geometry';
 import type { Touch } from './gestures';
 
@@ -16,7 +16,7 @@ export type ShortcutStatus = 'registered' | 'taken' | 'needsSetup' | 'unsupporte
 export interface CameraDevice { id: string; label: string }
 export interface CameraState { status: CameraStatus; label: string | null; width: number; height: number; fps: number; devices: CameraDevice[]; detail: string | null }
 
-export type EngineCommand = { type: 'start'; cameraId: string | null } | { type: 'stop' };
+export type EngineCommand = { type: 'start'; cameraId: string | null; quality: Quality } | { type: 'stop' };
 export type EngineMessage =
   | { type: 'frame'; frame: EngineFrame }
   | { type: 'camera'; status: CameraStatus; label: string | null; width: number; height: number; fps: number; detail: string | null }
@@ -69,6 +69,8 @@ export interface Live {
   touch: Touch | null;
   /** Việc vừa làm ở đúng khung hình này. */
   act: Act | null;
+  /** Trang đang cuộn chiều nào: 1 là xuống, -1 là lên, 0 là chưa cuộn. */
+  scroll: 0 | 1 | -1;
   hand: readonly Vec3[] | null;
   /** Điểm trên bàn tay mà con trỏ đi theo, trong khung hình đã lật gương. */
   control: Point | null;
@@ -109,9 +111,11 @@ export type ConfigResult = { ok: true } | { ok: false; problems: { path: string;
 export const CONTROL_ACTIONS = ['start', 'stop', 'pause', 'resume', 'calibrate', 'cancelCalibration'] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 
-/** Nội dung cửa sổ phủ: thanh trạng thái nhỏ, hoặc hướng dẫn hiệu chỉnh tầm tay. */
+/** Nội dung cửa sổ phủ: dấu nhỏ đi cạnh con trỏ, hoặc hướng dẫn hiệu chỉnh tầm tay. */
 export type OverlayView =
-  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null }
+  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null; scroll: Live['scroll'] }
+  /** Dấu đang nằm bên trái hay bên phải con trỏ. */
+  | { type: 'side'; isLeft: boolean }
   | ({ type: 'calibration'; language: Config['language'] } & CalibrationView);
 
 export const API_METHODS = ['getState', 'control', 'saveConfig', 'setupShortcuts', 'dismissNotice', 'markProblem'] as const;

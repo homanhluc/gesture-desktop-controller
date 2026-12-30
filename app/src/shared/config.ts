@@ -8,6 +8,9 @@ export const SPEED = { min: 0.5, max: 2, step: 0.1 } as const;
 /** Phím tắt toàn hệ thống. */
 export const SHORTCUTS = { toggle: 'Ctrl+Alt+G', stop: 'Ctrl+Alt+X' } as const;
 export type ShortcutName = keyof typeof SHORTCUTS;
+/** Hình camera nét và dày tới đâu. Càng cao thì đầu ngón càng ít rung và ở xa càng dễ thấy tay, đổi lại máy làm việc nhiều hơn. */
+export const QUALITIES = ['low', 'medium', 'high'] as const;
+export type Quality = (typeof QUALITIES)[number];
 export type Button = 'left' | 'right';
 
 /** Tầm tay tối thiểu, theo lòng bàn tay: hẹp hơn thì tay run nhẹ con trỏ cũng nhảy xa. `slant` là sin của góc giữa hai trục. */
@@ -43,7 +46,8 @@ export const configSchema = z.object({
   displayId: z.string().max(200).nullable().default(null),
   /** Camera được dùng, null là camera mặc định của máy. */
   cameraId: z.string().max(200).nullable().default(null),
-  /** Hiện ba chấm trạng thái trên đỉnh màn hình lúc điều khiển. */
+  quality: z.enum(QUALITIES).default('low'),
+  /** Hiện dấu trạng thái cạnh con trỏ lúc điều khiển. */
   showHud: z.boolean().default(true),
   /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
   range: range.nullable().default(null),

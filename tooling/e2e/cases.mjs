@@ -41,8 +41,8 @@ const guideOf = async (desk) => {
   const [{ displays }, overlays] = [await desk.state(), await desk.overlays()];
   return overlays.find((w) => displays.some(({ bounds: d }) => Math.abs(w.width - d.width) <= 1 && Math.abs(w.height - d.height) <= 1));
 };
-/** Như CLOSE_HOLD_MS trong app/src/shared/gestures.ts. */
-const CLOSE_HOLD_MS = 2000;
+/** Như CLOSE_SHOWN_MS trong app/src/shared/gestures.ts. */
+const CLOSE_SHOWN_MS = 1600;
 /** Các quãng app thấy ba ngón đang chụm, theo đồng hồ chung với ứng dụng đích. */
 async function pinches(desk) {
   const spans = [];
@@ -103,33 +103,31 @@ export const CASES = [
     },
   },
   {
-    name: 'scroll', title: 'chụm ba ngón rồi đưa tay lên, xuống: cuộn đúng chiều, con trỏ đứng yên, không mở chỗ chọn ứng dụng', video: 'scroll',
+    name: 'scroll', title: 'giơ ngón cái rồi lắc cổ tay lên, xuống: cuộn đúng chiều, đưa về thì trang không lùi, không bấm không gõ', video: 'scroll',
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('scroll') + TAIL_MS);
       const scrolls = target.of('scroll');
-      const up = scrolls.filter((e) => e.dy < 0);
-      const down = scrolls.filter((e) => e.dy > 0);
-      check('tay lên thì trang cuộn lên, rồi tay xuống thì cuộn xuống', up.length > 0 && down.length > 0 && up.at(-1).at < down[0].at, `${up.length} lên, ${down.length} xuống`);
+      // Vuốt lên, đưa về, vuốt xuống, đưa về: trang chỉ được đổi chiều một lần, vì đưa ngón về không phải là vuốt.
+      const turns = scrolls.map((e) => Math.sign(e.dy)).filter((sign, i, all) => sign !== 0 && sign !== all[i - 1]);
+      check('ngón cái lên thì trang cuộn xuống, xuống thì cuộn lên, đưa về thì không cuộn', turns.join() === '1,-1', turns.join());
       check('không cuộn ngang', scrolls.every((e) => e.dx === 0));
-      await checkPinched({ desk, target, check });
       check('không bấm chuột, không gõ phím', clicks(target) === '' && keys(target) === '', `${clicks(target)} ${keys(target)}`);
     },
   },
   {
-    name: 'scrollFist', title: 'đang cuộn mà nắm tay lại thì trang dừng hẳn', video: 'scrollFist',
+    name: 'scrollFist', title: 'đang cuộn mà nắm tay lại rồi đưa đi thì trang đứng yên', video: 'scrollFist',
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('scrollFist') + TAIL_MS);
       const scrolls = target.of('scroll');
-      const lasted = scrolls.length > 0 && scrolls.at(-1).at - scrolls[0].at;
-      // Tay ở xa chỗ cũ chừng 1 giây trước khi nắm, rồi nắm 2 giây ngay đó: không dừng thì cuộn kéo dài hơn 3 giây.
-      check('có cuộn, và thôi cuộn lúc nắm tay', lasted && lasted < 1800, `${scrolls.length} lần cuộn trong ${lasted} ms`);
+      // Ngón cái vuốt lên, rồi nắm tay lại và đưa xuống: có cuộn ngược lại là nắm tay vẫn đẩy trang.
+      check('có cuộn, và nắm tay đưa về thì không cuộn ngược', scrolls.length > 0 && scrolls.every((e) => e.dy >= 0), `${scrolls.length} lần cuộn, ${scrolls.filter((e) => e.dy < 0).length} lần ngược`);
       check('không bấm chuột, không gõ phím', clicks(target) === '' && keys(target) === '', `${clicks(target)} ${keys(target)}`);
     },
   },
   {
-    name: 'threeQuick', title: 'chụm ba ngón rồi thả ngay: không ra lệnh nào', video: 'threeQuick',
+    name: 'threeQuick', title: 'chụm ba ngón, thả ngay hay giữ lâu: không ra lệnh nào', video: 'threeQuick',
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('threeQuick') + TAIL_MS);
@@ -149,6 +147,24 @@ export const CASES = [
     },
   },
   {
+    // Bị che thì XWayland giữ mỗi lần vẽ qua GPU 1 giây, từng kéo phần nhận tay còn chưa tới 1 khung hình mỗi giây.
+    name: 'covered', rig: 'wayland', title: 'cửa sổ app bị che kín hay ở không gian làm việc khác: vẫn nhận tay đủ nhịp', video: 'holdDrag',
+    async run({ desk, check }) {
+      const fps = async () => { const from = (await desk.lives()).length; await sleep(5000); return ((await desk.lives()).length - from) / 5; };
+      await start(desk);
+      await (await desk.app.browserWindow(desk.ui)).evaluate((w) => w.setBounds({ width: 1120, height: 760 }));
+      focus('target');
+      const covered = await fps();
+      check('bị ứng dụng khác che kín', covered >= 25, `${covered.toFixed(1)} fps`);
+      const goTo = (index) => shellEval(`global.workspace_manager.get_workspace_by_index(${index}).activate(global.display.get_current_time_roundtrip()); 1`);
+      shellEval('global.workspace_manager.append_new_workspace(false, global.get_current_time()); 1');
+      goTo(1);
+      const away = await fps();
+      goTo(0);
+      check('ở không gian làm việc khác', away >= 25, `${away.toFixed(1)} fps`);
+    },
+  },
+  {
     name: 'apps', rig: 'wayland', title: 'bung cả bàn tay: màn Activities của GNOME mở ra, bung lần nữa thì đóng', video: 'apps',
     async run({ desk, target, check }) {
       const isOpen = () => shellEval('Main.overview.visible');
@@ -165,22 +181,22 @@ export const CASES = [
     },
   },
   {
-    name: 'close', rig: 'x11', title: 'giữ chụm ba ngón hai giây: Alt+F4 đúng một lần lúc ngón còn chụm, không phím nào bị giữ', video: 'close',
+    name: 'close', rig: 'x11', title: 'giơ chữ V giữ yên hai giây: Alt+F4 đúng một lần lúc tay còn giơ, không phím nào bị giữ', video: 'close',
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('close') + TAIL_MS);
       check('một lần Alt+F4', keys(target) === 'Alt_L↓ F4↓ F4↑ Alt_L↑', keys(target));
-      const [first] = await pinches(desk);
+      // Vạch chờ hiện lên CLOSE_SHOWN_MS trước khi đóng.
+      const shown = (await desk.lives()).find((l) => l.phase === 'closing');
       const [key] = target.of('key');
-      const waited = first && key && key.at - first.from;
-      check('gửi khi đủ hai giây, ngón còn đang chụm', waited > CLOSE_HOLD_MS - 200 && key.at < first.to, `${waited} ms sau lúc app thấy chụm`);
+      const waited = shown && key && key.at - shown.at;
+      check('vạch chờ hiện trước, chạy hết mới gửi', Math.abs(waited - CLOSE_SHOWN_MS) < 200, `${waited} ms sau lúc hiện vạch chờ`);
       check('không còn phím nào bị giữ', !isKeyHeld());
-      await checkPinched({ desk, target, check });
       check('không bấm chuột', clicks(target) === '', clicks(target));
     },
   },
   {
-    name: 'close', rig: 'wayland', title: 'giữ chụm ba ngón hai giây: GNOME đóng đúng cửa sổ đang dùng', video: 'close',
+    name: 'close', rig: 'wayland', title: 'giơ chữ V giữ yên hai giây: GNOME đóng đúng cửa sổ đang dùng', video: 'close',
     async run({ desk, check }) {
       const count = () => shellEval("global.get_window_actors().filter((a) => a.meta_window.get_title()?.startsWith('target-')).length");
       await start(desk);
@@ -233,20 +249,39 @@ export const CASES = [
     },
   },
   {
-    name: 'hud', title: '[U2] thanh trạng thái hiện khi điều khiển, không chặn cú bấm, và biến mất khi dừng',
+    name: 'hud', title: '[U2] dấu trạng thái đi cạnh con trỏ, không chặn cú bấm, và biến mất khi dừng',
     async run({ desk, target, check }) {
       await start(desk);
       const bar = await until(async () => (await desk.overlays())[0]);
-      check('thanh trạng thái hiện', bar, JSON.stringify(bar));
+      check('dấu hiện', bar, JSON.stringify(bar));
       const [x, y] = [bar.x + bar.width / 2, bar.y + bar.height / 2];
       clickAt(x, y);
-      check('bấm vào giữa thanh thì ứng dụng bên dưới nhận được', await until(() => target.of('press').length === 1, 2000), clicks(target));
+      check('bấm vào giữa dấu thì ứng dụng bên dưới nhận được', await until(() => target.of('press').length === 1, 2000), clicks(target));
       await desk.configure({ showHud: false });
       check('ẩn trong Cài đặt thì biến mất ngay dù đang điều khiển', await until(async () => (await desk.overlays()).length === 0, 1500));
       await desk.configure({ showHud: true });
       check('hiện lại được', await until(async () => (await desk.overlays()).length === 1, 1500));
       await desk.control('stop');
       check('dừng thì không còn lớp phủ nào', await until(async () => (await desk.overlays()).length === 0, 1500), JSON.stringify(await desk.overlays()));
+    },
+  },
+  {
+    name: 'badge', title: 'dấu trạng thái chạy sát theo con trỏ suốt lúc tay dẫn và kéo', video: 'basics',
+    async run({ desk, target, check }) {
+      await start(desk);
+      await until(() => target.of('motion').length > 0, lengthOf('basics'));
+      const gaps = [];
+      const end = Date.now() + lengthOf('basics');
+      while (Date.now() < end) {
+        const [badge] = await desk.overlays();
+        const at = target.of('motion').at(-1);
+        // Khoảng hở từ con trỏ tới cạnh gần nhất của dấu; đứng yên là 20 px mỗi chiều.
+        if (badge) gaps.push(Math.round(Math.hypot(Math.max(badge.x - at.x, at.x - badge.x - badge.width, 0), Math.max(badge.y - at.y, at.y - badge.y - badge.height, 0))));
+        await sleep(40);
+      }
+      gaps.sort((a, b) => a - b);
+      const share = (k) => gaps[Math.floor(gaps.length * k)];
+      check('phần lớn thời gian nằm ngay cạnh con trỏ', gaps.length > 50 && share(0.5) < 40 && share(0.9) < 90, `giữa ${share(0.5)}, p90 ${share(0.9)}, xa nhất ${gaps.at(-1)} px, ${gaps.length} lần đo`);
     },
   },
   {

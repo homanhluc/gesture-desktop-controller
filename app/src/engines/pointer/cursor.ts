@@ -15,7 +15,7 @@ export interface CursorInput {
   t: number;
   /** Tâm bàn tay trong khung hình đã lật gương, 0..1. */
   control: Point;
-  /** Đầu ngón trỏ. null khi tay không ở thế dẫn: lúc bấm và kéo ngón đã gập nên điểm dẫn giữ nguyên chỗ cũ so với bàn tay. */
+  /** Đầu ngón trỏ. null khi tay không ở thế dẫn hoặc ngón đang co: lúc bấm và kéo ngón đã gập nên điểm dẫn giữ nguyên chỗ cũ so với bàn tay. */
   tip: Point | null;
   /** Chiều dài lòng bàn tay theo đơn vị khung hình, tách x/y vì khung hình không vuông. */
   palm: Point;

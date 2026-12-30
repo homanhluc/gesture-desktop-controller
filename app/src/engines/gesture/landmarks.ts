@@ -38,6 +38,13 @@ export interface HandFeatures {
    * cách đầu ngón trỏ và đầu ngón cái bao xa, theo lòng bàn tay.
    */
   splay: { straight: number; fan: number; thumb: number };
+  /**
+   * Ngón cái giơ một mình. `height` là đầu ngón đang ở đâu theo chiều dọc khung hình. `straight` là độ thẳng của ba khớp (1 là thẳng băng), `lean` là lệch bao nhiêu độ
+   * so với phương đứng, `apart` là đầu ngón cách nắm tay bao xa theo lòng bàn tay, `others` là độ duỗi của ngón dài đang duỗi nhất.
+   */
+  thumb: { height: number; straight: number; lean: number; apart: number; others: number };
+  /** Chữ V: `straight` là độ thẳng của ngón cong hơn trong hai ngón trỏ và giữa, `others` là độ duỗi của ngón duỗi hơn trong hai ngón áp út và út. */
+  victory: { straight: number; others: number };
   /** Bề ngang lòng bàn tay chia bề dài trên hình: 0,5–0,9 khi giơ tay, trên 1 là tay đặt nằm hoặc chúc về phía camera. */
   flatness: number;
   /** Hướng của lòng bàn tay trong không gian: dọc từ cổ tay lên, và ngang từ gốc ngón út sang gốc ngón trỏ. Cả hai dài bằng 1. */
@@ -49,14 +56,15 @@ export interface HandFeatures {
 
 const WRIST = 0;
 const THUMB_TIP = 4;
-const BASE = { index: 5, middle: 9, pinky: 17 };
+const BASE = { index: 5, middle: 9, ring: 13, pinky: 17 };
 /** Khớp giữa, khớp cuối và đầu của hai ngón ra lệnh. */
 const FINGERS = [{ pip: 6, dip: 7, tip: 8 }, { pip: 10, dip: 11, tip: 12 }] as const;
 const [INDEX_TIP, PINKY_TIP] = [8, 20];
 /** Gốc của bốn ngón dài; ba điểm kế tiếp là khớp giữa, khớp cuối và đầu ngón. */
-const LONG_FINGERS = [5, 9, 13, 17];
+const LONG_FINGERS = [BASE.index, BASE.middle, BASE.ring, BASE.pinky];
+const THUMB_BASE = 1;
 /** Cổ tay và bốn gốc ngón: phần không nhúc nhích khi chỉ các ngón cử động. */
-const RIGID = [WRIST, BASE.index, BASE.middle, 13, BASE.pinky];
+const RIGID = [WRIST, ...LONG_FINGERS];
 /** Lòng bàn tay dài gấp khoảng 1,4 lần rộng; lấy số lớn hơn để nghiêng tay không làm đổi thước đo. */
 const LENGTH_TO_WIDTH = 1.4;
 /** Người dùng điều khiển cả khi bàn tay nằm ngang (90°); buông thõng xuống thì từ 150° trở lên. */
@@ -94,6 +102,8 @@ export function extractFeatures({ side, landmarks, world }: HandSample, aspect: 
   const between = (a: number, b: number) => length(subtract(world[a]!, world[b]!));
   const frame = (between(WRIST, BASE.index) + between(WRIST, BASE.middle) + between(WRIST, BASE.pinky) + 2 * between(BASE.index, BASE.pinky)) / 5;
   const bonesOf = (base: number) => between(base, base + 1) + between(base + 1, base + 2) + between(base + 2, base + 3);
+  const reachOf = (base: number) => between(base + 3, WRIST) / between(base + 1, WRIST);
+  const thumbTip = at(THUMB_TIP);
   const straightOf = (base: number) => between(base, base + 3) / bonesOf(base);
   const hollow = between(WRIST, BASE.middle);
   const tilt = Math.abs(Math.atan2(at(BASE.middle).x - at(WRIST).x, at(WRIST).y - at(BASE.middle).y)) * (180 / Math.PI);
@@ -103,6 +113,11 @@ export function extractFeatures({ side, landmarks, world }: HandSample, aspect: 
     bend: degreesBetween(subtract(world[BASE.index]!, world[WRIST]!), subtract(world[FINGERS[0].tip]!, world[BASE.index]!)),
     index: { reach: between(BASE.index, INDEX_TIP) / frame, bones: bonesOf(BASE.index) / frame },
     splay: { straight: Math.min(...LONG_FINGERS.map(straightOf)), fan: between(INDEX_TIP, PINKY_TIP) / hollow, thumb: between(THUMB_TIP, PINKY_TIP) / hollow },
+    thumb: {
+      height: thumbTip.y, straight: straightOf(THUMB_BASE), lean: degreesBetween(subtract(thumbTip, at(THUMB_BASE + 1)), { x: 0, y: -1, z: 0 }),
+      apart: Math.min(...[BASE.index, FINGERS[0].pip, FINGERS[0].dip].map((i) => distance(thumbTip, at(i)))) / palm, others: Math.max(...LONG_FINGERS.map(reachOf)),
+    },
+    victory: { straight: Math.min(straightOf(BASE.index), straightOf(BASE.middle)), others: Math.max(reachOf(BASE.ring), reachOf(BASE.pinky)) },
     flatness: distance(at(BASE.index), at(BASE.pinky)) / Math.max(distance(at(WRIST), at(BASE.middle)), 1e-6),
     axis: unit(subtract(world[BASE.middle]!, world[WRIST]!)), across: unit(subtract(world[BASE.index]!, world[BASE.pinky]!)),
     isRaised: tilt < HANGING_DEG && center.x >= 0 && center.x <= 1 && center.y >= 0 && center.y <= 1,

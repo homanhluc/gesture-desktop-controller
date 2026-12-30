@@ -1,7 +1,7 @@
 # pointer: chỗ bàn tay ra chỗ con trỏ
 
 Con trỏ đi theo đầu ngón trỏ khi ngón duỗi thẳng, trong một vùng phủ vừa màn đang điều khiển. Điểm dẫn là tâm bàn tay cộng đoạn `lead`; đoạn này chỉ trượt ra đầu ngón trong lúc tay
-đi (`LEAD_PALMS`), nên ngón run hay co lại để bấm không kéo con trỏ. Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để
+đi (`LEAD_PALMS`), nên ngón run hay co lại để bấm không kéo con trỏ. Vừa đi vừa co ngón để bấm thì đoạn này đứng yên (`isClosing`). Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để
 tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" (`REACH`): đổi tầm tay chỉ đổi phép quy về quãng chuẩn trong `range.ts`.
 
 ## Ba lời hứa
@@ -25,6 +25,7 @@ tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" 
 | khựng theo nhịp camera | `SPRING_MS` trong `engines/device/glide.ts` |
 | ì, đưa tay chậm mà con trỏ tới thiếu | giảm `PRECISION.fullSpeed`; ngắm đích nhỏ sẽ khó hơn |
 | bấm lệch | `NOISE` và `MAX_REWIND` trong `settle.ts` |
+| vừa di vừa bấm thì con trỏ tụt xuống | `CLOSING_PALMS` trong `settle.ts` |
 | trôi sau khi bấm, hoặc ngược lại là dính sau khi bấm | `HOLD` trong `cursor.ts` |
 | phải với tay, mỏi cổ tay | hiệu chỉnh tầm tay trước, rồi mới tới `range.ts`, `PRECISION`, `EASE` trong `calibration.ts` |
 | sau khi nghỉ con trỏ chạy nhanh hay chậm bất thường | `CATCH_UP`, `LANDING` trong `cursor.ts` |

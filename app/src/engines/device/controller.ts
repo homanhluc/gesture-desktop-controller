@@ -3,6 +3,7 @@ import { displayAt, type Display } from '../pointer';
 import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
 import type { InputState } from '../../shared/ipc';
+import { Flow } from './flow';
 import { Glide } from './glide';
 import { InputError, type InputAdapter } from './types';
 
@@ -19,6 +20,7 @@ export class InputController {
   private displays: readonly Display[] = [];
   private starting: Promise<boolean> | null = null;
   private readonly glide = new Glide((p) => this.moveTo(p), () => this.position());
+  private readonly flow = new Flow((notches) => this.attempt((adapter) => adapter.scroll(notches)));
   private current: InputState;
 
   constructor(
@@ -39,6 +41,9 @@ export class InputController {
   get state(): InputState { return this.current; }
   get isReady(): boolean { return this.current.status === 'ready'; }
   position(): Point | null { return this.isReady ? (this.adapter?.position() ?? null) : null; }
+
+  /** Chỗ vừa đưa con trỏ tới. Wayland không cho đọc con trỏ thật nên chỉ biết được chừng này. */
+  get lastSent(): Point | null { return this.at; }
 
   /** Trả về true nếu điều khiển được ngay. Trên Wayland có thể phải chờ người dùng đồng ý trong hộp thoại. */
   async start(displays: readonly Display[]): Promise<boolean> {
@@ -83,6 +88,7 @@ export class InputController {
 
   releaseAll(): void {
     this.glide.halt();
+    this.flow.halt();
     // Nút nhả không được (Windows chặn lúc đang ở cửa sổ quyền admin) thì vẫn nhớ, để canh chừng còn biết và lần sau nhả lại.
     this.setHeld(this.held.filter((button) => {
       try {
@@ -115,11 +121,15 @@ export class InputController {
     }
   }
 
-  /** Chạy cả trong nhịp hẹn giờ của glide, nên tự bắt lỗi thay vì ném ra ngoài. */
   private moveTo(p: Point): void {
     this.at = p;
+    this.attempt((adapter) => adapter.move(p, this.held[0] ?? null));
+  }
+
+  /** Dùng trong nhịp hẹn giờ của glide và flow, nên tự bắt lỗi thay vì ném ra ngoài. */
+  private attempt(act: (adapter: InputAdapter) => void): void {
     try {
-      this.adapter?.move(p, this.held[0] ?? null);
+      if (this.adapter) act(this.adapter);
     } catch (error) {
       this.releaseAll();
       this.fail(error);
@@ -140,7 +150,7 @@ export class InputController {
         adapter.button(command.button, command.isDown, command.clicks, this.at);
         if (!command.isDown) this.setHeld(this.held.filter((b) => b !== command.button));
         return;
-      case 'scroll': return adapter.scroll(command.notches);
+      case 'scroll': return this.flow.add(command.notches);
       case 'apps': return adapter.openApps();
       case 'close': return adapter.closeApp();
     }

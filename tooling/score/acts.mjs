@@ -4,10 +4,11 @@ import { readHand } from './hand.mjs';
 
 /** Mọi việc engine có thể làm. */
 export const ACTS = ['left', 'double', 'right', 'scroll', 'apps', 'close'];
-/** Từng cảnh tay ảo (tooling/virtual-hand/touches.mjs) phải ra đúng việc nào. `both` là chụm ba rồi thả nhanh. */
+/** Từng cảnh tay ảo (tooling/virtual-hand/touches.mjs) phải ra đúng việc nào. `both` là chụm ba rồi thả nhanh, `victoryMove` là giơ chữ V mà tay cứ đi. */
 const EXPECTED = {
-  index: 'left', middle: 'right', both: '', appsHold: 'close', scrollUp: 'scroll', scrollDown: 'scroll',
-  sword: '', swordIndex: 'left', swordMiddle: 'right', swordBoth: 'close', swordScrollUp: 'scroll', swordScrollDown: 'scroll',
+  index: 'left', middle: 'right', both: '', appsHold: '', scrollUp: '', scrollDown: '',
+  sword: '', swordIndex: 'left', swordMiddle: 'right', swordBoth: '', swordScrollUp: '', swordScrollDown: '', thumbScrollUp: 'scroll', thumbScrollDown: 'scroll',
+  victory: 'close', victoryMove: '',
 };
 export const SCENES = Object.keys(EXPECTED);
 /** Phát chậm bốn lần thì ngón giữa bị giữ quá lâu, engine cố ý coi là nghỉ tay. */

@@ -1,7 +1,7 @@
 # action: cử chỉ ra ý định
 
 Biến cú chạm từ engine `gesture` thành ý định của chuột (nhấn, kéo, cuộn, chọn hay đóng ứng dụng). Chưa biết toạ độ màn hình hay hệ điều hành. Mỗi lúc chỉ giữ một thao tác.
-Máy trạng thái là `Contact.stage` trong `interaction.ts`: chờ, đè, kéo, cuộn, đã bỏ.
+Máy trạng thái là `Contact.stage` trong `interaction.ts`: chờ, đè, kéo, đã bỏ. Cuộn không phải cú chạm nên có trạng thái riêng, `Swipe`.
 
 ## Bấm
 
@@ -10,8 +10,18 @@ Ngón giữa giữ quá `TAP_MS` thì coi là nghỉ tay, không bấm.
 
 ## Cuộn
 
-Cuộn như cần gạt: chụm ba ngón rồi rời chỗ bắt đầu càng xa thì trang chạy càng nhanh, về chỗ cũ là dừng. Hằng số là `SCROLL` trong `interaction.ts`.
-Than "gắt" thì hỏi đúng loại nào: nhanh quá là `notchesPerSecond`, vọt lên đột ngột là `exponent`, giật cục là nhịp camera.
+Nắm tay, chìa ngón cái (`thumbing` từ engine `gesture`), khựng một nhịp rồi lắc cổ tay: ngón lên thì cuộn xuống, ngón xuống thì cuộn lên. Vuốt chậm thì trang đi theo ngón, vuốt nhanh
+thì trang bắt đà rồi trôi chậm dần. Đưa ngón về thì trang đứng yên và vuốt tiếp cùng chiều được ngay; dừng ngón chừng nửa giây thì vuốt chiều nào cũng được.
+Hằng số là `SWIPE` và `COAST` trong `interaction.ts`. Con trỏ đứng yên suốt lúc chìa ngón cái.
+
+| Người dùng nói | Chỗ |
+|---|---|
+| trang đi nhanh quá, chậm quá | `SWIPE.notchesPerPalm` |
+| vuốt nhanh trôi xa quá, hoặc vuốt vừa vừa cũng trôi | `COAST.fastest`, `COAST.fadeS`, `COAST.palmsPerSecond` |
+| đưa ngón về mà trang lùi lại; hoặc đổi chiều phải chờ lâu | `SWIPE.turnMs`: ngắn quá thì lùi, dài quá thì chờ lâu |
+| lần đầu phải chờ lâu | `SWIPE.armMs` và `SWIPE.settleMs`; số đo ở `decisions.md` |
+| chìa ngón cái mà app không nhận | `THUMB` trong `gesture.ts` |
+| trang giật cục | `engines/device/flow.ts` chia nhỏ lệnh cuộn |
 
 ## Double click
 
@@ -20,7 +30,8 @@ App cho hai lần nhấn cách nhau tối đa 500 ms, GNOME chỉ nhận trong 4
 
 ## Chọn và đóng ứng dụng
 
-Bung cả bàn tay là chọn ứng dụng: `isBurst` từ engine `gesture`. Chụm ba ngón giữ yên `CLOSE_HOLD_MS` là đóng ứng dụng đang dùng; đã kéo để cuộn rồi thì giữ bao lâu cũng không đóng.
+Bung cả bàn tay là chọn ứng dụng: `isBurst` từ engine `gesture`. Giơ chữ V giữ yên `CLOSE_HOLD_MS` là đóng ứng dụng đang dùng, một lần cho mỗi lần giơ; tay đi quá `STILL_PALMS` thì đếm lại từ đầu. Chụm ba ngón không làm gì, nhưng vẫn phải nhận ra để nó không thành bấm.
+Bung xong thì ngón chạm nhau trong `CLOSING_HAND_MS` kể từ lúc tay thôi xoè bị bỏ, vì lúc khép tay lại ngón hay quệt nhau; con trỏ vẫn đi.
 Phím nào thì engine `device` chọn, xem `device.md`.
 
 ## Thêm một việc cho cử chỉ

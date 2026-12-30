@@ -39,10 +39,10 @@ export const mixPose = (a, b, k) => Object.fromEntries(Object.keys(a).map((f) =>
 const ease = (k) => k * k * (3 - 2 * k);
 /**
  * Diễn kịch bản [{ pose, x, y, ms }], mỗi khung hình vẽ xong thì trả về thời điểm (ms) và thế tay đang tới. x, y là vị trí cổ tay
- * theo góc nhìn người dùng; pose null là không có tay; `place` là góc tay giữ nguyên suốt kịch bản.
+ * theo góc nhìn người dùng, pitch và roll là góc lắc cổ tay cộng thêm vào `place`; pose null là không có tay; `place` là góc tay của cả kịch bản.
  */
 export function* play(hand, steps, fps, place = {}) {
-  let from = { pose: null, x: 0.5, y: 0.5 };
+  let from = { pose: null, x: 0.5, y: 0.5, pitch: 0, roll: 0 };
   let [start, n] = [0, 0];
   for (const step of steps) {
     const to = { ...from, ...step };
@@ -51,7 +51,8 @@ export function* play(hand, steps, fps, place = {}) {
       const k = ease((t - start) / step.ms);
       if (to.pose) {
         hand.pose(mixPose(POSES[from.pose ?? to.pose], POSES[to.pose], k));
-        hand.place({ ...place, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
+        const at = (key) => from[key] + (to[key] - from[key]) * k;
+        hand.place({ ...place, x: at('x'), y: at('y'), pitch: (place.pitch ?? 0) + at('pitch'), roll: (place.roll ?? 0) + at('roll') });
       } else hand.place({ x: 5, y: 5 });
       hand.render();
       yield { t, pose: to.pose };

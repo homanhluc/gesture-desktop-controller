@@ -32,8 +32,9 @@ const READY = { reach: 0.9, withinMs: 800 };
 /**
  * Ngón mở ra là xa thêm `rise` so với lúc sát nhất trong `withinMs` gần đây. Model đoán hụt cũng làm khoảng cách nảy lên, nhưng khi đó
  * ngón lại co vào quá `curl`. Đã giữ quá `heldMs` thì phải thấy hai khung hình liền, để một khung hình hụt không làm rơi thứ đang kéo.
+ * Đang giữ mà ngón chỉ trôi ra từ từ, không bật ra, thì phải xa tới `drifted` mới là thả: kéo lâu ngón hay lỏng dần.
  */
-const OPENING = { rise: 0.12, curl: 0.04, wide: 0.36, withinMs: 400, heldMs: 300 };
+const OPENING = { rise: 0.12, curl: 0.04, wide: 0.36, drifted: 0.42, withinMs: 400, heldMs: 300 };
 
 /** Ngón đã khép vào từ `palms` lòng bàn tay trở lên, tính từ lúc xa nhất trong khoảng `withinMs` trước `since`. */
 function hasClosed(finger: Finger, palms: number, trail: readonly HandTrace[], since: number): boolean {
@@ -69,8 +70,11 @@ export function isOpen(finger: Finger, since: number, trail: readonly HandTrace[
   const { t } = trail.at(-1)!;
   const recent = trail.filter((p) => p.t >= since && t - p.t <= OPENING.withinMs);
   const tightest = recent.reduce((a, b) => (b.gaps[finger] < a.gaps[finger] ? b : a));
-  const hasOpened = ({ gaps, reaches }: HandTrace) => gaps[finger] >= OPENING.wide || (
-    gaps[finger] >= APART_GAP && gaps[finger] - tightest.gaps[finger] >= OPENING.rise && reaches[finger] >= tightest.reaches[finger] - OPENING.curl);
+  const hasOpened = ({ gaps, reaches }: HandTrace) => {
+    const hasRisen = gaps[finger] - tightest.gaps[finger] >= OPENING.rise;
+    if (gaps[finger] >= OPENING.wide) return hasRisen || t - since < OPENING.heldMs || gaps[finger] >= OPENING.drifted;
+    return gaps[finger] >= APART_GAP && hasRisen && reaches[finger] >= tightest.reaches[finger] - OPENING.curl;
+  };
   return recent.slice(t - since < OPENING.heldMs ? -1 : -2).every(hasOpened);
 }
 

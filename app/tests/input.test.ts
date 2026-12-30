@@ -437,11 +437,25 @@ describe('[E5] cuộn dọc: số dương là cuộn xuống, phần lẻ không
   const callsOf = (name: string) => native.calls.filter(([n]) => n === name);
   const scroll = (adapter: InputAdapter, ...notches: number[]) => notches.forEach((n) => adapter.scroll(n));
 
-  it('con trỏ tới đúng chỗ rồi mới cuộn', async () => {
+  const parts = (sent: readonly unknown[]) => sent.flatMap((s) => (typeof s === 'string' && s.startsWith('cuộn ') ? [Number(s.slice(5))] : []));
+
+  it('con trỏ tới đúng chỗ rồi mới cuộn, một lệnh được chia nhỏ cho trang trôi liền mà tổng vẫn đủ', async () => {
     const { input, os } = await started();
     input.execute([move(500)]);
-    input.execute([move(560), { type: 'scroll', notches: 0.5 }]);
-    expect(os().slice(-2)).toEqual([{ x: 560, y: 2200 }, 'cuộn 0.5']);
+    input.execute([move(560), { type: 'scroll', notches: 2 }]);
+    await vi.advanceTimersByTimeAsync(500);
+    const sent = os();
+    expect(sent.findIndex((s) => typeof s === 'string' && s.startsWith('cuộn'))).toBeGreaterThan(sent.findIndex((s) => typeof s === 'object' && (s as Point).x === 560));
+    expect(parts(sent).length).toBeGreaterThan(5);
+    expect(parts(sent).reduce((sum, n) => sum + n, 0)).toBeCloseTo(2, 5);
+  });
+
+  it('nhả mọi thứ thì trang dừng ngay, không cuộn nốt', async () => {
+    const { input, os } = await started();
+    input.execute([{ type: 'scroll', notches: 5 }]);
+    input.releaseAll();
+    await vi.advanceTimersByTimeAsync(60);
+    expect(parts(os())).toEqual([]);
   });
 
   it('X11: đủ một nấc mới bấm nút bánh xe, lên là 4, xuống là 5', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { initialGesture, stepGesture } from '../src/engines/gesture/gesture';
 import type { HandSample } from '../src/engines/gesture/landmarks';
+import { isOpen, type HandTrace } from '../src/engines/gesture/touch';
 import { ASPECT, FRAME_MS, Player, shape, type Shape } from './player';
 
 const pointing = () => new Player().to('point').hold(500).reset();
@@ -37,6 +38,21 @@ describe('[A5] chạm ngón cái', () => {
     const p = new Player().to('pinch').hold(1500);
     expect(p.touches).toEqual([]);
     expect(p.to('point').hold(300).to('pinch').hold(200).touches).toEqual(['index']);
+  });
+});
+
+describe('[B4] giữ lâu rồi thả', () => {
+  const held = (...gaps: number[]) => {
+    const trail: HandTrace[] = gaps.map((gap, i) => ({ t: i * FRAME_MS, center: { x: 0.5, y: 0.5 }, gaps: [gap, 0.5], reaches: [1, 1], spread: 0.4, across: { x: 1, y: 0, z: 0 } }));
+    return trail.some((_, i) => isOpen(0, 0, trail.slice(0, i + 1)));
+  };
+  const steady = (gap: number, frames = 30) => Array.from({ length: frames }, () => gap);
+  const drift = (from: number, to: number, frames = 40) => Array.from({ length: frames }, (_, i) => from + ((to - from) * i) / frames);
+
+  it('ngón lỏng dần mà không bật ra thì vẫn đang kéo; mở hẳn ra là thả', () => {
+    expect(held(...drift(0.2, 0.39))).toBe(false);
+    expect(held(...steady(0.15), 0.26, 0.37, 0.38, 0.38)).toBe(true);
+    expect(held(...drift(0.2, 0.39), ...drift(0.39, 0.55))).toBe(true);
   });
 });
 

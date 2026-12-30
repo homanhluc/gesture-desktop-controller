@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { SPEED } from '../../shared/config';
+import { QUALITIES, SPEED } from '../../shared/config';
 import { clamp } from '../../shared/geometry';
 import { control, useApp } from './store';
 
@@ -61,6 +61,10 @@ export function Settings() {
         <p>{t(config.range ? 'calibration.measured' : 'calibration.common')}</p>
       </div>
       <Row label={t('settings.hand')}><Segmented label={t('settings.hand')} value={config.hand} options={[['left', t('settings.left')], ['right', t('settings.right')]]} onChange={(hand) => update({ hand })} /></Row>
+      <div className="row">
+        <h2>{t('settings.quality')}{camera.status === 'running' && <small>{t('settings.actual', { width: camera.width, height: camera.height })}</small>}</h2>
+        <Segmented label={t('settings.quality')} value={config.quality} options={QUALITIES.map((q) => [q, t(`quality.${q}`)] as const)} onChange={(quality) => update({ quality })} />
+      </div>
       <Row label={t('settings.language')}><Segmented label={t('settings.language')} value={config.language} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} onChange={(language) => update({ language })} /></Row>
       <Row label={t('settings.hud')}><Segmented label={t('settings.hud')} value={config.showHud ? 'on' : 'off'} options={[['on', t('settings.shown')], ['off', t('settings.hidden')]]} onChange={(shown) => update({ showHud: shown === 'on' })} /></Row>
       {screens.length > 1 && (

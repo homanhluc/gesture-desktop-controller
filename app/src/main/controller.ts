@@ -150,7 +150,7 @@ export class Controller {
       this.release();
       this.session = { ...this.session, cursor: initialCursor(this.session.cursor.position) };
     }
-    if (before.cameraId !== after.cameraId && this.modeNow !== 'off') this.startEngine();
+    if ((before.cameraId !== after.cameraId || before.quality !== after.quality) && this.modeNow !== 'off') this.startEngine();
   }
 
   private enter(mode: ControlMode): void {
@@ -162,7 +162,8 @@ export class Controller {
 
   private startEngine(): void {
     this.deps.metrics.reset();
-    this.deps.out.engine({ type: 'start', cameraId: this.deps.config().cameraId });
+    const { cameraId, quality } = this.deps.config();
+    this.deps.out.engine({ type: 'start', cameraId, quality });
   }
 
   private setMode(mode: ControlMode): void {
@@ -259,7 +260,7 @@ export class Controller {
   private emitLive(frame: EngineFrame | null): Live {
     const { view } = this;
     const live: Live = {
-      phase: view?.phase ?? 'idle', touch: view?.touch ?? null, act: view?.act ?? null,
+      phase: view?.phase ?? 'idle', touch: view?.touch ?? null, act: view?.act ?? null, scroll: view?.scroll ?? 0,
       hand: frame?.hands.find((h) => h.side === view?.side)?.landmarks ?? null, control: view?.control ?? null, zone: view?.zone ?? null, cursor: this.session.cursor.position,
       brightness: frame?.brightness ?? null, metrics: this.deps.metrics.current,
     };

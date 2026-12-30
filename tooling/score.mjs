@@ -41,7 +41,7 @@ const TABLE = {
   ],
   'Con trỏ': POINTER_ROWS.map((row) => ({ ...row, read: ({ pointer }) => row.read(pointer), count: row.count && (({ pointer }) => row.count(pointer)) })),
   Nhanh: [
-    { name: 'ngón bắt đầu khép rồi bao lâu mới bấm (ms)', step: 5, read: ({ scenes }) => spread(scenes.filter((s) => s.lateMs !== null && s.slower === 1 && s.got !== 'close').map((s) => s.lateMs)) },
+    { name: 'ngón bắt đầu khép rồi bao lâu mới bấm (ms)', step: 5, read: ({ scenes }) => spread(scenes.filter((s) => s.lateMs !== null && s.slower === 1 && !['close', 'scroll'].includes(s.got)).map((s) => s.lateMs)) },
     ...['gesture', 'pointer', 'action'].map((name) => ({ name: `engine ${name} tính mỗi khung hình (ms)`, step: 0.1, digits: 3, read: (side) => spread(timesOf(side, name)) })),
   ],
 };

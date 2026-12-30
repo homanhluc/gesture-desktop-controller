@@ -65,9 +65,11 @@ kbd { font: inherit; font-size: var(--text); font-weight: 400; }
 .hand { display: block; aspect-ratio: 50 / 48; fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
 .hand.left { scale: -1 1; }
 .hand .halo { stroke: var(--around); stroke-width: 9.4; }
+.hand .crease { stroke: var(--around); stroke-width: 3; }
 .hand .idle { stroke: color-mix(in srgb, var(--ink) 38%, var(--around)); }
 .hand .sign { stroke-width: 3.4; }
-.hand .sign.for-both { stroke-width: 2.6; }
+.hand .sign.for-scroll { stroke-width: 3; }
+.hand .sign.for-victory { stroke-width: 2.6; }
 .hand .palm { fill: var(--ink); stroke: none; }
 .hand circle { fill: var(--sun); stroke: none; }
 .hand .meet circle { stroke: var(--around); stroke-width: 1.6; }
@@ -91,6 +93,8 @@ kbd { font: inherit; font-size: var(--text); font-weight: 400; }
 .settings { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; padding: 4px 12px 0; }
 .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 16px; min-height: 48px; }
 .row > p, .slider { grid-column: 1 / -1; }
+/* Camera xin một đằng có khi chạy một nẻo, nên ghi số thật ngay dưới nhãn. */
+.row small { display: block; font-size: 16px; line-height: 1.1; font-weight: 400; color: var(--ink-soft); }
 .row > p { color: var(--ink-soft); line-height: 1.35; }
 .row output { font-weight: 600; font-size: var(--lead); font-variant-numeric: tabular-nums; }
 .settings button, .notice button, select { background: var(--paper); border-color: var(--line); }
@@ -109,7 +113,8 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 28px; height:
 /* Danh sách tự vẽ, vì danh sách của hệ thống có hàng quá thấp để bấm bằng tay. */
 select, ::picker(select) { appearance: base-select; }
 select { gap: 8px; padding-block: 2px; text-align: left; display: flex; align-items: center; justify-content: space-between; width: 220px; }
-select::picker-icon { transition: rotate var(--quick); }
+selectedcontent, select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+select::picker-icon { flex: none; transition: rotate var(--quick); }
 select:open::picker-icon { rotate: 180deg; }
 ::picker(select) { margin: 6px 0; padding: 6px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
 option { min-height: var(--tap); padding: 0 12px; border-radius: 9px; align-items: center; font-weight: 600; }
@@ -119,7 +124,7 @@ option:checked { background: var(--ink); color: var(--paper); }
 @media (min-height: 680px) {
   .guide li { grid-template-columns: 74px 1fr; }
   .guide .hand { width: 74px; }
-  .settings { gap: 22px; padding-top: 16px; }
+  .settings { gap: 14px; padding-top: 12px; }
   .row { min-height: 56px; }
   select { width: 240px; }
 }

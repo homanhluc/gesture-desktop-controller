@@ -65,12 +65,11 @@ function whyDropped({ gesture: { hand, trail, resting } }, name) {
   if (resting.isOn) return hand.isRaised ? 'tay đang nắm lại' : 'bàn tay buông thõng';
   if (touch.isLyingFlat(hand)) return 'bàn tay nằm ngang về phía camera';
   if (touch.isRolling(hand, trail)) return 'cổ tay đang lật';
-  if (name === 'both' && touch.isCurled(hand)) return 'các ngón đang co';
   if (touch.isRushing(hand, trail)) return 'cả bàn tay đang đi nhanh';
   return name === 'middle' ? 'giữ quá lâu hoặc tay dời đi' : 'không rõ';
 }
 
-/** Những cú engine nhận là chạm rồi bỏ, không ra việc gì. Chụm ba rồi thả sớm thì vốn không có việc. */
+/** Những cú engine nhận là chạm rồi bỏ, không ra việc gì. Chụm ba ngón thì vốn không có việc. */
 function droppedTouches(now) {
   const found = [];
   let current = null;
@@ -80,7 +79,7 @@ function droppedTouches(now) {
     if (!f.contact) current = null;
     else if (!isSame) current = { since: f.contact.since, s: f.s, touch: f.contact.touch, why: null, hasActed: false };
     if (!current) continue;
-    if (f.contact.stage === 'done' && now[i - 1]?.contact?.stage !== 'done' && !f.acts.length) current.why ??= whyDropped(f, f.touch);
+    if (f.contact.touch !== 'both' && f.contact.stage === 'done' && now[i - 1]?.contact?.stage !== 'done' && !f.acts.length) current.why ??= whyDropped(f, f.touch);
     current.hasActed ||= f.acts.length > 0;
     current.touch = f.contact.touch;
   }
@@ -157,7 +156,8 @@ async function report(file) {
   if (list.length === 0) return console.log('Chưa có khung hình nào: camera chưa được bật trong lần chạy này.');
   const now = replay(list);
   const live = list.filter((f) => isControlling(f) && f.hands.length > 0);
-  const gaps = list.slice(1).map((f, i) => f.t - list[i].t).filter((d) => d > 0 && d < BREAK_MS);
+  // Vắng tay thì app cố ý dò thưa, nên nhịp chỉ tính lúc đang thấy tay.
+  const gaps = list.slice(1).flatMap((f, i) => (f.hands.length > 0 && list[i].hands.length > 0 ? [f.t - list[i].t] : [])).filter((d) => d > 0 && d < BREAK_MS);
   const { camera } = list.at(-1);
   console.log(`Camera ${camera?.width}×${camera?.height}, ${list.length} khung hình trong ${clock(list.at(-1).s - list[0].s)}, thấy tay ${share(list.filter((f) => f.hands.length > 0), list)}`);
   console.log(`Nhịp ${gaps.length > 0 ? (1000 / percentile(gaps, 0.5)).toFixed(0) : '?'} fps, nhận diện ${percentile(list.map((f) => f.inferenceMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.inferenceMs), 0.95)}), từ camera tới lệnh ${percentile(list.map((f) => f.latencyMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.latencyMs), 0.95)})`);

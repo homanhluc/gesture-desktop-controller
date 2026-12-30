@@ -46,10 +46,10 @@ export async function loadEngine(src) {
     let [state, wasScrolling] = [initialSession(), false];
     return frames.map((frame) => {
       const { state: next, commands, view, times } = stepSession(state, frame.hands, frame.t, toContext(frame));
-      const isScrolling = isScroll(commands);
-      // Một lần cuộn là nhiều lệnh nhỏ liền nhau: chỉ tính lúc bắt đầu.
-      const acts = [...actsOf(commands), ...(isScrolling && !wasScrolling ? ['scroll'] : [])];
-      [state, wasScrolling] = [next, isScrolling];
+      const isScrolling = view.phase === 'scrolling';
+      // Một lần cuộn là nhiều lệnh nhỏ, có thể dừng giữa chừng: chỉ tính lúc bắt đầu.
+      const acts = [...actsOf(commands), ...(isScroll(commands) && !wasScrolling ? ['scroll'] : [])];
+      [state, wasScrolling] = [next, isScrolling && (wasScrolling || isScroll(commands))];
       return { t: frame.t, commands, acts, phase: view.phase, touch: view.touch, times, cursor: next.cursor.position };
     });
   };

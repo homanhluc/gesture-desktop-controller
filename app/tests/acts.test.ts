@@ -27,8 +27,8 @@ const actsOf = (steps: ReturnType<typeof play>) => steps.flatMap(({ act }): Act[
 const handsOf = ({ frames }: Scene) => frames.map(({ t, hand }) => ({ t, hand: unpackHand(hand) }));
 const named = (touch: string) => scenes.filter((s) => s.touch === touch);
 
-describe('đang chỉ thì chạm thẳng vào ngón cái', () => {
-  const EXPECTED: Record<string, Act[]> = { sword: [], swordIndex: ['left'], swordMiddle: ['right'], swordBoth: ['close'], swordScrollUp: ['scroll'], swordScrollDown: ['scroll'] };
+describe('từng cử chỉ của tay ảo ra đúng một việc', () => {
+  const EXPECTED: Record<string, Act[]> = { sword: [], swordIndex: ['left'], swordMiddle: ['right'], swordBoth: [], swordScrollUp: [], swordScrollDown: [], thumbScrollUp: ['scroll'], thumbScrollDown: ['scroll'], victory: ['close'], victoryMove: [] };
   it.each(Object.entries(EXPECTED))('%s cho đúng %j ở mọi góc tay', (touch, expected) => {
     expect(named(touch).length).toBeGreaterThan(0);
     expect(named(touch).map((s) => actsOf(play(handsOf(s))))).toEqual(named(touch).map(() => expected));
@@ -95,7 +95,7 @@ describe('bung cả bàn tay để chọn ứng dụng', () => {
   // Dùng cảnh chụm ba thật, rồi thay phần nhả bằng bàn tay bung.
   const pinchThenBurst = (heldMs: number) => named('swordBoth').map((scene) => {
     const hands = handsOf(scene);
-    const start = hands.findIndex((_, i) => play(hands.slice(0, i + 1)).at(-1)!.phase === 'pressed');
+    const start = hands.findIndex((_, i) => play(hands.slice(0, i + 1)).at(-1)!.phase === 'pressed' || play(hands.slice(0, i + 1)).at(-1)!.phase === 'tracking');
     const kept = hands.filter(({ t }) => t <= hands[start]!.t + heldMs);
     const last = kept.at(-1)!;
     const [from, palm] = [{ name: '', landmarks: last.hand.landmarks.map((p) => [p.x, p.y, p.z]), world: last.hand.world.map((p) => [p.x, p.y, p.z]) }, sample('palm')];
@@ -105,5 +105,4 @@ describe('bung cả bàn tay để chọn ứng dụng', () => {
     return actsOf(play([...kept, ...opening]));
   });
   it('chụm rồi bung ngay là chọn ứng dụng', () => { expect(pinchThenBurst(400)).toEqual(named('swordBoth').map(() => ['apps'])); });
-  it('chụm giữ đã đóng ứng dụng thì mở tay ra không làm gì thêm', () => { expect(pinchThenBurst(2300)).toEqual(named('swordBoth').map(() => ['close'])); });
 });

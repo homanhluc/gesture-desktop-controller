@@ -1,10 +1,14 @@
 import { join } from 'node:path';
-import { BrowserWindow, type BrowserWindowConstructorOptions } from 'electron';
+import { BrowserWindow, screen, type BrowserWindowConstructorOptions } from 'electron';
 import type { Display } from '../engines/pointer';
+import type { Point, Rect } from '../shared/geometry';
 import type { EngineCommand, OverlayView } from '../shared/ipc';
 import { ORIGIN } from './assets';
 
-const HUD = { width: 360, height: 24, margin: 6 };
+/** Dấu cạnh con trỏ. Cửa sổ đủ rộng cho chữ dài nhất, `gap` là khoảng chừa cho hình con trỏ. */
+const HUD = { width: 240, height: 28, gap: 20 };
+/** Dấu đi theo con trỏ mỗi chừng này mili giây, bằng một nhịp màn hình 60 Hz. */
+const FOLLOW_MS = 16;
 const PRELOAD = join(import.meta.dirname, '../preload');
 const ICON = join(import.meta.dirname, '../renderer/icons/app.png');
 
@@ -87,29 +91,58 @@ export class UiWindow {
   }
 }
 
-/** Thanh trạng thái và hướng dẫn hiệu chỉnh, luôn nằm trên cùng. */
+/** Dấu nằm dưới bên phải con trỏ; sát mép màn thì lật sang bên kia để không bị cắt. */
+export function besidePointer({ x, y }: Point, screenArea: Rect): Rect {
+  const isLeft = x + HUD.gap + HUD.width > screenArea.x + screenArea.width;
+  const isAbove = y + HUD.gap + HUD.height > screenArea.y + screenArea.height;
+  return { x: Math.round(isLeft ? x - HUD.gap - HUD.width : x + HUD.gap), y: Math.round(isAbove ? y - HUD.gap - HUD.height : y + HUD.gap), width: HUD.width, height: HUD.height };
+}
+
+type HudView = Extract<OverlayView, { type: 'hud' }>;
+
+/** Dấu cạnh con trỏ và hướng dẫn hiệu chỉnh, luôn nằm trên cùng. */
 export class Overlays {
   private hud: BrowserWindow | null = null;
   private hudKey = '';
+  private hudAt: Rect | null = null;
+  private follow: NodeJS.Timeout | undefined;
   private guide: BrowserWindow | null = null;
   private measuring: Extract<OverlayView, { type: 'calibration' }> | null = null;
 
+  /** `pointer` là chỗ con trỏ đang đứng, theo toạ độ của Electron. */
+  constructor(private readonly pointer: () => Point) {}
+
   owns(id: number): boolean { return this.guide?.webContents.id === id; }
 
-  showHud(view: Extract<OverlayView, { type: 'hud' }> | null, display: Display | undefined): void {
-    if (!view || !display) {
-      this.hud?.destroy();
-      this.hud = null;
-      return;
-    }
-    const key = JSON.stringify([view, display.id, display.bounds]);
+  showHud(view: HudView | null): void {
+    if (!view) return this.closeHud();
+    const key = JSON.stringify(view);
     if (this.hud && key === this.hudKey) return;
     this.hudKey = key;
-    this.hud ??= openFloating(HUD, () => { this.hudKey = ''; this.hud?.showInactive(); });
-    const { x, y, width } = display.bounds;
-    const bounds = { x: Math.round(x + (width - HUD.width) / 2), y: y + HUD.margin, width: HUD.width, height: HUD.height };
-    if (JSON.stringify(this.hud.getBounds()) !== JSON.stringify(bounds)) this.hud.setBounds(bounds);
+    this.hud ??= this.openHud();
     this.hud.webContents.send('overlay', view);
+  }
+
+  private openHud(): BrowserWindow {
+    const window = openFloating(HUD, () => { [this.hudKey, this.hudAt] = ['', null]; window.showInactive(); });
+    this.follow = setInterval(() => this.followPointer(window), FOLLOW_MS);
+    return window;
+  }
+
+  private closeHud(): void {
+    clearInterval(this.follow);
+    this.hud?.destroy();
+    [this.hud, this.hudAt] = [null, null];
+  }
+
+  private followPointer(window: BrowserWindow): void {
+    const at = this.pointer();
+    const next = besidePointer(at, screen.getDisplayNearestPoint(at).bounds);
+    if (window.isDestroyed() || (next.x === this.hudAt?.x && next.y === this.hudAt.y)) return;
+    this.hudAt = next;
+    window.setBounds(next);
+    // Lật bên thì ba chấm cũng phải sang mép kia của cửa sổ, để luôn nằm sát con trỏ.
+    window.webContents.send('overlay', { type: 'side', isLeft: next.x < at.x });
   }
 
   /** Phủ kín một màn, và nhận bàn phím để Esc huỷ được. Mở ở màn nào thì ở yên màn đó tới lúc đo xong. */

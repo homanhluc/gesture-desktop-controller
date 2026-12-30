@@ -1,6 +1,6 @@
 # Giao diện: cửa sổ chính và lớp phủ
 
-`app/src/renderer/ui/` là cửa sổ chính. `app/src/renderer/overlay/` là lớp phủ trên màn hình: thanh trạng thái và màn hiệu chỉnh.
+`app/src/renderer/ui/` là cửa sổ chính. `app/src/renderer/overlay/` là lớp phủ trên màn hình: dấu cạnh con trỏ và màn hiệu chỉnh.
 Màu, cỡ chữ, bo góc dùng chung ở `ui/tokens.css`. Lời văn ở `app/src/shared/locales/`.
 
 | File trong `renderer/ui/` | Việc |
@@ -24,27 +24,29 @@ Người dùng bấm bằng con trỏ điều khiển bằng tay, có khi đang 
 
 ## Hình
 
-Ba chấm là ba đầu ngón có nghĩa: trên hình camera, trên hình minh hoạ, trên thanh trạng thái. Ngón nào đang làm việc thì các chấm đó nhập lại và sáng vàng.
+Ba chấm là ba đầu ngón có nghĩa: trên hình camera, trên hình minh hoạ, trên dấu cạnh con trỏ. Ngón nào đang làm việc thì các chấm đó nhập lại và sáng vàng.
 Người dùng nhìn vào đây để biết app đã nhận thế tay chưa, nên ba mức phải khác nhau rõ: chấm rỗng là chưa thấy tay, chấm trắng là thấy tay mà con trỏ đứng yên
 (`phase` là `tracking`), chấm trỏ màu vàng nhích lên là đang dẫn con trỏ (`move`). Trong cửa sổ app thì có thêm nhãn chữ trên hình camera.
 Vàng chỉ dành cho việc chính, thứ đang chọn và ngón đang làm việc; dùng vào chỗ khác là mất nghĩa.
 Nửa trái xanh đậm vừa để hình camera nổi mà không chói; nửa phải sáng, vì chữ đậm trên nền sáng dễ đọc từ xa hơn, và phòng phải đủ sáng thì camera mới thấy tay.
-Thanh trạng thái cao 24 px và bình thường chỉ có ba chấm, kể cả khi chưa thấy tay hay tạm dừng: người dùng chê bản cao 44 px có chữ là xấu và che màn hình. Chữ (14 px, ngoại lệ của mức 17 px)
-chỉ mọc ra bên phải khi sắp đóng ứng dụng, đang mở camera hoặc có lỗi, để ba chấm không nhảy chỗ. Cài đặt `showHud` ẩn hẳn nó.
+Dấu trạng thái đi cạnh con trỏ (`besidePointer` trong `main/windows.ts`), không còn thanh nào trên đầu màn hình. Đang đưa tay thì chỉ còn một chấm nhỏ, vì mắt đang nhìn thứ sắp bấm;
+bấm, kéo, cuộn, chụm thì nền và ba chấm hiện ngay, xong thì nán lại 0,22 giây để cú bấm nhanh vẫn kịp thấy. Chữ (14 px, ngoại lệ của mức 17 px) chỉ hiện khi sắp đóng ứng dụng,
+đang mở camera hoặc có lỗi. Sát mép màn thì dấu lật sang bên kia con trỏ. Cài đặt `showHud` ẩn hẳn nó.
 
-Chụm ba ngón có hai việc: giữ yên thì đóng ứng dụng đang dùng, kéo thì cuộn. Trong lúc chờ, nhãn trên hình camera và vòng quanh ba chấm đầy dần, kèm câu nói cả hai đường.
-Trong phần hướng dẫn hai dòng này cùng một thế tay, nên phân biệt bằng mũi tên và đồng hồ.
+Giơ chữ V để đóng ứng dụng thì phải giữ, nên trong lúc chờ có vạch trên hình camera và vòng quanh ba chấm đầy dần. Lúc cuộn thì chấm ngón cái sáng vàng, có mũi tên theo chiều trang chạy.
+Hình cuộn (`ThumbOut` trong `Hand.tsx`) vẽ theo ảnh tay thật của người dùng: bốn ngón gập, ngón cái dày ở gốc, thuôn dần và chỉ chéo ra ngoài, hai mũi tên cong quanh đầu ngón.
+Người dùng đã chê hai bản: ngón dựng đứng với mũi tên thẳng, và ngón cái là một nét đều như cái que.
 
 ## Chỗ dễ vấp
 
 - Danh sách chọn màn và camera là `<select>` kiểu `appearance: base-select`: danh sách của hệ thống có hàng quá thấp để bấm bằng tay.
 - `Live` tới 30 lần mỗi giây. Bàn tay vẽ thẳng lên canvas, phần còn lại đi qua `useLive`, chỉ vẽ lại khi giá trị đổi.
 - `Live.act` chỉ có ở đúng một khung hình, nên `Stage.tsx` tự giữ tên việc lại gần một giây.
-- Vạch chờ là animation CSS chạy khi `phase` là `pressed` và `touch` là `both`, dài đúng `CLOSE_HOLD_MS`; engine không gửi tiến độ. Phần tử mà bị dựng lại giữa chừng
+- Vạch chờ là animation CSS chạy khi `phase` là `closing`, dài đúng `CLOSE_SHOWN_MS` (phần cuối của `CLOSE_HOLD_MS`, để tay dừng một thoáng thì không nháy); engine không gửi tiến độ. Phần tử mà bị dựng lại giữa chừng
   thì vạch chạy lại từ đầu. Nó vẫn chạy khi máy bật giảm chuyển động, vì nó là thông tin chứ không phải trang trí.
 - Số giây trong lời văn là `{seconds}`, điền từ `CLOSE_HOLD_MS`, nên đổi thời gian giữ thì lời tự theo.
 - Vừa bấm xong, tay thoáng ở phase `tracking` như đang nghỉ. Dòng Nghỉ và nhãn “Con trỏ đứng yên” chờ 0,3 giây mới hiện (`ui.css`), bỏ đi là chúng nháy sau mỗi cú bấm.
-- Màn hiệu chỉnh và thanh trạng thái dựng DOM một lần rồi chỉ sửa từng phần; dựng lại thì các chuyển động êm đứng khựng, và trình đọc màn hình
+- Màn hiệu chỉnh và dấu cạnh con trỏ dựng DOM một lần rồi chỉ sửa từng phần; dựng lại thì các chuyển động êm đứng khựng, và trình đọc màn hình
   đọc đi đọc lại một câu.
 - Mã lỗi từ engine (`input.reason`) hiện thẳng ở dòng dưới trạng thái, nên thêm mã mới là phải thêm lời ở cả hai ngôn ngữ. `locales.test.ts` tìm mã trong
   mã nguồn và kêu nếu thiếu, và kêu cả lời không còn ai dùng.

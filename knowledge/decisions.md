@@ -2,6 +2,155 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 31/12/2026: giơ chữ V để đóng ứng dụng, không chụm ba ngón nữa
+
+Người dùng yêu cầu. Chữ V là ngón trỏ và giữa thẳng, hai ngón kia gập, hai đầu ngón cách nhau từ 0,55 lòng bàn tay (`VICTORY`), giữ yên 2 giây. Chụm ba ngón từ nay không làm gì.
+
+Ngưỡng tách ngón lấy từ 36 bản ghi, chạy qua engine thật. Lúc chỉ dẫn con trỏ bằng hai ngón, người dùng từng đứng yên 8 giây ở 0,43–0,50; lúc cố ý giơ chữ V thì khoảng 0,8:
+
+| vào / ra | đóng nhầm trên bản ghi cũ | vạch chờ hiện |
+|---|---|---|
+| 0,45 / 0,40 | 1, lúc đang chỉ | 52 lần |
+| **0,55 / 0,47** | 0 | 38 lần |
+| 0,60 / 0,50 | 0 | 28 lần |
+
+Không lấy 0,60 vì bàn tay ảo giơ chữ V vừa phải chỉ tách 0,59–0,65. Không tính cú ở bản 14-19-00: đó là hai ngón giơ rõ thành chữ V của kiểu cuộn cũ.
+Tay ảo: đóng đúng 60/60, tay cứ đi thì không đóng 60/60, bấm, cuộn và con trỏ không đổi so với mốc. Người dùng thử trên app thật (20-53-23): giữ đủ 2 giây thì đóng.
+
+**Xem lại khi** đóng nhầm lúc đang chỉ (tăng `VICTORY.start.spread`), hoặc giơ chữ V mà không nhận (xem `spread` trong bản ghi rồi mới giảm).
+
+## 31/12/2026: vắng tay quá 5 giây thì chỉ dò 10 lần mỗi giây
+
+Người dùng muốn nhẹ máy mà không giảm chất lượng. 39% thời gian app bật là không có tay, 31% là vắng quá 5 giây, mà model vẫn chạy đủ 30 lần mỗi giây. CPU, phần trăm của một nhân, hai lượt xen kẽ:
+
+| | trước | sau |
+|---|---|---|
+| vắng tay, cửa sổ nhỏ | 33, 29 | 17, 17 |
+| vắng tay, cửa sổ mở to | 55, 55 | 32, 31 |
+
+Có tay thì đường chạy y như cũ. Tay trở lại được thấy muộn thêm tối đa 100 ms; trên bản ghi, 95% số lần phải gần 1 giây sau khi tay trở lại mới có thao tác đầu tiên.
+
+Đã thử và bỏ:
+
+- **HandLandmarker thay GestureRecognizer:** landmark giống hệt 240/240, cùng 15 ms, không nhẹ hơn (`tooling/virtual-hand/cost.mjs`).
+- **Vẽ hình camera nhẹ hơn** (cỡ nhỏ, bỏ bo góc, bỏ lật gương, vẽ theo nhịp video): không giảm. Mở cửa sổ to tốn thêm 20–30% một nhân, đóng cửa sổ là hết. 15 hình mỗi giây thì có giảm nhưng giật.
+- **Hạ ngưỡng tin của model để ít mất tay hơn:** không thử. 78 lần mất ngắn trong 72 phút, 41 lần do tay ở mép khung hình, còn hạ ngưỡng thì dễ nhận nhầm.
+
+**Xem lại khi** người dùng thấy giơ tay lên mà con trỏ chậm đi theo (giảm `LOOK_MS`).
+
+## 31/12/2026: chưa thay luật chạm bằng CUSUM, HMM hay hồi quy logistic
+
+Câu hỏi: có thuật toán nào biến landmark thành thao tác nhanh và đúng hơn không. Đo trên 33 bản ghi, 965 cú chạm, chấm chéo theo bản ghi, ở cùng số lần nhầm rõ:
+
+| | bắt được | trễ p50 |
+|---|---|---|
+| **luật hiện tại** | 79,1% | 37 ms |
+| logistic, hai khung hình liền | 82,5%, hơn 3,4 điểm % (0,5 tới 6,5) | 68 ms |
+| HMM hai trạng thái | 81,5%, chưa phân biệt được với luật | 68 ms |
+| CUSUM | 58,3% | 168 ms |
+
+Lúc nhả thì không cách nào nhanh hơn luật. Ba engine chỉ tốn 0,004 ms mỗi khung hình, nên đổi thuật toán không làm app nhẹ hơn. Bài báo và cách chạy lại: `tooling/research/sequential/report.md`.
+
+**Xem lại khi** có 400 cú chạm nhãn từ đề bài, và bản logistic hơn luật từ 5 điểm % mà không nhầm nhiều hơn.
+
+## 31/12/2026: vừa di vừa bấm thì ngón co xuống không kéo con trỏ nữa
+
+Người dùng báo: đang di chuột mà bấm luôn thì con trỏ hay tụt xuống. Điểm dẫn trượt về đầu ngón trỏ trong lúc tay đi, nên ngón co xuống để bấm là kéo con trỏ theo, tay đi càng nhanh càng tụt nhiều.
+Giờ ngón trỏ lại gần ngón cái quá `CLOSING_PALMS` so với chỗ xa nhất trong `TRAIL_MS` thì điểm dẫn đứng yên, con trỏ chỉ đi theo bàn tay. Thước "tụt xuống khi vừa di vừa bấm" thêm cùng đợt, vì "bấm lệch" chỉ tính lúc tay yên.
+
+| p50 và p95 | trước | nay |
+|---|---|---|
+| tụt xuống khi vừa di vừa bấm, 92 cú | 21 và 309 px | 6 và 155 px |
+| bấm lệch chỗ đang ngắm | 1,2 và 64 px | 1,2 và 53 px |
+| trôi sau khi nhả | 0 và 24 px | 0 và 16 px |
+| `aiming.mjs`, hai lần đổi mẫu, trung bình | 2158 và 2105 ms | 2151 và 2075 ms |
+
+Các cú bấm, cuộn, chọn ứng dụng trên bản ghi giữ nguyên, không mất không thêm. Phần tụt còn lại có cả lúc bàn tay thật sự đi xuống. Ngưỡng 0,03 tới 0,08 cho độ tụt như nhau.
+
+**Xem lại khi** vẫn thấy tụt (đo xem do ngón hay do cả bàn tay), hoặc con trỏ đi ngắn hơn khi xoay cổ tay mà ngón cái để gần ngón trỏ (tăng `CLOSING_PALMS`).
+
+## 31/12/2026: trạng thái nằm cạnh con trỏ, không đổi con trỏ của máy
+
+Người dùng muốn thấy thao tác ngay ở con trỏ thay vì trên đầu màn hình. Không đổi hẳn hình con trỏ của máy: GNOME chỉ cho đổi cả bộ và mỗi ứng dụng tự chọn hình; Windows đổi được nhưng app bị giết
+là con trỏ lạ ở lại; macOS không có cách chính thức. Nên dùng một cửa sổ nhỏ trong suốt, chuột bấm xuyên qua, đi theo con trỏ mỗi 16 ms.
+Đo bằng ca `badge` của e2e, từ con trỏ tới cạnh gần nhất của dấu: X11 giữa 28, p90 29, xa nhất 51 px; Wayland 28, 28, 44 px (đứng yên là 28).
+
+Wayland không cho đọc con trỏ thật: ở đó dấu theo chỗ app vừa đưa con trỏ tới (`lastSent`), nên lúc dùng chuột thường nó đứng yên.
+
+**Xem lại khi** dấu bị thấy là chạy sau con trỏ, hay làm máy nặng thêm: tăng `FOLLOW_MS` thì nhẹ hơn nhưng trễ hơn.
+
+## 31/12/2026: cuộn bằng ngón cái, không chụm ba ngón nữa
+
+Người dùng yêu cầu, sau khi thử cả hai kiểu chụm ba ngón: cần gạt (vuốt 0,17 lòng bàn tay chỉ ra 0,1 nấc) và trang đi theo tay (9 trong 16 lần vuốt bị bỏ, vì cú chụm hay bị ngờ là vô tình).
+Nay nắm tay, chìa ngón cái, khựng một nhịp rồi lắc cổ tay. Chụm ba ngón chỉ còn đóng ứng dụng.
+
+Bốn thứ sai ở bản đầu, tìm ra từ bản ghi người dùng thử ngay sau đó (19-34 tới 19-43):
+
+| | bản đầu | nay |
+|---|---|---|
+| ngón nghiêng tối đa mà vẫn nhận | 50°, nhiều quãng 10 giây không nhận lần nào | 90°: tay thật nghiêng 50–82° |
+| một cú vuốt nửa lòng bàn tay | 50–115 nấc | 5–20 nấc |
+| đo quãng vuốt ở | khớp nắm tay (hợp với tay ảo) | đầu ngón cái: tay thật khớp chỉ đi 0,06–0,2 còn đầu ngón đi 0,5–1,2 |
+| vuốt cú tiếp theo | chờ lại 1 giây | cùng chiều thì ngay, đổi chiều thì dừng 0,45 giây |
+
+`SWIPE.turnMs` là 450 vì trong bản ghi 19-43, đưa ngón về bắt đầu 70–475 ms sau cú vuốt, còn trước một cú vuốt mới tay thường nghỉ từ 470 ms trở lên. Chưa có bản ghi nào cố ý đổi chiều liên tục. Thử giữ chiều cũ tới khi đưa ngón về xong thì ba cú vuốt lên
+liền nhau bị hiểu thành vuốt xuống. 
+
+Nhịp chờ đầu tiên ban đầu là 1 giây theo ý người dùng, thử xong thì họ xin còn 0,2 giây. Đo trên 490 bản ghi cũ (không bản nào cố ý chìa ngón cái) và các bản có vuốt:
+
+| `armMs`, `settleMs` | 1000, 200 | 200, 200 | **200, 120** | 200, 60 |
+|---|---|---|---|---|
+| từ lúc chìa ngón tới lúc bắt được, giữa và p90 (ms) | 1482, 2933 | 673, 2871 | **440, 1046** | 340, 670 |
+| cuộn nhầm trên bản ghi cũ | 1 lần, 3,7 nấc | 1 lần, 20 nấc | **2 lần, 22 nấc** | 3 lần, 23 nấc |
+
+Chụm ba ngón mà đã kéo đi thì giữ bao lâu cũng không đóng ứng dụng, vì tay còn quen kiểu cuộn cũ.
+
+**Bung tay chọn ứng dụng xong thì bỏ các cú chạm trong 0,35 giây kể từ lúc tay thôi xoè.** Người dùng xin 0,2 giây; tính từ lúc mở chỗ chọn thì không chặn được cú nào (sớm nhất 404 ms),
+tính từ lúc thôi xoè thì 0,2 chặn 2 và 0,35 chặn cả 6 cú dính trong 51 lần bung, chưa đụng cú có chủ ý nào (từ 435 ms).
+
+**Xem lại khi** có người khác dùng (mọi ngưỡng đo trên một bàn tay), hoặc trang tự cuộn lúc không định vuốt: khi đó nâng `settleMs` trước.
+
+## 31/12/2026: kéo lâu ngón lỏng dần thì không coi là thả
+
+Trong 122 lần kéo, gần như lần nào cũng kết thúc lúc tay đứng yên và ngón bật hẳn ra, tức là thả có chủ ý. Có 3 lần rơi giữa chừng vì khoảng cách trôi từ 0,30 lên 0,36 rất chậm;
+2 lần trong đó người dùng chạm lại sau 0,2 và 0,3 giây. Nay đang giữ mà ngón không bật ra (`rise` trong 400 ms) thì phải xa tới `OPENING.drifted` mới là thả: cả 3 lần liền mạch, 119 lần kia y nguyên.
+Bản đầu chỉ nâng ngưỡng `wide` lên 0,42 thì có một lần thả thật bị kẹt thêm 3,5 giây.
+
+**Đã thử rồi bỏ: tay đang yên mà chạm rồi đưa đi ngay thì thành kéo.** Tưởng là lỗi hay gặp nhất (55 cú bị bỏ vì tay đi nhanh), nhưng soi từng cú thì phần lớn là tay đã lao đi từ trước khi chạm.
+Cho qua thì thêm 5 lần kéo: chừng 3 lần đúng ý, 1 lần kéo nhầm 398 px lúc hạ tay.
+
+## 31/12/2026: trên Linux vẽ cửa sổ bằng CPU, vì vẽ qua GPU làm phần nhận tay đứng hình
+
+Người dùng bấm "Vừa bị sai" lúc app đứng. Bản ghi 17-53 và 18-26: mỗi khung hình mất chừng 1.020 ms, kéo dài khoảng 4 phút mỗi lần. XWayland giữ mỗi lần vẽ của cửa sổ bị che
+1 giây, mà phần nhận tay dùng chung tiến trình GPU. Cờ `disable-gpu-vsync` đã có sẵn trong cả hai lần đó mà vẫn đứng, nên thay bằng `disable-gpu-compositing`.
+
+| Rig Wayland, khung hình mỗi giây | không cờ | `disable-gpu-vsync` | `disable-gpu-compositing` |
+|---|---|---|---|
+| bị ứng dụng khác che kín | 0,7 | 30 | 30 |
+| ở không gian làm việc khác | 0,5 | 30 | 30 |
+| ứng dụng toàn màn đè lên | 0,3 | 30 | 30 |
+| nhận diện lúc cửa sổ đang hiện, p50 | 17 ms | 18 ms | 19 ms |
+| CPU, phần trăm cả máy | | 4 | 5 |
+
+Rig chưa tái hiện được lần đứng còn sót khi đã có `disable-gpu-vsync`, nên bằng chứng cuối cùng là bản ghi của người dùng. Ca e2e canh lỗi này là `covered`.
+
+**Xem lại khi** `analyze.mjs` vẫn báo "đứng hình" ở những khung hình khoảng 1.020 ms.
+
+## 31/12/2026: thử cho cú chụm bị ngờ được tính lại, rồi bỏ
+
+Cú chụm ba lúc cổ tay đang lật thì bị bỏ cho tới khi mở ngón ra. Đã thử chờ tay yên rồi tính lại: cần ba luật mới, mà mọi bản ghi từ 13-38 cho ra y hệt (chọn ứng dụng 9,
+đóng 6, cuộn 51). Thiếu một trong ba luật thì lại thêm cuộn nhầm. Không đáng.
+
+Cùng đợt: bốn file test cũ, `score.mjs`, `analyze.mjs` và `check.mjs` viết lại theo cử chỉ hiện tại. Bộ chấm có 92 cú tay thật đã soi từng khung hình (`score/labels.json`), engine đúng 91.
+
+## 31/12/2026: không tự phóng to bàn tay
+
+MediaPipe đã tự cắt vùng tay rồi đưa về 224 px, nên phóng to ảnh trước khi đưa vào không thêm chi tiết nào. Trên 88.729 khung hình thật, vùng cắt rộng 390 px ở giữa.
+Xin camera hình nét hơn thì có ích, nhất là khi tay ở xa: 1920×1080 thấy tay 78% so với 44% ở 1280×720, đầu ngón rung ít hơn chừng một phần ba. Vì vậy có cài đặt Độ nét, số đo ở `vision.md`.
+Kết luận trước đây "hình gốc vốn đã nét hơn mức model dùng nên nét thêm cũng vậy" là sai.
+
+**Xem lại khi** đã bật Độ nét Vừa mà tay ở xa vẫn rung.
+
 ## 31/12/2026: bung cả bàn tay để chọn ứng dụng, chụm giữ để đóng ứng dụng
 
 Người dùng yêu cầu. Trước đó chụm ba ngón giữ 2 giây là chọn ứng dụng. Giờ giữ 2 giây là Alt+F4 (Cmd+Q trên macOS), còn bung tay là phím Win.

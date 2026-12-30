@@ -5,7 +5,7 @@ import './overlay.css';
 import { CALIBRATION_STEPS, type CalibrationStep } from '../../engines/pointer';
 import type { OverlayBridge } from '../../preload/overlay';
 import type { Point } from '../../shared/geometry';
-import { CLOSE_HOLD_MS } from '../../shared/gestures';
+import { CLOSE_SHOWN_MS } from '../../shared/gestures';
 import { translate } from '../../shared/i18n';
 import type { OverlayView } from '../../shared/ipc';
 
@@ -15,18 +15,18 @@ declare global {
 
 const root = document.getElementById('root')!;
 /** Ba chấm là đầu ngón cái, trỏ và giữa, đặt đúng chỗ như trên bàn tay giơ lên. */
-const HUD = `<div class="hud"><svg viewBox="0 0 32 28" aria-hidden="true"><circle class="hold" cx="15.5" cy="13.5" r="16" pathLength="1"/><circle class="thumb" cx="6" cy="20" r="5"/><circle class="index" cx="14" cy="7" r="5"/><circle class="middle" cx="27" cy="6" r="5"/></svg><svg class="arrows" viewBox="0 0 14 28" aria-hidden="true"><path d="M2 10L7 5L12 10M2 18L7 23L12 18"/></svg><span></span></div>`;
+const HUD = `<div class="hud"><svg viewBox="0 0 32 28" aria-hidden="true"><circle class="hold" cx="15.5" cy="13.5" r="17" pathLength="1"/><circle class="thumb" cx="6" cy="20" r="5"/><circle class="index" cx="14" cy="7" r="5"/><circle class="middle" cx="27" cy="6" r="5"/></svg><svg class="arrows" viewBox="0 0 14 28" aria-hidden="true"><path class="up" d="M2 10L7 5L12 10"/><path class="down" d="M2 18L7 23L12 18"/></svg><span></span></div>`;
 
 /** Giữ nguyên phần tử cũ để ba chấm trôi êm tới chỗ mới. */
-function renderHud({ language, status, camera, phase, touch }: Extract<OverlayView, { type: 'hud' }>): void {
+function renderHud({ language, status, camera, phase, touch, scroll }: Extract<OverlayView, { type: 'hud' }>): void {
   if (!root.querySelector('.hud')) {
     root.innerHTML = HUD;
-    root.querySelector<SVGElement>('.hold')!.style.animationDuration = `${CLOSE_HOLD_MS}ms`;
+    root.querySelector<SVGElement>('.hold')!.style.animationDuration = `${CLOSE_SHOWN_MS}ms`;
   }
   const isActive = status === 'active';
-  root.querySelector('.hud')!.className = `hud ${status} ${touch ?? ''} ${phase}`;
+  root.querySelector('.hud')!.className = `hud ${status} ${touch ?? ''} ${phase} ${scroll > 0 ? 'to-down' : scroll < 0 ? 'to-up' : ''}`;
   // Ba chấm tự nói đã thấy tay chưa và ngón nào đang làm việc. Chữ chỉ hiện khi sắp đóng ứng dụng hoặc có chuyện người dùng phải xử lý.
-  const word = touch === 'both' && phase === 'pressed' ? 'act.close' : null;
+  const word = phase === 'closing' ? 'act.close' : null;
   const isQuiet = status === 'noHand' || status === 'paused';
   const key = isActive ? word : camera === 'starting' ? 'title.starting' : isQuiet ? null : `status.${status}`;
   setText(root.querySelector('span')!, key ? translate(language, key) : '');
@@ -99,6 +99,7 @@ const setText = (node: HTMLElement, text: string) => { if (node.textContent !== 
 
 window.overlay.onView((view) => {
   if (view.type === 'hud') renderHud(view);
+  else if (view.type === 'side') root.classList.toggle('left', view.isLeft);
   else renderCalibration(view);
 });
 window.addEventListener('keydown', (event) => { if (event.key === 'Escape') window.overlay.cancel(); });

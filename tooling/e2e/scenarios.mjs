@@ -12,6 +12,8 @@ const AIM = [POINT, { x: 0.55, y: 0.78, ms: 700 }, { ms: 500 }, { pose: REST, ms
 /** Đưa ngón vào chạm, làm gì đó trong lúc giữ, rồi mở ra. */
 const hold = (pose, ...during) => [{ pose, ms: 130 }, ...during, { pose: REST, ms: 130 }];
 const tap = (pose) => hold(pose, { ms: 150 });
+/** Nắm tay, chìa ngón cái ra rồi chờ hơn một giây cho cú vuốt có hiệu lực. */
+const THUMB = [{ pose: 'thumb', roll: -20, ms: 400 }, { ms: 1500 }];
 /** GTK và GNOME chỉ nhận double click khi hai lần bấm cách nhau dưới 400 ms, nên hai cú phải liền tay. */
 const doubleTap = [1, 2].flatMap((n) => [{ pose: 'touchIndex', ms: 100 }, { ms: 60 }, { pose: REST, ms: 100 }, ...(n === 1 ? [{ ms: 60 }] : [])]);
 /** Chạm ngón trỏ, giữ tới lúc app nhấn xuống, rồi mới đưa tay đi. */
@@ -28,17 +30,17 @@ export const SCENARIOS = {
     ...tap('touchMiddle'), { ms: 900 },
     ...END,
   ],
-  // Chụm ba ngón rồi đưa tay lên, về chỗ cũ, xuống, về chỗ cũ: tay như cái cần gạt của trang đang cuộn.
+  // Giơ ngón cái, lắc cổ tay lên, đưa về, chờ, rồi lắc xuống, đưa về: chỉ hai lần vuốt làm trang chạy.
   scroll: [
-    ...enter, ...AIM,
-    ...hold('touchBoth', { ms: 300 }, { y: 0.69, ms: 500 }, { ms: 600 }, { y: 0.78, ms: 500 }, { ms: 500 }, { y: 0.87, ms: 500 }, { ms: 600 }, { y: 0.78, ms: 500 }, { ms: 300 }),
-    { ms: 700 }, ...END,
+    ...enter, ...AIM, ...THUMB,
+    { roll: 20, ms: 500 }, { ms: 500 }, { roll: -20, ms: 400 }, { ms: 300 }, { roll: 20, ms: 400 }, { ms: 1400 }, { roll: -20, ms: 500 }, { ms: 500 }, { roll: 0, ms: 300 },
+    { pose: 'fist', ms: 200 }, { ms: 300 }, { pose: REST, roll: 0, ms: 400 }, { ms: 700 }, ...END,
   ],
-  // Đang cuộn thì nắm tay lại, giữ nắm một lúc trong khi tay vẫn ở xa chỗ cũ.
+  // Đang cuộn thì nắm tay lại, rồi đưa nắm tay đi xuống.
   scrollFist: [
     ...enter, ...AIM,
-    { pose: 'touchBoth', ms: 130 }, { ms: 300 }, { y: 0.69, ms: 500 }, { ms: 600 }, { pose: 'fist', ms: 200 }, { ms: 2000 },
-    { pose: REST, ms: 200 }, { y: 0.78, ms: 400 }, { ms: 700 }, ...END,
+    ...THUMB, { roll: 20, ms: 500 }, { ms: 300 }, { pose: 'fist', ms: 200 }, { ms: 500 }, { y: 0.88, ms: 500 }, { ms: 1000 },
+    { pose: REST, roll: 0, y: 0.78, ms: 400 }, { ms: 700 }, ...END,
   ],
   // Bung cả bàn tay để mở chỗ chọn ứng dụng, bung lần nữa để đóng: lần đầu từ thế chụm ba ngón, lần sau từ nắm tay.
   apps: [
@@ -47,10 +49,10 @@ export const SCENARIOS = {
     { pose: 'fist', ms: 200 }, { ms: 500 }, { pose: 'palm', ms: 130 }, { ms: 1500 }, { pose: REST, ms: 200 }, { ms: 700 },
     ...END,
   ],
-  // Giữ chụm ba ngón để đóng ứng dụng. Giữ lâu gấp đôi mức cần: vẫn chỉ được ra một lần.
-  close: [...enter, ...AIM, ...hold('touchBoth', { ms: 4200 }), { ms: 1500 }, ...END],
-  // Chụm ba ngón rồi thả ngay: không ra gì.
-  threeQuick: [...enter, ...AIM, ...tap('touchBoth'), { ms: 700 }, ...tap('touchBoth'), { ms: 1500 }, ...END],
+  // Giơ chữ V giữ yên để đóng ứng dụng. Giữ lâu gấp đôi mức cần: vẫn chỉ được ra một lần.
+  close: [...enter, ...AIM, ...hold('victory', { ms: 4200 }), { ms: 1500 }, ...END],
+  // Chụm ba ngón, thả ngay hay giữ lâu: không ra gì.
+  threeQuick: [...enter, ...AIM, ...tap('touchBoth'), { ms: 700 }, ...hold('touchBoth', { ms: 3000 }), { ms: 1500 }, ...END],
   // Nắm tay nghỉ, đưa nắm tay đi chỗ khác, mở ra rồi hạ tay khỏi khung hình.
   rest: [
     ...enter, ...AIM,
@@ -87,6 +89,10 @@ export const SCENARIOS = {
   loseHand: [...enter, ...startDrag, { ms: 300 }, ...END],
   // Giữ kéo thật lâu, để dừng, giết app hoặc rút camera giữa chừng.
   holdDrag: [...enter, ...startDrag, { ms: 15000 }, ...END],
+  // Chỉ để đo tài nguyên: tay lúc nào cũng trong hình, dẫn con trỏ rồi bấm, quay vòng không có đoạn trống.
+  busy: [{ pose: 'palm', x: 0.5, y: 0.78, ms: 400 }, { pose: REST, ms: 200 }, ...Array.from({ length: 6 }, () => [POINT, { x: 0.58, ms: 800 }, { x: 0.44, y: 0.74, ms: 900 }, { x: 0.5, y: 0.78, ms: 500 }, { pose: REST, ms: 200 }, ...tap('touchIndex'), { ms: 300 }]).flat()],
+  // Chỉ để đo tài nguyên: người dùng không giơ tay.
+  away: END,
 };
 
 /** Từ lúc camera mở tới lúc tay rời khung hình, ms. */

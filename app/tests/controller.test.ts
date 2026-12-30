@@ -17,9 +17,9 @@ const FRAME_MS = 33;
 /** Chiều dài lòng bàn tay, theo chiều cao khung hình. */
 const PALM = 0.15;
 
-/** open: xoè, không ngón nào chạm. sword: trỏ và giữa duỗi thẳng cạnh nhau, dẫn được con trỏ. index, middle, both: đầu ngón cái tới chạm. fist: nắm lại nghỉ. */
-type Pose = 'open' | 'sword' | 'index' | 'middle' | 'both' | 'fist';
-const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
+/** open: xoè, không ngón nào chạm. sword: trỏ và giữa duỗi thẳng cạnh nhau, dẫn được con trỏ. index, middle, both: đầu ngón cái tới chạm. fist: nắm lại nghỉ. victory: chữ V. */
+type Pose = 'open' | 'sword' | 'victory' | 'index' | 'middle' | 'both' | 'fist';
+const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0.8], victory: [-1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
 
 /**
  * Bàn tay dựng theo đúng những gì engine đo: toạ độ tính bằng lòng bàn tay, gốc ở cổ tay, x sang phải của người dùng, y xuống dưới.
@@ -27,12 +27,14 @@ const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0
  */
 function handAt(pose: Pose, at: Point): HandSample {
   // Chụm ba thì hai đầu ngón sát nhau, bình thường thì tách ra để ngón này chạm không tính cho ngón kia.
-  const [index, middle] = pose === 'both' ? [-0.15, -0.05] : pose === 'sword' ? [-0.1, 0] : [-0.35, 0];
+  const [index, middle] = pose === 'both' ? [-0.15, -0.05] : pose === 'sword' ? [-0.1, 0] : pose === 'victory' ? [-0.7, 0] : [-0.35, 0];
   const heights = pose === 'fist' ? [-1.5, -1.2, -0.9] : [-1.5, -1.8, -2];
   const points = Array.from({ length: 21 }, (): [number, number] => [0, 0]);
   [points[5], points[9], points[13], points[17]] = [[-0.3, -1], [0, -1], [0.2, -1], [0.4, -1]];
   points[4] = THUMB[pose];
   heights.forEach((y, i) => { [points[6 + i], points[10 + i]] = [[index, y], [middle, y]]; });
+  // Áp út và út gập vào lòng bàn tay; các thế khác không cần tới hai ngón này.
+  if (pose === 'victory') [-1.3, -1.1, -0.9].forEach((y, i) => { [points[14 + i], points[18 + i]] = [[0.2, y], [0.4, y]]; });
   return {
     side: 'Right', label: 'None', score: 1,
     landmarks: points.map(([x, y]) => ({ x: 1 - (at.x * ASPECT + x * PALM) / ASPECT, y: at.y + y * PALM, z: 0 })),
@@ -138,7 +140,7 @@ describe('[A1] bật và tắt', () => {
     expect(rig.sent).toContain('move');
     expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
     await rig.controller.stop();
-    expect(rig.engine).toEqual([{ type: 'start', cameraId: null }, { type: 'stop' }]);
+    expect(rig.engine).toEqual([{ type: 'start', cameraId: null, quality: 'low' }, { type: 'stop' }]);
   });
 
   it('ngón giữa là chuột phải, chụm ba rồi thả nhanh, nắm tay hay hạ tay không sinh thao tác', async () => {
@@ -150,20 +152,16 @@ describe('[A1] bật và tắt', () => {
     expect(rig.buttons).toEqual([]);
   });
 
-  it('chụm ba giữ yên quá hai giây thì đóng ứng dụng đúng một lần', async () => {
+  it('giơ chữ V giữ yên quá hai giây thì đóng ứng dụng đúng một lần', async () => {
     const rig = await new Rig().on();
-    rig.hold(200).show('both', CLOSE_HOLD_MS + 2000).show('open', 200);
+    rig.hold(200).show('victory', CLOSE_HOLD_MS + 2000).show('open', 200);
     expect(rig.buttons).toEqual(['đóng ứng dụng']);
   });
 
-  it('chụm ba rồi kéo tay: xuống là cuộn số dương, lên là số âm', async () => {
-    for (const [y, sign] of [[0.85, 1], [0.65, -1]] as const) {
-      const rig = await new Rig().on();
-      rig.hold(200).show('both', 300).show('both', 300, { x: 0.5, y }).hold(500).show('open', 200);
-      const notches = rig.buttons.map((s) => Number(s.replace('cuộn ', '')));
-      expect(notches.length).toBeGreaterThan(3);
-      expect(notches.every((n) => Math.sign(n) === sign)).toBe(true);
-    }
+  it('chụm ba giữ lâu hay kéo tay thì không làm gì', async () => {
+    const rig = await new Rig().on();
+    rig.hold(200).show('both', 300).show('both', CLOSE_HOLD_MS + 500, { x: 0.5, y: 0.65 }).hold(500).show('open', 200);
+    expect(rig.buttons).toEqual([]);
   });
 
   it('không có quyền điều khiển thì không bật camera', async () => {
@@ -369,7 +367,9 @@ describe('đổi cài đặt khi đang chạy', () => {
     expect(off.engine).toEqual([]);
     const rig = await new Rig().on();
     rig.change({ cameraId: 'cam-2' });
-    expect(rig.engine).toEqual([{ type: 'start', cameraId: null }, { type: 'start', cameraId: 'cam-2' }]);
+    expect(rig.engine).toEqual([{ type: 'start', cameraId: null, quality: 'low' }, { type: 'start', cameraId: 'cam-2', quality: 'low' }]);
+    rig.change({ quality: 'medium' });
+    expect(rig.engine.at(-1)).toEqual({ type: 'start', cameraId: 'cam-2', quality: 'medium' });
   });
 });
 

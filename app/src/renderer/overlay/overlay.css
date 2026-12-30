@@ -1,28 +1,41 @@
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 body { user-select: none; cursor: default; color: var(--on-deep); }
 
-/* Ba chấm đứng yên một chỗ, chữ chỉ mọc ra bên phải: nhìn liếc là thấy, không nhảy qua nhảy lại. */
-.hud { position: absolute; left: calc(50% - 18px); top: 0; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; background: rgb(15 67 80 / 85%); font-size: 14px; line-height: 1; font-weight: 600; white-space: nowrap; }
+/* Dấu cạnh con trỏ. Lúc chỉ đưa tay thì còn đúng một chấm nhỏ, vì mắt đang nhìn thứ sắp bấm; có việc thì nền và ba chấm hiện ra ngay,
+   xong việc thì nán lại một nhịp để cú bấm rất nhanh vẫn kịp thấy. */
+.hud { --linger: 0.22s; position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 14px; background: rgb(15 67 80 / 88%); font-size: 14px; line-height: 1; font-weight: 600; white-space: nowrap; transition: background-color var(--quick) var(--linger), opacity var(--quick) var(--linger); }
+.left .hud { left: auto; right: 0; flex-direction: row-reverse; }
 .hud span:empty { display: none; }
-.hud svg { width: 18px; height: 16px; fill: var(--on-deep); overflow: visible; }
-.hud .arrows { display: none; width: 8px; fill: none; stroke: var(--sun); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.hud svg { width: 20px; height: 17.5px; fill: var(--on-deep); overflow: visible; }
+.hud circle { transform-box: fill-box; transform-origin: center; transition: translate var(--quick) var(--linger), scale var(--quick) var(--linger), fill var(--quick) var(--linger), opacity var(--quick) var(--linger); }
+.hud.active:is(.index, .middle, .both, .scrolling, .closing) { --linger: 0s; }
+.hud .arrows { display: none; width: 9px; fill: none; stroke: var(--sun); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 .hud.active.scrolling .arrows { display: block; }
-/* Đang chụm ba ngón mà chưa kéo: vòng quanh ba chấm đầy dần trong đúng quãng phải giữ. */
-.hud .hold { display: none; fill: none; stroke: var(--sun); stroke-width: 4; stroke-dasharray: 1; rotate: -90deg; transform-origin: 15.5px 13.5px; animation: hold linear both; }
-.hud.active.both.pressed .hold { display: block; }
+.hud.to-up .down, .hud.to-down .up { opacity: 0.25; }
+/* Giơ chữ V: vòng quanh ba chấm đầy dần trong đúng quãng phải giữ. Đang kéo: vòng đầy sẵn, còn tới khi thả. */
+.hud .hold { display: none; fill: none; stroke: var(--sun); stroke-width: 4; stroke-dasharray: 1; rotate: -90deg; transform-box: view-box; transform-origin: 15.5px 13.5px; animation: hold linear both; }
+.hud.active.closing .hold, .hud.active.dragging .hold { display: block; }
+.hud.active.dragging .hold { animation: none; }
 @keyframes hold { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.hud circle { transition: translate var(--quick), fill var(--quick); }
 .hud:not(.active) circle { fill: none; stroke: var(--on-deep-soft); stroke-width: 2.5; }
 .hud.paused circle { fill: var(--on-deep-soft); }
+.hud:is(.noHand, .paused) { opacity: 0.6; }
+.hud.active:is(.tracking, .idle, .recovery):not(.index, .middle, .both) { opacity: 0.6; }
 .hud.cameraDisconnected, .hud.permissionRequired, .hud.error { color: var(--alert); }
 .hud:is(.cameraDisconnected, .permissionRequired, .error) circle { stroke: var(--alert); }
-/* Ngón nào đang làm việc thì đúng chấm đó sáng lên: ngón trỏ nhích lên khi dẫn con trỏ, các ngón đang chạm thì đi tới gặp nhau. Chấm trắng là thấy tay mà con trỏ đứng yên. */
-.hud.active.move:not(.index, .middle, .both) .index { fill: var(--sun); translate: 0 -3px; }
+/* Ngón nào đang làm việc thì đúng chấm đó sáng lên và đi tới gặp ngón cái. */
+.hud.active.move:not(.index, .middle, .both) { background-color: transparent; }
+.hud.active.move:not(.index, .middle, .both) :is(.thumb, .middle) { opacity: 0; }
+.hud.active.move:not(.index, .middle, .both) .index { fill: var(--sun); stroke: var(--deep); stroke-width: 2.5; translate: -12px -2px; scale: 0.8; }
 .hud.active:is(.index, .middle, .both) .thumb, .hud.active:is(.index, .both) .index, .hud.active:is(.middle, .both) .middle { fill: var(--sun); }
+.hud.active.scrolling .thumb { fill: var(--sun); translate: 0 -4px; }
+.hud.active.scrolling :is(.index, .middle) { opacity: 0.35; }
 .hud.active.index .thumb { translate: 2px -3px; }
 .hud.active.index .index { translate: -4px 5px; }
 .hud.active.middle .thumb { translate: 10px 0; }
 .hud.active.middle .middle { translate: -5px 8px; }
+.hud.active.closing :is(.index, .middle) { fill: var(--sun); }
+.hud.active.closing .thumb { opacity: 0.35; }
 .hud.active.both .thumb { translate: 6px -2px; }
 .hud.active.both .index { translate: -1px 3px; }
 .hud.active.both .middle { translate: -5px 4px; }

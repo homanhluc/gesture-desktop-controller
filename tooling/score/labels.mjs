@@ -6,8 +6,8 @@ const LABELS = JSON.parse(readFileSync(join(import.meta.dirname, 'labels.json'))
 /** Double click là hai lần nhấn: lần đầu như bấm thường, lần sau mới là đúp. */
 const EXPECTED = { double: 'left double', left: 'left', right: 'right', both: 'both', null: '' };
 
-/** Chụm ba ngón rồi thả nhanh thì không ra việc gì, nhưng phải được nhận là chụm ba và không bị bỏ vì tưởng vô tình. */
-const isPinched = (steps) => steps.findLast((s) => s.touch === 'both')?.phase === 'pressed';
+/** Chụm ba ngón thì không ra việc gì, nhưng phải được nhận là chụm ba, không thì thành bấm. */
+const isPinched = (steps) => steps.some((s) => s.touch === 'both');
 
 /** Engine làm gì trong từng khoảng đã ghi nhãn. `steps[i]` là phản ứng của `runs[i]`. */
 export const judgeLabels = (runs, steps) => Object.entries(LABELS).flatMap(([name, labels]) => labels.flatMap((label) => {

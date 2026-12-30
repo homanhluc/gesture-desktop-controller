@@ -2,5 +2,5 @@
 export { CALIBRATION_STEPS, calibrationStep, startCalibration, stepCalibration, type CalibrationProblem, type CalibrationState, type CalibrationStep, type HandAt } from './calibration';
 export { handZone, initialCursor, pixelsPerPalm, stepCursor, type CursorContext, type CursorState } from './cursor';
 export { DEFAULT_RANGE } from './range';
-export { settle, TRAIL_MS, type Shift, type Trail } from './settle';
+export { isClosing, settle, TRAIL_MS, type Shift, type Trail } from './settle';
 export { displayAt, layoutSignature, markMirrors, targetOf, usable, type Display } from './topology';

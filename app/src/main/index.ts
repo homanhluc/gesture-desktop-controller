@@ -34,8 +34,9 @@ const platform = readPlatform(app.getVersion());
 // Máy không có GPU dùng được (máy ảo, driver bị chặn) vẫn cần WebGL để đưa ảnh vào model. Cờ này bị coi là kém an toàn
 // với trang web lạ; app chỉ nạp trang của chính nó.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
-// GNOME ngừng báo nhịp vẽ cho cửa sổ bị che kín, mỗi lần vẽ phải chờ 1 giây và kéo cả phần nhận tay chạy cùng GPU đứng theo.
-if (process.platform === 'linux') app.commandLine.appendSwitch('disable-gpu-vsync');
+// Cửa sổ bị che hay ở không gian làm việc khác thì XWayland giữ mỗi lần vẽ qua GPU 1 giây, kéo cả phần nhận tay chạy cùng GPU đứng theo.
+// Vẽ cửa sổ bằng CPU thì không còn gì để chờ; WebGL của phần nhận tay vẫn chạy trên GPU.
+if (process.platform === 'linux') app.commandLine.appendSwitch('disable-gpu-compositing');
 
 function main(): void {
   const data = app.getPath('userData');
@@ -55,7 +56,8 @@ function main(): void {
   const recordFolder = process.argv.find((a) => a.startsWith(RECORD_FLAG))?.slice(RECORD_FLAG.length);
   const recorder = recordFolder ? openRecorder(recordFolder, warn) : null;
   let recordedMode: ControlMode = 'off';
-  const overlays = new Overlays();
+  // Wayland không cho đọc con trỏ thật, nên ở đó dùng chỗ app vừa đưa nó tới.
+  const overlays = new Overlays(() => (platform.session === 'wayland' && input.lastSent ? screen.screenToDipPoint(input.lastSent) : screen.getCursorScreenPoint()));
   const ui = new UiWindow();
 
   const buildState = (): AppState => ({
@@ -80,7 +82,7 @@ function main(): void {
   const target = () => targetOf(displays, config.displayId);
   const updateHud = () => {
     const isHidden = !config.showHud || controller.mode === 'off' || controller.mode === 'calibrating';
-    overlays.showHud(isHidden ? null : { type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null }, target());
+    overlays.showHud(isHidden ? null : { type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null, scroll: lastLive?.scroll ?? 0 });
   };
 
   const input: InputController = createInput({

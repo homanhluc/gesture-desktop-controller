@@ -29,6 +29,10 @@ export interface GestureState {
   indexLength: number | null;
   /** Cả bàn tay đang xoè hết cỡ. */
   splayed: Stance;
+  /** Nắm tay, chỉ giơ ngón cái: thế để cuộn trang. */
+  thumbing: Stance;
+  /** Giơ chữ V: trỏ và giữa thẳng, tách nhau, hai ngón kia gập. */
+  victory: Stance;
   /** Lần cuối các ngón còn co, kể từ cú bung trước. */
   closedAt: number;
   /** Bàn tay đang nắm lại hoặc buông thõng để nghỉ. */
@@ -75,6 +79,18 @@ const LENGTH_SMOOTHING_S = 2;
 const SPLAY = { straight: 0.88, fan: 0.9, thumb: 1.3 };
 const BURST = { closed: 0.75, withinMs: 700 };
 const SPLAY_MS = { start: 60, stop: 60 };
+/**
+ * Chỉ giơ ngón cái: thẳng, đứng, tách khỏi nắm tay (`apart`: giơ thật từ 0,55 lòng bàn tay, nắm nghỉ tới 0,27) và bốn ngón kia gập (`others`).
+ * Tay tựa thì ngón cái nghiêng 50 tới 82 độ chứ ít khi đứng hẳn. Đang vuốt thì cổ tay lắc làm ngón nghiêng thêm, nên được lỏng hơn lúc mới giơ.
+ */
+const THUMB = { start: { straight: 0.95, lean: 90, apart: 0.45, others: 0.95 }, stay: { straight: 0.88, lean: 115, apart: 0.28, others: 1.05 } };
+const THUMB_MS = { start: 80, stop: 120 };
+/**
+ * Chữ V. `spread` là hai đầu ngón cách nhau bao xa theo lòng bàn tay: giơ thật từ 0,53, còn dẫn con trỏ bằng cả hai ngón mà đứng yên thì tới 0,5.
+ * Nhầm ở đây là đóng mất ứng dụng, nên thà bắt người dùng xoè rõ hai ngón.
+ */
+const VICTORY = { start: { straight: 0.9, others: 0.95, spread: 0.55 }, stay: { straight: 0.85, others: 1.05, spread: 0.47 } };
+const VICTORY_MS = { start: 100, stop: 120 };
 /** Ngón trỏ và ngón giữa cùng cuộn sâu hơn mức này là đang nắm tay lại để nghỉ. */
 const FIST = { on: 0.78, off: 0.86 };
 /**
@@ -88,7 +104,7 @@ const BOUNCE_MS = 200;
 
 export const initialGesture = (): GestureState => ({
   tracking: 'none', t: 0, since: 0, lastSeen: -Infinity, hand: null, trail: [], contact: null, openSince: 0, candidates: [],
-  indexLength: null, aiming: { isOn: false, since: 0 }, splayed: { isOn: false, since: 0 }, closedAt: -Infinity, resting: { isOn: true, since: 0 },
+  indexLength: null, aiming: { isOn: false, since: 0 }, splayed: { isOn: false, since: 0 }, thumbing: { isOn: false, since: 0 }, victory: { isOn: false, since: 0 }, closedAt: -Infinity, resting: { isOn: true, since: 0 },
 });
 
 function stance(was: Stance, wants: boolean, t: number, ms: { start: number; stop: number }): Stance {
@@ -109,6 +125,16 @@ function learnLength(known: number | null, { bend, index }: HandFeatures, second
 }
 
 const isSplayed = ({ splay }: HandFeatures) => splay.straight >= SPLAY.straight && splay.fan >= SPLAY.fan && splay.thumb >= SPLAY.thumb;
+
+function isThumbUp({ thumb }: HandFeatures, isOn: boolean): boolean {
+  const limit = THUMB[isOn ? 'stay' : 'start'];
+  return thumb.straight >= limit.straight && thumb.lean <= limit.lean && thumb.apart >= limit.apart && thumb.others <= limit.others;
+}
+
+function isVictory({ victory, spread }: HandFeatures, isOn: boolean): boolean {
+  const limit = VICTORY[isOn ? 'stay' : 'start'];
+  return victory.straight >= limit.straight && victory.others <= limit.others && spread >= limit.spread;
+}
 
 /** Đang bám tay nào thì giữ tay đó, kể cả khi nhãn trái/phải chập chờn; chỉ dùng nhãn lúc bắt đầu. */
 function chooseHand(hands: readonly HandFeatures[], previous: HandFeatures | null, side: Config['hand']): HandFeatures | null {
@@ -156,11 +182,13 @@ export function stepGesture(state: GestureState, hands: readonly HandSample[], t
   const { contact } = step;
   const isForming = contact !== null && t - contact.since <= FORMING_MS;
   const splayed = stance(state.splayed, isSplayed(hand), t, SPLAY_MS);
+  const thumbing = stance(state.thumbing, isReady && hand.isRaised && contact === null && isThumbUp(hand, state.thumbing.isOn), t, THUMB_MS);
+  const victory = stance(state.victory, isReady && hand.isRaised && contact === null && isVictory(hand, state.victory.isOn), t, VICTORY_MS);
   const isBurst = isReady && splayed.isOn && !state.splayed.isOn && hand.isRaised && contact === null && t - state.closedAt <= BURST.withinMs;
   const closedAt = isBurst ? -Infinity : isReady && hand.splay.straight < BURST.closed ? t : state.closedAt;
   return {
     state: {
-      tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, closedAt, resting,
+      tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, thumbing, victory, closedAt, resting,
     },
     isLost: false, touch: contact?.touch ?? null, isNew, isBurst,
     isUnsure: contact?.touch === 'index' && isMiddleNear(hand),

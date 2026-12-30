@@ -101,6 +101,17 @@ const missesOf = (closings, hands, path, steps) => closings.flatMap(({ from, to 
   if (steps[aim].phase !== 'move' || press < 0 || !isStill(hands, path, aim, to)) return [];
   return [flat(steps[press].cursor, steps[aim].cursor)];
 });
+/** Tay còn đi nhanh hơn `speed` (lòng bàn tay/giây) trong `beforeMs` trước lúc ngón khép là vừa di vừa bấm. */
+const MOVING = { beforeMs: 100, speed: 0.4 };
+/** Vừa di vừa bấm: từ lúc ngón bắt đầu khép tới lúc nhấn, con trỏ tụt xuống nhiều nhất bao nhiêu px. Gồm cả phần tay thật sự đi xuống. */
+const sinksOf = (closings, hands, path, steps) => closings.flatMap(({ from, to }) => {
+  const [before] = around(steps, from, -MOVING.beforeMs, 0);
+  const [, end] = around(steps, to, 0, AIM.answerMs);
+  const press = steps.findIndex((s, i) => i > from && i <= end && isPress(s));
+  if (before === from || steps[before].phase !== 'move' || steps[from].phase !== 'move' || press < 0 || !path[before] || !path[from]) return [];
+  const speed = flat(path[from], path[before]) / hands[from].palm / ((steps[from].t - steps[before].t) / 1000);
+  return speed < MOVING.speed ? [] : [Math.max(...steps.slice(from, press + 1).map((s) => s.cursor.y - steps[from].cursor.y))];
+});
 /** Nhả rồi tay ở yên chờ bấm tiếp: con trỏ trôi xa nhất bao nhiêu px trong nửa giây. */
 const driftsOf = (hands, path, steps) => steps.flatMap((step, i) => {
   if (!isLift(step) || !step.cursor) return [];
@@ -249,20 +260,21 @@ export function measurePointer(engine, { runs }) {
     const painted = paint(engine.Glide, frames, steps);
     const closings = closingsOf(hands);
     return {
-      misses: missesOf(closings, hands, path, steps), drifts: driftsOf(hands, path, steps), shakes: shakesOf(hands, steps),
+      misses: missesOf(closings, hands, path, steps), sinks: sinksOf(closings, hands, path, steps), drifts: driftsOf(hands, path, steps), shakes: shakesOf(hands, steps),
       follows: painted.length > 0 ? strokesOf(hands, path, steps, screen).map((stroke) => followOf(stroke, path, steps, painted)) : [],
       uneven: unevennessOf(engine.Glide, frames, steps),
       returns: returnsOf(hands, path, steps, screen, frames[0].range ?? DEFAULT_RANGE),
     };
   });
   const all = (key) => parts.flatMap((p) => p[key]);
-  return { misses: all('misses'), drifts: all('drifts'), shakes: all('shakes'), follows: all('follows'), uneven: all('uneven'), returns: all('returns'), ...reachesOf(engine) };
+  return { misses: all('misses'), sinks: all('sinks'), drifts: all('drifts'), shakes: all('shakes'), follows: all('follows'), uneven: all('uneven'), returns: all('returns'), ...reachesOf(engine) };
 }
 
 const spread = (values) => [percentile(values, 0.5), percentile(values, 0.95)];
 /** `read` cho số giữa và số ở mức 95%; hàng cuối là hai chiều của màn. null là không đo được. */
 export const POINTER_ROWS = [
   { name: 'bấm lệch chỗ đang ngắm (px)', step: 1, digits: 1, read: (m) => spread(m.misses), count: (m) => m.misses.length },
+  { name: 'tụt xuống khi vừa di vừa bấm (px)', step: 2, digits: 1, read: (m) => spread(m.sinks), count: (m) => m.sinks.length },
   { name: 'trôi trong nửa giây sau khi nhả (px)', step: 1, digits: 1, read: (m) => spread(m.drifts), count: (m) => m.drifts.length },
   { name: 'lắc khi tay yên (px)', step: 1, digits: 1, read: (m) => spread(m.shakes), count: (m) => m.shakes.length },
   { name: 'gợn: mọi lúc, và lúc đi chậm (% tốc độ)', step: 3, digits: 0, read: (m) => [rippleOf(m.uneven), rippleOf(m.uneven.filter((d) => d.usual < DRAWN.slow))], count: (m) => m.uneven.length },

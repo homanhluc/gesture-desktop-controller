@@ -21,6 +21,26 @@ Webcam tự hạ nhịp khi thiếu sáng để phơi sáng lâu hơn. `engines/
 chỉ trên Linux. Chưa đo trên camera thật trong phòng tối: giữ nhịp thì hình tối đi, có còn thấy tay không là chưa biết.
 Log của app có dòng "nhịp camera" cho biết nó giữ được hay đã trả lại.
 
+## Vắng tay thì dò thưa
+
+`engines/vision/pace.ts`: quá 5 giây không thấy tay thì model chỉ chạy khoảng 10 lần mỗi giây, thấy tay lại là đủ nhịp ngay. CPU lúc đó từ khoảng 30% xuống 17% một nhân.
+39% thời gian app bật là không có tay (`node tooling/research/vision-cost/idle.mjs`). Khung hình bị bỏ thì không gửi gì cho main, nên fps lúc vắng tay hiện 10 là đúng.
+Đo tài nguyên: `tooling/rigs/x11.sh node tooling/research/rust/app-cost.mjs busy` hoặc `away`. Xem cột MHz trước khi tin: máy nóng tự hạ xung còn 400 MHz thì mọi số đều phồng lên.
+
+## Độ nét camera
+
+Cài đặt Độ nét (`quality`) chọn cỡ hình xin từ camera, `WANTED` trong `engines/vision/camera.ts`: Thấp 1280×720, Vừa 1920×1080, Cao 1920×1080 ở 60 hình mỗi giây.
+Webcam của người dùng chỉ có 30 hình ở mọi cỡ, nên trên máy đó Cao bằng Vừa. Mặc định là Thấp. Số thật đang chạy hiện dưới nhãn trong Cài đặt.
+
+| Tay ảo, `node tooling/virtual-hand/quality.mjs` | 640×360 | 1280×720 | 1920×1080 |
+|---|---|---|---|
+| đầu ngón rung, tay gần (% lòng bàn tay) | 0,76–1,49 | 0,45–0,95 | 0,40–0,79 |
+| đầu ngón rung, tay xa và hình nhiễu | 2,96 | 1,70 | 1,19 |
+| thấy tay, tay xa và hình nhiễu | 44% | 44% | 78% |
+| nhận diện, p50 | 21 ms | 23 ms | 19–25 ms |
+
+Phép đo coi nhiễu trên mỗi điểm ảnh là như nhau ở mọi cỡ, còn cảm biến thật thì có thể nhiễu hơn ở 1080p.
+
 ## Nhãn thế tay của MediaPipe không đủ tin
 
 - Tay thả lỏng bị gọi là `Open_Palm` ở 7/12 góc tay ảo.

@@ -17,6 +17,11 @@ const NOISE = 0.01;
 /** Xa hơn mức này (lòng bàn tay) là người dùng đang di tay thật, không phải bị việc đổi thế ngón kéo lệch. */
 const MAX_REWIND: Readonly<Record<Shift['cause'], number>> = { start: 0.12, drop: 0.15, stop: 0.2 };
 
+/** Ngón trỏ đã lại gần ngón cái thêm chừng này (lòng bàn tay) là đang co xuống để bấm. */
+const CLOSING_PALMS = 0.05;
+/** Ngón trỏ đang khép về phía ngón cái, dù chưa chạm: lúc đó đầu ngón đi xuống vì ngón co, không phải vì tay đi. */
+export const isClosing = (trail: readonly Trail[], gaps: Pair): boolean => trail.some((p) => p.gaps[0] - gaps[0] > CLOSING_PALMS);
+
 /** Khung hình ngay trước lúc ngón bắt đầu khép. */
 function beforeStart(trail: readonly Trail[], finger: 0 | 1): Trail | undefined {
   const gaps = trail.map((p) => p.gaps[finger]);

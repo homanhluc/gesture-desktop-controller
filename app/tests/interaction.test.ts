@@ -54,31 +54,118 @@ describe('[B4] kéo thả', () => {
   });
 });
 
-describe('[B5] chụm ba ngón', () => {
-  const pinched = () => relaxed().to('touchBoth').hold(300);
+describe('[B5] cuộn bằng ngón cái', () => {
+  const at = (y: number) => ({ x: 0.5, y });
+  const thumb = () => new Player().to('fist').hold(500).to('thumbUp').hold(500);
   const notches = (p: Player) => p.intents.reduce((sum, i) => sum + (i.type === 'scroll' ? i.notches : 0), 0);
 
-  it('chụm rồi thả thì không làm gì', () => {
+  it('ngón cái vuốt lên là cuộn xuống, vuốt xuống là cuộn lên; vuốt chậm thì trang đi đều theo tay, càng xa càng nhiều', () => {
+    const [near, far, down] = [0.44, 0.38, 0.56].map((y) => notches(thumb().reset().move(at(y), 1200).hold(300)));
+    expect(near).toBeGreaterThan(1.5);
+    expect(far! / near!).toBeGreaterThan(1.6);
+    expect(far!).toBeLessThan(9);
+    expect(down).toBeLessThan(-1.5);
+  });
+
+  it('vuốt chậm mà dừng thì trang dừng theo; vuốt nhanh thì trang trôi tiếp rồi tự dừng', () => {
+    expect(Math.abs(notches(thumb().move(at(0.42), 1000).hold(100).reset().hold(1000)))).toBeLessThan(0.7);
+    const quick = thumb().move(at(0.42), 130).reset().hold(3000);
+    expect(notches(quick)).toBeGreaterThan(4);
+    expect(notches(quick.reset().hold(500))).toBeCloseTo(0, 1);
+  });
+
+  it('vừa giơ ngón cái vừa đưa tay, chưa khựng lại, thì vuốt chưa có hiệu lực', () => {
+    expect(new Player().to('fist').hold(500).to('thumbUp', 66).reset().move(at(0.4), 400).intents).toEqual([]);
+  });
+
+  it('đưa ngón về thì trang không lùi, vuốt tiếp cùng chiều thì trang đi ngay, không phải chờ', () => {
+    const back = thumb().move(at(0.42), 1000).hold(100).reset().move(at(0.5), 400);
+    expect(notches(back)).toBeCloseTo(0, 1);
+    expect(notches(back.reset().move(at(0.42), 600))).toBeGreaterThan(3);
+  });
+
+  it('muốn đổi chiều thì dừng ngón một chút; đưa về quá đà mà không dừng thì trang vẫn đứng yên', () => {
+    const back = () => thumb().move(at(0.42), 1000).move(at(0.5), 400);
+    expect(notches(back().reset().move(at(0.58), 400))).toBeCloseTo(0, 1);
+    expect(notches(back().hold(700).reset().move(at(0.58), 600))).toBeLessThan(-2);
+  });
+
+  it('đưa ngón về thật chậm cũng không thành vuốt ngược', () => {
+    expect(notches(thumb().move(at(0.42), 1000).hold(100).reset().move(at(0.54), 1400))).toBeCloseTo(0, 0);
+  });
+
+  it('trang đang trôi mà đưa ngón về thì vẫn trôi nốt, gập ngón cái lại thì dừng', () => {
+    const flicked = () => thumb().move(at(0.42), 130);
+    expect(notches(flicked().reset().move(at(0.5), 300))).toBeGreaterThan(3);
+    expect(notches(flicked().to('fist', 66).hold(200).reset().hold(500))).toBe(0);
+  });
+
+  it('giơ yên thì trang đứng yên, và con trỏ cũng đứng yên suốt lúc cuộn', () => {
+    expect(thumb().reset().hold(4000).intents).toEqual([]);
+    expect(thumb().reset().move(at(0.42), 300).hold(500).steps.every((s) => s.result.isFrozen)).toBe(true);
+  });
+
+  it.each(['fist', 'grip', 'thumbDown', 'palm', 'point'] as Shape[])('thế %s đưa lên xuống thì không cuộn', (name) => {
+    const p = new Player().to(name).hold(1500).move(at(0.42), 400).move(at(0.5), 400);
+    expect(types(p).filter((type) => type === 'scroll')).toEqual([]);
+  });
+});
+
+describe('[B6] chụm ba ngón', () => {
+  const pinched = () => relaxed().to('touchBoth').hold(300);
+
+  it('thả ngay, kéo đi hay giữ lâu đều không làm gì', () => {
     expect(pinched().to('ready').hold(400).intents).toEqual([]);
+    expect(pinched().move({ x: 0.5, y: 0.4 }, 400).to('ready').hold(400).intents).toEqual([]);
+    expect(pinched().hold(CLOSE_HOLD_MS + 2000).to('ready').hold(400).intents).toEqual([]);
+  });
+});
+
+describe('giơ chữ V để đóng ứng dụng', () => {
+  const victory = () => new Player().to('point').hold(500).to('victory').hold(200);
+  const phases = (p: Player) => p.steps.map((s) => s.result.state.phase);
+
+  it('giữ yên hai giây thì đóng đúng một lần, giữ thêm bao lâu cũng vậy', () => {
+    expect(victory().hold(CLOSE_HOLD_MS - 400).intents).toEqual([]);
+    expect(types(victory().hold(CLOSE_HOLD_MS * 3))).toEqual(['close']);
   });
 
-  it('kéo xuống là cuộn xuống, kéo lên là cuộn lên, càng xa càng nhanh', () => {
-    const [near, far, up] = [0.56, 0.62, 0.38].map((y) => notches(pinched().move({ x: 0.5, y }, 300).hold(500)));
-    expect(near).toBeGreaterThan(0);
-    expect(far).toBeGreaterThan(near! * 2);
-    expect(up).toBeLessThan(0);
+  it('hạ xuống giơ lại thì đóng được tiếp', () => {
+    expect(types(victory().hold(CLOSE_HOLD_MS).to('point').hold(300).to('victory').hold(CLOSE_HOLD_MS + 300))).toEqual(['close', 'close']);
   });
 
-  it('đưa tay về chỗ cũ hoặc thả ra là dừng, không cuộn ngược lại', () => {
-    const back = pinched().move({ x: 0.5, y: 0.6 }, 300).move({ x: 0.5, y: 0.5 }, 300);
-    expect(back.intents.every((i) => i.type === 'scroll' && i.notches >= 0)).toBe(true);
-    expect(notches(back.reset().hold(500))).toBeCloseTo(0, 1);
-    expect(pinched().move({ x: 0.5, y: 0.6 }, 300).to('ready').hold(100).reset().hold(500).intents).toEqual([]);
+  it('tay đi thì đếm lại từ đầu', () => {
+    const moved = victory().hold(1200).move({ x: 0.6, y: 0.5 }, 300);
+    expect(moved.hold(CLOSE_HOLD_MS - 400).intents).toEqual([]);
+    expect(types(moved.hold(600))).toEqual(['close']);
   });
 
-  it('giữ yên thì đóng ứng dụng đúng một lần; cổ tay lật lúc khép ngón thì bỏ cả cú', () => {
-    expect(types(pinched().hold(CLOSE_HOLD_MS + 2000))).toEqual(['close']);
-    expect(relaxed().to('touchBoth').bend({ twist: 60 }, 120).hold(CLOSE_HOLD_MS + 1000).intents).toEqual([]);
+  it('vạch chờ chỉ hiện khi tay đã đứng yên một nhịp, và tắt khi đóng xong', () => {
+    expect(phases(victory())).not.toContain('closing');
+    expect(phases(victory().hold(600)).at(-1)).toBe('closing');
+    expect(phases(victory().hold(CLOSE_HOLD_MS + 300)).at(-1)).toBe('move');
+  });
+
+  it('đóng xong rồi mở cả bàn tay ra thì không mở chỗ chọn ứng dụng', () => {
+    expect(types(victory().hold(CLOSE_HOLD_MS + 300).to('palm').hold(600))).toEqual(['close']);
+  });
+
+  it.each(['point', 'palm', 'fist', 'ily', 'thumbUp', 'ready', 'pinch'] as Shape[])('thế %s giữ lâu thì không đóng', (name) => {
+    expect(types(new Player().to(name).hold(CLOSE_HOLD_MS * 2))).not.toContain('close');
+  });
+});
+
+describe('bung tay chọn ứng dụng xong', () => {
+  const opened = () => new Player().to('fist').hold(500).to('palm').hold(400);
+
+  it('tay khép lại mà ngón quệt nhau thì không bấm, kể cả giữ lâu', () => {
+    expect(types(opened())).toEqual(['apps']);
+    expect(opened().reset().to('pinch', 100).hold(66).to('ready').hold(300).intents).toEqual([]);
+    expect(opened().reset().to('pinch', 100).hold(1000).to('ready').hold(300).intents).toEqual([]);
+  });
+
+  it('một nhịp sau thì bấm được ngay', () => {
+    expect(types(opened().reset().to('ready').hold(450).to('pinch').hold(66).to('ready').hold(300))).toEqual(['click']);
   });
 });
 
@@ -94,7 +181,9 @@ describe('[S2][S5] an toàn khi mất tay', () => {
   });
 
   it('đang cuộn mà mất tay thì thôi cuộn', () => {
-    expect(relaxed().to('touchBoth').hold(300).move({ x: 0.5, y: 0.62 }, 300).lose(300).reset().lose(500).intents).toEqual([]);
+    const p = new Player().to('fist').hold(500).to('thumbUp').hold(1200).move({ x: 0.5, y: 0.42 }, 130).hold(66);
+    expect(types(p)).toContain('scroll');
+    expect(p.lose(300).reset().lose(500).intents).toEqual([]);
   });
 });
 

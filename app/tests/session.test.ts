@@ -48,6 +48,14 @@ describe('[B2] bấm đúng chỗ', () => {
     expect(distance(desk.position, aimed)).toBeLessThan(15);
   });
 
+  it('đang đưa tay ngang mà bấm luôn: ngón trỏ co xuống không kéo con trỏ tụt theo', () => {
+    const desk = new Desk().play((p) => p.to('point').hold(900).move({ x: 0.53, y: 0.5 }, 260));
+    const { y } = desk.position;
+    desk.clear().play((p) => p.to('pinch', 260, { x: 0.56, y: 0.5 }).hold(66).to('point', 100));
+    expect(buttons(desk.commands)).toEqual(['left xuống1', 'left lên']);
+    expect(Math.max(...moves(desk.commands).map((at) => at.y - y))).toBeLessThan(20);
+  });
+
   it('nhả ở đúng chỗ đã nhấn, và mở ngón ra không làm con trỏ chao đi', () => {
     const desk = new Desk().play((p) => p.to('point').hold(900).to('pinch', 100).hold(400));
     const pressed = desk.position;
