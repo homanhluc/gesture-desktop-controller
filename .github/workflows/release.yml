@@ -37,7 +37,7 @@ jobs:
       # shortcut: bốn file test còn kiểm profile và thế tay đã bỏ nên đứng ngoài, viết lại xong thì đổi về npm run typecheck và npm test.
       - shell: bash
         run: |
-          npx vitest run --exclude 'tests/{gesture,interaction,landmarks,session}.test.ts'
+          npx vitest run --exclude tests/gesture.test.ts --exclude tests/interaction.test.ts --exclude tests/landmarks.test.ts --exclude tests/session.test.ts
           npx tsc -p . > types.txt || true
           ! grep '^src/' types.txt
       - run: npm run dist
