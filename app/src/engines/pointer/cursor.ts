@@ -60,7 +60,7 @@ const LANDING = { speed: 1, maxMs: 500 };
  * Nhích chậm thì con trỏ chỉ đi một phần để ngắm nút nhỏ; phần thiếu được trả lại dần khi tay di nhanh.
  * Nhờ vậy con trỏ ngắm mịn mà không bao giờ trôi khỏi chỗ tay đang chỉ. Tốc độ theo lòng bàn tay/giây.
  */
-const PRECISION = { slowest: 0.25, slowSpeed: 0.25, fullSpeed: 1.2, maxOffsetPalms: 0.15, absorbPalms: 0.3, catchUpS: 0.08 };
+const PRECISION = { slowest: 0.4, slowSpeed: 0.15, fullSpeed: 0.9, maxOffsetPalms: 0.2, absorbPalms: 0.5, catchUpS: 0.08 };
 
 /** Chế độ như touchpad: di chậm đi ít, vung nhanh đi xa. `gain` là số pixel cho một lòng bàn tay. */
 const ACCELERATION = { gain: 900, slowest: 0.35, fastest: 2.6, fullSpeed: 6 };

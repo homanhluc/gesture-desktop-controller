@@ -1,6 +1,6 @@
 import type { Button, Calibration, Config, Profile } from '../shared/config';
 import { center, clampToRect, distance, type Point } from '../shared/geometry';
-import { TOUCHES, type Gesture, type Label } from '../shared/gestures';
+import { FINGERS, type Gesture, type Label } from '../shared/gestures';
 import type { MediaKey } from '../shared/keys';
 import { initialInteraction, isGripping, releaseHeld, stepInteraction, type Intent, type InteractionState, type Phase, type SwitchStep } from './action';
 import { initialGesture, rulesFor, stepGesture, type GestureFrame, type GestureState, type HandSample } from './gesture';
@@ -96,9 +96,9 @@ const cursorContext = (ctx: SessionContext, displays: readonly Display[], target
 });
 
 /** Việc đổi thế ngón vừa nhận ra ở khung hình này, nếu có. */
-function shiftOf({ touched, state: { isPointing } }: GestureFrame, { interaction: { held, phase }, cursor }: SessionState, intents: readonly Intent[], isFrozen: boolean): Shift | null {
-  if (touched !== null) return { cause: 'touch', finger: touched };
-  const finger = held ? (TOUCHES as readonly Gesture[]).indexOf(held.gesture) : -1;
+function shiftOf({ started, state: { isPointing } }: GestureFrame, { interaction: { held, phase }, cursor }: SessionState, intents: readonly Intent[], isFrozen: boolean): Shift | null {
+  if (started !== null) return { cause: 'start', finger: started };
+  const finger = held ? (FINGERS as readonly Gesture[]).indexOf(held.gesture) : -1;
   if (phase === 'dragging' && finger >= 0 && intents.some((i) => i.type === 'release')) return { cause: 'drop', finger };
   // Model hụt một khung hình thì thế tay không đổi: con trỏ chỉ đứng chờ, không lùi.
   return !cursor.isFrozen && isFrozen && !isPointing ? { cause: 'stop', finger } : null;
@@ -140,7 +140,7 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const dropped = isMoved ? toCommands(releaseHeld(state.interaction.held)) : [];
 
   const marks = [now()];
-  const frame = stepGesture(base.gesture, hands, t, ctx.aspect, rulesFor(profile.mappings, isPaused), ctx.hand);
+  const frame = stepGesture(base.gesture, hands, t, ctx.aspect, rulesFor(profile, isPaused), ctx.hand, profile.fingers);
   const { hand } = frame.state;
   marks.push(now());
   const control = trackControl(base.control, frame, profile.pointer.point, isGripping(base.interaction, frame));
@@ -151,7 +151,7 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const cursorCtx = cursorContext(ctx, displays, targetId);
   // Mất tay thì giữ nguyên chỗ đặt tay: thấy lại sớm là con trỏ đi tiếp, không nhảy về chỗ nghỉ.
   const cursor = hand && control ? stepCursor(base.cursor, { t, control: control.at, palm: hand.palm, isFrozen, follow }, profile.pointer, cursorCtx) : { ...base.cursor, isFrozen: true };
-  const trail = cursor.position && hand ? [...base.trail.filter((p) => t - p.t <= TRAIL_MS), { t, at: cursor.position, gaps: hand.gaps }] : [];
+  const trail = cursor.position && hand ? [...base.trail.filter((p) => t - p.t <= TRAIL_MS), { t, at: cursor.position, signals: frame.signals }] : [];
 
   const press = intents.find((i) => i.type === 'press');
   const shift = shiftOf(frame, base, intents, cursor.isFrozen);

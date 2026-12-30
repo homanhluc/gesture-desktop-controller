@@ -98,12 +98,12 @@ export const CASES = [
       await config({ language: 'vi' });
 
       await pick(ui, 'Ngón cái chạm giữa', 'Sao chép');
-      check('đổi việc thì ghi ra đĩa ngay, giữ nguyên id', of('Pinch_Middle').id === 'right' && of('Pinch_Middle').action.keys === 'Ctrl+C', of('Pinch_Middle'));
+      check('đổi việc thì ghi ra đĩa ngay, giữ nguyên id', of('Finger_Middle').id === 'right' && of('Finger_Middle').action.keys === 'Ctrl+C', of('Finger_Middle'));
       check('thẻ hiện việc mới', (await doingOf(ui, 'Ngón cái chạm giữa')) === 'Sao chép');
       await pick(ui, 'Cái, trỏ và út', 'Tăng âm lượng');
       check('cử chỉ chưa có việc thì gán được', of('ILoveYou')?.enabled && of('ILoveYou').action.key === 'volumeUp', of('ILoveYou'));
       await pick(ui, 'Ngón cái chạm út', 'Không làm gì');
-      check('chọn Không làm gì thì tắt', of('Pinch_Pinky').enabled === false);
+      check('chọn Không làm gì thì tắt', of('Finger_Pinky').enabled === false);
       const swipe = await optionsOf(ui, 'Vuốt lên');
       check('vuốt không có lúc nhả, nên không mời gán kéo chuột hay đổi ứng dụng', swipe.includes('Cuộn lên') && !swipe.includes('Chuột trái, kéo thả') && !swipe.includes('Đổi ứng dụng'), swipe);
 
@@ -203,13 +203,13 @@ export const CASES = [
       for (const size of SIZES) for (const language of LANGUAGES) {
         await stub('resize', ...size);
         await config({ language });
-        await show({ label: 'Pinch_Ring', phase: 'switching', hold: 0.4 });
+        await show({ label: 'Finger_Ring', phase: 'switching', hold: 0.4 });
         const found = await flaws(ui);
         check(`đang chạy ${language} ${size[0]} px, mở cả bảng số đo`, found.length === 0, found);
         await shot(`live-${language}-${size[0]}`, { fullPage: true });
       }
       await config({ language: 'vi' });
-      for (const [label, name] of [['Pinch', 'Ngón cái chạm trỏ'], ['Swipe_Left', 'Vuốt sang trái'], ['Point', 'Thả lỏng bàn tay']]) {
+      for (const [label, name] of [['Finger_Index', 'Ngón cái chạm trỏ'], ['Swipe_Left', 'Vuốt sang trái'], ['Point', 'Thả lỏng bàn tay']]) {
         await show({ label });
         const lit = await ui.locator('.card.active b').allTextContents();
         check(`${label} thì đúng thẻ đó sáng`, lit.join() === name, lit);

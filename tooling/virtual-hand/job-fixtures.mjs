@@ -19,7 +19,12 @@ const PHOTOS = [
   ['relaxed', `${MEDIAPIPE}tasks/hand_landmarker/woman_hands.jpg`],
   ['pinchOpen', `${COMMONS}OK_Hand_Gesture_(cropped).jpg?width=960`],
 ];
+/** Tay đặt nằm, các ngón ngả ra xa camera. */
+const LYING = [{ pitch: -45 }, { pitch: -60 }];
 const TOUCHES = ['touchIndex', 'touchMiddle', 'touchRing', 'touchPinky'];
+const FLICKS = ['flickIndex', 'flickMiddle', 'flickRing', 'flickPinky'];
+/** Nửa đường từ thế nghỉ tới từng thế, để kiểm lúc ngón còn đang đi. */
+const halfway = (rest, names) => names.flatMap((name) => [0.25, 0.5, 0.75].flatMap((k) => VIEWS.slice(0, 3).map((view) => ({ name: `${name}${k * 100}`, pose: mixPose(POSES[rest], POSES[name], k), view }))));
 
 const describe = (r, i) => {
   const { label, score, side, landmarks, world } = toHands(r)[i];
@@ -36,7 +41,10 @@ export async function run({ out }, { save, log }) {
     ...VIEWS.map((view) => ({ name: 'thumbDown', pose: POSES.thumb, view: { x: 0.65, y: 0.5, ...view, roll: -90 + (view.roll ?? 0) } })),
     ...[0.25, 0.5, 0.75].flatMap((k) => VIEWS.slice(0, 7).map((view) => ({ name: `closing${k * 100}`, pose: mixPose(POSES.point, POSES.pinch, k), view }))),
     ...['ready', ...TOUCHES].flatMap((name) => VIEWS.map((view) => ({ name, pose: POSES[name], view }))),
-    ...TOUCHES.flatMap((name) => [0.25, 0.5, 0.75].flatMap((k) => VIEWS.slice(0, 3).map((view) => ({ name: `${name}${k * 100}`, pose: mixPose(POSES.ready, POSES[name], k), view })))),
+    ...halfway('ready', TOUCHES),
+    ...['grip', ...FLICKS].flatMap((name) => VIEWS.map((view) => ({ name, pose: POSES[name], view }))),
+    ...halfway('grip', FLICKS),
+    ...['grip', ...FLICKS].flatMap((name) => LYING.map((view) => ({ name: `${name}Lying`, pose: POSES[name], view }))),
   ];
   const samples = [];
   let missed = 0;

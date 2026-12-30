@@ -15,6 +15,8 @@ const DISPLAYS = [{ id: '1', name: '1', isPrimary: true, mirrorOf: null, scale: 
 export const SLOWER = [1, 2, 4];
 /** Webcam cho 30 khung hình mỗi giây khi đủ sáng, còn khoảng 17 khi thiếu sáng. */
 const RATES = [30, 17];
+/** Từ bản cấu hình này hiệu chỉnh tính theo lòng bàn tay. Trước đó tính theo từng màn hình, engine bây giờ không đọc được. */
+const PALM_RANGE_VERSION = 3;
 
 /** Nạp một file TypeScript của app. `src` là app/src của bản cần chạy; bản lưu ở chỗ khác vẫn dùng thư viện của app/. */
 export const loadModule = async (src, path) => (await runnerImport(join(src, path), { configFile: false, logLevel: 'error', resolve: { alias: { zod: join(LIBRARIES, 'zod/index.js') } } })).module;
@@ -27,12 +29,16 @@ export async function loadEngine(src, point) {
   return { initialSession, stepSession, unpackHand, profile: point ? { ...profile, pointer: { ...profile.pointer, point } } : profile };
 }
 
-/** Chạy một đoạn với bộ thao tác mặc định. Chỉ đếm chứ không áp dụng tạm dừng: dừng lệch nhau một lần là lệch mọi thứ sau đó. */
-export function play({ initialSession, stepSession, profile }, frames) {
+/**
+ * Chạy một đoạn với bộ thao tác mặc định, theo kiểu ngón `fingers`: 'touch' là chạm ngón cái, 'flick' là búng ngón ra.
+ * Chỉ đếm chứ không áp dụng tạm dừng: dừng lệch nhau một lần là lệch mọi thứ sau đó.
+ */
+export function play({ initialSession, stepSession, profile }, frames, fingers = 'touch') {
   let state = initialSession();
-  return frames.map(({ t, hands, aspect, displays, side }) => {
+  const styled = { ...profile, fingers };
+  return frames.map(({ t, hands, aspect, displays, side, calibrations }) => {
     const { state: next, commands, view, isPauseToggled, times } = stepSession(state, hands, t, {
-      profile, displays, calibrations: [], displaySensitivity: {}, hand: side, cameraId: '', aspect, isPaused: false, now: () => performance.now(),
+      profile: styled, displays, calibrations, displaySensitivity: {}, hand: side, cameraId: '', aspect, isPaused: false, now: () => performance.now(),
     });
     state = next;
     return { t, commands, view, isPauseToggled, times, cursor: next.cursor.position };
@@ -48,19 +54,27 @@ export async function readEntries(file) {
   return entries;
 }
 
+/**
+ * Lấy từ cấu hình lúc ghi những gì thuộc về bàn tay: tay nào, tầm tay đã đo, kiểu ngón. Còn lại dùng mặc định của bản đang chấm,
+ * vì đổi mặc định cũng là một thay đổi cần chấm. Cấu hình ghi trước khi có kiểu búng thì tay đang chạm ngón cái.
+ */
+const habitsOf = ({ version, hand, calibrations, profiles, profileId }) => ({
+  version, side: hand, calibrations: version >= PALM_RANGE_VERSION ? calibrations : [], fingers: profiles.find((p) => p.id === profileId)?.fingers ?? 'touch',
+});
+
 /** Cắt một lần ghi thành những đoạn liền nhau; bỏ lúc hiệu chỉnh vì khi đó tay không điều khiển gì. */
 function runsOf(name, entries, unpackHand) {
   const runs = [];
-  let [mode, displays, side, last, version] = ['off', [], 'right', null, 0];
+  let [mode, displays, habits, last] = ['off', [], null, null];
   for (const e of entries) {
-    if (e.type === 'start') version = e.config.version;
-    if (e.type === 'start' || e.type === 'config') side = e.config.hand;
+    if (e.type === 'start' || e.type === 'config') habits = habitsOf(e.config);
     if (e.type === 'start' || e.type === 'displays') displays = e.displays;
     if (e.type === 'mode') mode = e.mode;
     if (e.type !== 'frame' || mode === 'calibrating') continue;
-    if (last === null || e.t <= last || e.t - last > BREAK_MS) runs.push({ name, version, frames: [] });
+    const { version, fingers, side, calibrations } = habits;
+    if (last === null || e.t <= last || e.t - last > BREAK_MS || fingers !== runs.at(-1).fingers) runs.push({ name, version, fingers, frames: [] });
     last = e.t;
-    runs.at(-1).frames.push({ t: e.t, hands: e.hands.map(unpackHand), aspect: e.aspect, displays, side, inferenceMs: e.inferenceMs });
+    runs.at(-1).frames.push({ t: e.t, hands: e.hands.map(unpackHand), aspect: e.aspect, displays, side, calibrations, inferenceMs: e.inferenceMs });
   }
   return runs;
 }
@@ -73,7 +87,7 @@ export async function readRecordings(folder, unpackHand) {
 
 const mix = (a, b, k) => a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k, z: p.z + (b[i].z - p.z) * k }));
 const between = (a, b, k) => ({ ...(k < 0.5 ? a : b), landmarks: mix(a.landmarks, b.landmarks, k), world: mix(a.world, b.world, k) });
-const frameOf = (t, hand) => ({ t, hands: [hand], aspect: ASPECT, displays: DISPLAYS, side: 'any' });
+const frameOf = (t, hand) => ({ t, hands: [hand], aspect: ASPECT, displays: DISPLAYS, side: 'any', calibrations: [] });
 
 /** Phát lại một cảnh chậm hơn `slower` lần ở nhịp `rate` khung hình mỗi giây, nội suy giữa hai khung hình đã quay. */
 function retime(frames, slower, rate) {
@@ -88,15 +102,15 @@ function retime(frames, slower, rate) {
 
 const scenes = () => JSON.parse(gunzipSync(readFileSync(join(import.meta.dirname, 'touches.json.gz'))));
 
-/** Tay ảo chạm từng ngón vào ngón cái, quay qua MediaPipe thật ở nhiều góc tay (xem touches.mjs). */
-export const readTouches = (unpackHand) => scenes().flatMap(({ want, view, contactAt, frames }) => {
+/** Tay ảo làm từng ngón, cả kiểu chạm lẫn kiểu búng, quay qua MediaPipe thật ở nhiều góc tay (xem virtual-hand/touches.mjs). */
+export const readActs = (unpackHand) => scenes().flatMap(({ fingers, finger, view, actsAt, frames }) => {
   const hands = frames.map((f) => ({ t: f.t, hand: unpackHand(f.hand) }));
-  return SLOWER.flatMap((slower) => RATES.map((rate) => ({ view, want, slower, rate, contactAt: contactAt * slower, frames: retime(hands, slower, rate) })));
+  return SLOWER.flatMap((slower) => RATES.map((rate) => ({ fingers, finger, view, slower, rate, actsAt: actsAt * slower, frames: retime(hands, slower, rate) })));
 });
 
-/** Một bàn tay ảo đang thả lỏng, để dời đi theo ý muốn: khung hình cuối trước khi ngón khép vào. */
-export function relaxedHand(unpackHand) {
-  const [{ frames, startsAt }] = scenes();
+/** Bàn tay ảo ở thế nghỉ của một kiểu ngón, để dời đi theo ý muốn: khung hình cuối trước khi ngón làm việc. */
+export function restingHand(unpackHand, fingers) {
+  const { frames, startsAt } = scenes().find((s) => s.fingers === fingers);
   return unpackHand(frames.findLast((f) => f.t <= startsAt).hand);
 }
 

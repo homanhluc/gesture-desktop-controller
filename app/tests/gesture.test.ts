@@ -15,12 +15,12 @@ const count = (events: string[], wanted: string) => events.filter((e) => e === w
 describe('[A5] chụm ngón', () => {
   it('chụm rồi thả cho đúng một begin và một end', () => {
     const p = new Player({ profile: airMouse }).to('point').hold(500).to('pinch').hold(300).to('point').hold(500);
-    expect(p.events).toEqual(['begin:Pinch', 'end:Pinch']);
+    expect(p.events).toEqual(['begin:Finger_Index', 'end:Finger_Index']);
   });
 
   it.each([[60], [100], [200], [350]])('khép trong %d ms vẫn nhận', (ms) => {
     const p = new Player({ profile: airMouse }).to('point').hold(500).to('pinch', ms).hold(250).to('point', ms).hold(300);
-    expect(p.events).toEqual(['begin:Pinch', 'end:Pinch']);
+    expect(p.events).toEqual(['begin:Finger_Index', 'end:Finger_Index']);
   });
 
   it('nhận trong vòng ba khung hình kể từ lúc hai ngón chạm nhau', () => {
@@ -33,19 +33,19 @@ describe('[A5] chụm ngón', () => {
 
   it('[B7] giữ chụm rất lâu không sinh thêm lần bấm nào', () => {
     const p = new Player({ profile: airMouse }).to('point').hold(500).to('pinch').hold(10_000);
-    expect(p.events).toEqual(['begin:Pinch']);
+    expect(p.events).toEqual(['begin:Finger_Index']);
   });
 
   it('[A6] nắm cả bàn tay từ tay xoè không phải là chụm, kể cả khi giữ lâu', () => {
     const p = new Player({ profile: airMouse }).to('palm').hold(200).reset().to('pinch', 130).hold(2000);
-    expect(p.events).not.toContain('begin:Pinch');
+    expect(p.events).not.toContain('begin:Finger_Index');
   });
 
   it('[S5] tay xuất hiện đã chụm sẵn thì không bấm, phải mở ra trước', () => {
     const p = new Player({ profile: airMouse }).to('pinch').hold(1500);
     expect(p.events).toEqual([]);
     p.to('point').hold(300).to('pinch').hold(200);
-    expect(p.events).toEqual(['begin:Pinch']);
+    expect(p.events).toEqual(['begin:Finger_Index']);
   });
 
   it('[A6] vừa vung tay vừa khép ngón thì không bấm', () => {
@@ -165,7 +165,7 @@ describe('[A5] vuốt', () => {
 describe('[A5] mất và bám lại tay', () => {
   it('model bỏ sót vài khung hình thì vẫn giữ', () => {
     const p = new Player({ profile: airMouse }).to('point').hold(500).to('pinch').hold(200).lose(66).hold(300);
-    expect(p.events).toEqual(['begin:Pinch']);
+    expect(p.events).toEqual(['begin:Finger_Index']);
     expect(p.steps.some((s) => s.frame.isLost)).toBe(false);
   });
 
@@ -202,12 +202,12 @@ describe('[A6][F] tay thật trước webcam', () => {
   const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
 
   it('nhận đủ các cú bấm thật, mỗi cú đúng một lần, trễ không quá 100 ms', () => {
-    for (const click of TRUTH.clicks) expect(begins('Pinch').filter((at) => at >= click - 0.05 && at <= click + 0.1), `bấm lúc ${click}s`).toHaveLength(1);
+    for (const click of TRUTH.clicks) expect(begins('Finger_Index').filter((at) => at >= click - 0.05 && at <= click + 0.1), `bấm lúc ${click}s`).toHaveLength(1);
   });
 
   it('không có cú bấm nào ngoài ý muốn trong lúc nắm, xoè, vung và hạ tay', () => {
     const isExpected = (at: number) => TRUTH.clicks.some((c) => near(at, c, 0.12)) || TRUTH.ambiguous.some(([from, to]) => at >= from && at <= to);
-    expect(begins('Pinch').filter((at) => !isExpected(at))).toEqual([]);
+    expect(begins('Finger_Index').filter((at) => !isExpected(at))).toEqual([]);
   });
 
   it('nhận đủ các lần gạt tay bằng cổ tay, không tính nhịp gạt về', () => {

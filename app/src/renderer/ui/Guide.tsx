@@ -2,9 +2,10 @@ import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { Action } from '../../shared/config';
 import { createProfiles } from '../../shared/defaults';
 import { describeAction } from '../../shared/describe';
-import { isPose, isSwipe, POSES, SWIPES, TOUCHES, type Gesture } from '../../shared/gestures';
+import { FINGER_STYLES, FINGERS, isPose, isSwipe, POSES, SWIPES, type Gesture } from '../../shared/gestures';
 import { hasText } from '../../shared/i18n';
 import { assign, blockerOf, canAssign, choices, comboOf, mappingOf, PAUSE } from './assign';
+import { Row, Segmented } from './fields';
 import { Glyph } from './Glyph';
 import { useApp, useLive } from './store';
 
@@ -94,7 +95,7 @@ function GestureCard({ trigger }: { trigger: Trigger }) {
   };
   return (
     <li className={`card ${isActive ? 'active' : ''} ${action ? '' : 'unused'}`}>
-      {trigger.map((g) => <Glyph key={g} gesture={g} />)}
+      {trigger.map((g) => <Glyph key={g} gesture={g} fingers={profile.fingers} />)}
       <div>
         <b>{name}</b>
         <span>{action ? t(...describeAction({ action, trigger: [...trigger] }, state.platform.os)) : t('do.none')}</span>
@@ -113,8 +114,8 @@ function PointCard() {
   const isActive = useLive((l) => l.label === 'Point', false);
   return (
     <li className={`card fixed ${isActive ? 'active' : ''}`}>
-      <Glyph gesture="Point" point={profile.pointer.point} />
-      <div><b>{t('gesture.Point')}</b><span>{t('do.point', { point: t(`point.${profile.pointer.point}`) })}</span><small>{t('how.Point')}</small></div>
+      <Glyph gesture="Point" fingers={profile.fingers} point={profile.pointer.point} />
+      <div><b>{t(`rest.${profile.fingers}`)}</b><span>{t('do.point', { point: t(`point.${profile.pointer.point}`) })}</span><small>{t(`rest.${profile.fingers}Note`)}</small></div>
     </li>
   );
 }
@@ -123,14 +124,17 @@ const alone = (gestures: readonly Gesture[]): Trigger[] => gestures.map((g) => [
 
 /** Xếp từ cử chỉ nhẹ nhất tới cử chỉ tốn sức hơn. */
 export function Guide() {
-  const { profile, t } = useApp();
+  const { profile, t, updateProfile } = useApp();
+  // Kiểu búng thì nắm tay là lúc đang dẫn con trỏ, nên không gán việc được.
+  const poses = profile.fingers === 'flick' ? POSES.filter((pose) => pose !== 'Closed_Fist') : POSES;
   const groups: [string, Trigger[]][] = [
-    ['touch', alone(TOUCHES)], ['pose', alone(POSES)], ['swipe', alone(SWIPES)], ['sequence', profile.mappings.filter((m) => m.trigger.length > 1).map((m) => m.trigger)],
+    [profile.fingers, alone(FINGERS)], ['pose', alone(poses)], ['swipe', alone(SWIPES)], ['sequence', profile.mappings.filter((m) => m.trigger.length > 1).map((m) => m.trigger)],
   ];
   return (
     <section className="guide">
       <h2>{t('guide.title')}</h2>
       <p>{t('guide.intro')}</p>
+      <Row label={t('guide.style')}><Segmented label={t('guide.style')} value={profile.fingers} options={FINGER_STYLES.map((style) => [style, t(`style.${style}`)])} onChange={(fingers) => updateProfile({ fingers })} /></Row>
       {profile.pointer.enabled && <ul><PointCard /></ul>}
       {groups.filter(([, triggers]) => triggers.length > 0).map(([group, triggers]) => (
         <section key={group}>

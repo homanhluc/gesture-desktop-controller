@@ -2,6 +2,45 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 30/12/2026: chưa chuyển sang Rust
+
+Câu hỏi: viết lại app bằng Rust có mượt hơn, nhanh hơn không. Kết luận: không. Phần viết bằng TypeScript gần như không tốn thời gian,
+còn phần tốn thời gian (camera, model) thì không phải TypeScript.
+
+| Đo | Kết quả |
+|---|---|
+| model nhận diện, 108 nghìn khung hình thật, p50 và p95 | 19,8 và 30,8 ms |
+| `gesture` + `pointer` + `action` chạy lại trên cùng bản ghi, p50 và p95 | 0,018 và 0,049 ms |
+| cùng ba engine đó trong app thật ở desktop ảo, p50 | 0,16 ms, trên tổng trễ xử lý 15 ms |
+| app thật khi nghỉ | 198 MB, CPU 0% |
+| app thật khi nhận tay | 598 MB (cửa sổ vision 286 MB), CPU 41% một nhân |
+
+Thứ Rust có thể bớt là RAM và dung lượng cài (riêng Electron 273 MB), với giá là phải thay cả đường camera và model. Bớt được bao nhiêu thì chưa đo.
+`rust-anything worth-it` báo trần 2,02 lần, nhưng đó là trần của script đo (giải nén, đọc bản ghi), không phải của app.
+
+**Xem lại khi** RAM hay dung lượng cài thành vấn đề thật, hoặc ba engine vượt 2 ms mỗi khung hình. Lúc đó thử riêng `vision` chạy native trước,
+so mili giây và độ chính xác, rồi mới tính tới phần còn lại. Đo lại: `tooling/research/rust/engine-cost.mjs` và `app-cost.mjs`.
+
+## 30/12/2026: mặc định là nắm hờ và búng ngón, thay cho chạm ngón cái
+
+Người dùng đề xuất. Nắm hờ là lúc rê chuột, búng một ngón ra là việc của ngón đó, để ngón duỗi là đè, co lại là nhả. Kiểu chạm vẫn chọn lại được ở “Kiểu tay”.
+Ngón áp út khó búng riêng nên giữ việc ít dùng (quay lại), ngón út đổi ứng dụng.
+
+Luật nằm ở `engines/gesture/flick.ts`: so với chính bàn tay ngay trước cú búng, không dùng ngưỡng “đã nắm” tuyệt đối, vì ngưỡng đó bỏ sót áp út, giữa và mọi góc nằm.
+
+| Đo trên | Kết quả |
+|---|---|
+| Tay ảo, tay dựng | 36/36 đúng cho từng ngón |
+| Tay ảo, nằm 45° và 60° | 3/3 đúng cho từng ngón, và 0/3: không nhận gì, cũng không lần nào ra ngón khác |
+| Trễ từ lúc ngón bắt đầu duỗi, p50 | trỏ 98 ms, ngón khác 124 ms |
+| Trễ từ lúc co ngón tới lúc nhả | 99 ms |
+
+Nhãn `Closed_Fist` không được dùng để ngừng con trỏ ở kiểu này: trong bản ghi 14-11-36 bản cũ ngừng con trỏ 17 lần trong 30 giây vì coi nắm hờ là nắm đấm.
+`PRECISION` cũng về lại 0,4/0,15/0,9/0,2/0,5: bản chậm hơn ghi ở mục dưới làm tầm tay nhỏ không tới được góc màn, hụt 121–124 px.
+
+Lần dùng thật đầu tiên (bản ghi 14-16-23, 85 giây): bấm trái 16, double click 2, chuột phải 1, đổi ứng dụng 1, con trỏ ngừng vì nắm tay 1 lần.
+Chưa đối chiếu với ý định của người dùng nên chưa biết sót hay nhầm bao nhiêu. **Xem lại khi** họ báo ngón nào hay trượt: chỉnh `SHARE` và `FLICK.rise` theo bản ghi.
+
 ## 30/12/2026: con trỏ theo tâm bàn tay thay vì đầu ngón cái
 
 Ngón cái tham gia mọi cú chạm, nên dẫn bằng nó thì bấm là kéo con trỏ đi. Cùng đợt này `PRECISION` cũng đổi để nhích chậm thì con trỏ đi ít hơn.

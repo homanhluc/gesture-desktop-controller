@@ -1,9 +1,10 @@
 // Danh sách ca kiểm thử đầu-cuối. Mỗi ca chạy một video tay trong scenarios.mjs; chạy bằng run.mjs.
+// `styles`: các kiểu tay phải thử, bỏ trống là chỉ kiểu mặc định.
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clickAt, consent, focus, focused, isKeyHeld, openTarget, sleep, typeKey, until, words } from './desk.mjs';
-import { lengthOf } from './scenarios.mjs';
+import { lengthOf, STYLES } from './scenarios.mjs';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const relayout = (spec) => spawnSync(join(dirname(fileURLToPath(import.meta.url)), '../rigs/x11-layout.sh'), [spec], { stdio: 'inherit' });
@@ -13,6 +14,10 @@ const keys = (target) => target.of('key', 'keyUp').map((e) => `${e.name}${e.type
 const BASIC_CLICKS = 'press1 release1 press1 release1 press1 release1 press1 release1 press3 release3';
 /** Chờ thêm sau khi tay rời khung hình, để thao tác cuối kịp tới ứng dụng. */
 const TAIL_MS = 800;
+/** Từ lúc ngón bắt đầu động tới lúc ứng dụng nhận cú nhấn, tính dư. Trước đó là chỗ người dùng đang ngắm. */
+const PRESSING_MS = 350;
+/** Lệch ít hơn nửa một nút nhỏ thì ngắm vào giữa nút vẫn trúng. */
+const HALF_BUTTON_PX = 12;
 const inside = (e, r) => e.x >= r.x && e.y >= r.y && e.x <= r.x + r.width && e.y <= r.y + r.height;
 const turnOn = async (desk) => {
   const isStarted = desk.control('start');
@@ -49,15 +54,17 @@ const openGuide = async (desk) => {
 
 export const CASES = [
   {
-    name: 'basics', title: '[A1][B1][B2][B4][B5] tay dẫn con trỏ; chạm trỏ, giữa, út; cuộn hai ngón bằng tay qua camera', video: 'basics',
+    name: 'basics', title: '[A1][B1][B2][B4][B5] tay dẫn con trỏ; việc của ngón trỏ, giữa, áp út; mở cả bàn tay; cuộn hai ngón', video: 'basics', styles: STYLES,
     async run({ desk, target, check }) {
       check('camera chạy', await start(desk));
       await sleep(lengthOf('basics') + TAIL_MS);
       const [press, release, , , , , dragPress, dragRelease] = target.of('press', 'release');
-      check('đúng thứ tự: click, double click, kéo thả, chuột phải', clicks(target) === BASIC_CLICKS, clicks(target));
+      check('đúng thứ tự: click, double click, kéo thả, chuột phải; mở bàn tay và cuộn không bấm gì', clicks(target) === BASIC_CLICKS, clicks(target));
       check('ứng dụng nhận ra đúng một double click', target.of('double').length === 1, `${target.of('double').length} lần`);
-      check('chạm ngón út là Alt+Left', keys(target) === 'Alt_L↓ Left↓ Left↑ Alt_L↑', keys(target));
+      check('ngón áp út là Alt+Left', keys(target) === 'Alt_L↓ Left↓ Left↑ Alt_L↑', keys(target));
       check('có di chuyển thật', target.of('motion').length > 20, `${target.of('motion').length} sự kiện`);
+      const aimed = press && target.of('motion').filter((e) => e.at < press.at - PRESSING_MS).at(-1);
+      check('click trúng chỗ đang ngắm trước khi động ngón', aimed && distance(aimed, press) < HALF_BUTTON_PX, aimed && `lệch ${distance(aimed, press).toFixed(1)} px`);
       check('click không lệch khi nhả', press && distance(press, release) < 3, press && `${distance(press, release).toFixed(1)} px`);
       check('kéo đi xa rồi thả', dragPress && distance(dragPress, dragRelease) > 100, dragPress && `${distance(dragPress, dragRelease).toFixed(0)} px`);
       const scrolled = target.of('scroll').reduce((s, e) => s + e.dy, 0);
@@ -68,7 +75,7 @@ export const CASES = [
     },
   },
   {
-    name: 'slowDouble', title: 'hai cú chạm cách nhau gần nửa giây là đúng hai lần nhấn, theo đúng nhịp tay', video: 'slowDouble',
+    name: 'slowDouble', title: 'hai cú cách nhau gần nửa giây là đúng hai lần nhấn, theo đúng nhịp tay', video: 'slowDouble', styles: STYLES,
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('slowDouble') + TAIL_MS);
@@ -92,18 +99,18 @@ export const CASES = [
     },
   },
   {
-    name: 'apps', rig: 'x11', title: 'chạm ngón áp út: Alt được giữ suốt lúc chọn, mỗi bước một lần Tab, mở tay là nhả', video: 'apps',
+    name: 'apps', rig: 'x11', title: 'ngón út: Alt được giữ suốt lúc chọn, mỗi bước một lần Tab, ngón về là nhả', video: 'apps', styles: STYLES,
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('apps') + TAIL_MS);
-      check('chạm nhanh là một lần Alt+Tab; giữ rồi đưa tay sang phải thì thêm một Tab', keys(target) === 'Alt_L↓ Tab↓ Tab↑ Alt_L↑ Alt_L↓ Tab↓ Tab↑ Tab↓ Tab↑ Alt_L↑', keys(target));
+      check('cú nhanh là một lần Alt+Tab; giữ rồi đưa tay sang phải thì thêm một Tab', keys(target) === 'Alt_L↓ Tab↓ Tab↑ Alt_L↑ Alt_L↓ Tab↓ Tab↑ Tab↓ Tab↑ Alt_L↑', keys(target));
       check('ứng dụng thấy Alt đang giữ ở mọi lần Tab', target.of('key').filter((e) => e.name === 'Tab').every((e) => e.held.includes('alt')));
       check('không còn phím nào bị giữ', !isKeyHeld());
       check('không bấm chuột', clicks(target) === '', clicks(target));
     },
   },
   {
-    name: 'apps', rig: 'wayland', title: 'đổi ứng dụng thật trên GNOME khi đang mở ba ứng dụng', video: 'apps',
+    name: 'apps', rig: 'wayland', title: 'đổi ứng dụng thật trên GNOME khi đang mở ba ứng dụng', video: 'apps', styles: STYLES,
     async run({ desk, target, check }) {
       const others = await Promise.all(['second', 'third'].map((name) => openTarget(name)));
       try {
@@ -111,9 +118,9 @@ export const CASES = [
         // Bảng chọn xếp theo lần dùng gần nhất, nên lần lượt dùng từng ứng dụng để biết trước thứ tự.
         for (const name of ['third', 'second', 'target']) focus(name);
         check('đang dùng ứng dụng thứ nhất', await until(() => focused() === 'target', 1000), focused());
-        check('chạm nhanh thì về ứng dụng dùng ngay trước đó', await until(() => focused() !== 'target', 9000) && focused() === 'second', focused());
-        check('chạm giữ thì bảng chọn mở, chưa đổi ứng dụng', (await desk.phase('switching', 5000)) && isKeyHeld() && focused() === 'second', focused());
-        check('đưa tay sang phải rồi mở tay thì sang ứng dụng xa hơn', await until(() => focused() !== 'second', 5000) && focused() === 'third', focused());
+        check('cú nhanh thì về ứng dụng dùng ngay trước đó', await until(() => focused() !== 'target', 9000) && focused() === 'second', focused());
+        check('giữ ngón thì bảng chọn mở, chưa đổi ứng dụng', (await desk.phase('switching', 5000)) && isKeyHeld() && focused() === 'second', focused());
+        check('đưa tay sang phải rồi cho ngón về thì sang ứng dụng xa hơn', await until(() => focused() !== 'second', 5000) && focused() === 'third', focused());
         await sleep(1000);
         check('ở yên ứng dụng vừa chọn, không còn phím nào bị giữ', focused() === 'third' && !isKeyHeld(), focused());
         check('không bấm chuột vào ứng dụng nào', [target, ...others].every((app) => clicks(app) === ''));
@@ -154,28 +161,28 @@ export const CASES = [
       target.clear();
       const isResumed = await mode('on');
       // Bàn tay còn xoè một lúc sau khi tiếp tục, nên mọi sự kiện tới đây đều là lọt ra lúc đang dừng.
-      check('di tay, chạm ngón trỏ và áp út khi đang dừng: chuột và phím không nhúc nhích', target.events.length === 0, target.events.map((e) => e.type).join(' '));
+      check('di tay, động ngón trỏ và út khi đang dừng: chuột và phím không nhúc nhích', target.events.length === 0, target.events.map((e) => e.type).join(' '));
       check('làm lại thì tiếp tục', isResumed);
       check('di chuột lại được', await until(() => target.of('motion').length > 0, 4000));
     },
   },
   {
-    name: 'settings', rig: 'x11', title: 'đổi điểm dẫn và đổi việc cho từng ngón ngay trong giao diện, lúc app đang chạy, thì tay làm đúng theo', video: 'touches',
+    name: 'settings', rig: 'x11', title: 'đổi điểm dẫn và đổi việc cho từng ngón ngay trong giao diện, lúc app đang chạy, thì tay làm đúng theo', video: 'fingers',
     async run({ desk, target, check }) {
       await desk.inUi(async (ui) => {
         const jobOf = (gesture) => ui.getByRole('combobox', { name: words[`gesture.${gesture}`], exact: true });
         await ui.getByRole('radio', { name: words['point.index'], exact: true }).check();
-        await jobOf('Pinch').selectOption('record');
+        await jobOf('Finger_Index').selectOption('record');
         await ui.getByRole('textbox', { name: words['keys.press'] }).press('Control+Shift+K');
-        await jobOf('Pinch_Middle').selectOption({ label: words['do.none'] });
-        await jobOf('Pinch_Ring').selectOption({ label: words['do.click.left.2'] });
-        await jobOf('Pinch_Pinky').selectOption({ label: words['do.media.mute'] });
+        await jobOf('Finger_Middle').selectOption({ label: words['do.none'] });
+        await jobOf('Finger_Ring').selectOption({ label: words['do.click.left.2'] });
+        await jobOf('Finger_Pinky').selectOption({ label: words['do.media.mute'] });
       });
       await start(desk);
       check('đang dẫn con trỏ', await desk.phase('move'));
       const { control, hand } = await desk.ui.evaluate(() => new Promise((resolve) => { const stop = window.app.onLive((l) => { if (l.control && l.hand) { stop(); resolve(l); } }); }));
       check('con trỏ theo đầu ngón trỏ', distance(control, { x: 1 - hand[8].x, y: hand[8].y }) < 0.02, JSON.stringify(control));
-      await sleep(lengthOf('touches') + TAIL_MS);
+      await sleep(lengthOf('fingers') + TAIL_MS);
       const [combo, ...more] = target.of('key').filter((e) => e.name.toLowerCase() === 'k');
       check('trỏ: gửi đúng tổ hợp vừa ghi, một lần', combo && more.length === 0 && ['ctrl', 'shift'].every((m) => combo.held.includes(m)), keys(target));
       check('giữa: không làm gì; áp út: đúng một double click', clicks(target) === 'press1 release1 press1 release1' && target.of('double').length === 1, clicks(target));
@@ -252,7 +259,7 @@ export const CASES = [
     },
   },
   {
-    name: 'loseHand', title: '[S1] đang kéo mà tay biến mất thì nhả chuột', video: 'loseHand',
+    name: 'loseHand', title: '[S1] đang kéo mà tay biến mất thì nhả chuột', video: 'loseHand', styles: STYLES,
     async run({ desk, target, check }) {
       await start(desk);
       check('đang kéo', await desk.phase('dragging'));

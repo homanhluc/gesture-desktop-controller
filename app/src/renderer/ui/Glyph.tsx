@@ -1,12 +1,14 @@
 import type { Point } from '../../shared/geometry';
-import { isSwipe, type Label } from '../../shared/gestures';
+import { isSwipe, type FingerStyle, type Label } from '../../shared/gestures';
 import { POINT_LANDMARKS, type PointerPoint } from '../../shared/points';
 import glyphs from './glyphs.json';
 
 /** Các đốt xương nối 21 điểm của MediaPipe. */
 export const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]] as const;
 export const HANDS = Object.fromEntries(Object.entries(glyphs).map(([name, points]) => [name, points.map(([x, y]) => ({ x: x!, y: y! }))])) as Record<keyof typeof glyphs, Point[]>;
-const TOUCHING: Partial<Record<Label, PointerPoint>> = { Pinch: 'index', Pinch_Middle: 'middle', Pinch_Ring: 'ring', Pinch_Pinky: 'pinky' };
+/** Kiểu búng vẽ khác kiểu chạm ở những nhãn này; các nhãn khác thì hình trùng tên nhãn. */
+const FLICKED: Partial<Record<Label, keyof typeof glyphs>> = { Point: 'Grip', Finger_Index: 'Flick_Index', Finger_Middle: 'Flick_Middle', Finger_Ring: 'Flick_Ring', Finger_Pinky: 'Flick_Pinky' };
+const FINGER_POINTS: Partial<Record<Label, PointerPoint>> = { Finger_Index: 'index', Finger_Middle: 'middle', Finger_Ring: 'ring', Finger_Pinky: 'pinky' };
 const ARROWS = { Swipe_Left: 'M42 8H8m0 0 6-6M8 8l6 6', Swipe_Right: 'M6 8h34m0 0-6-6m6 6-6 6', Swipe_Up: 'M42 44V10m0 0-6 6m6-6 6 6', Swipe_Down: 'M42 6v34m0 0-6-6m6 6 6-6' };
 
 const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
@@ -23,9 +25,9 @@ function fingerTo(hand: readonly Point[], point: PointerPoint): readonly Point[]
 }
 
 /** Hình thế tay vẽ từ chính landmark mà model nhìn thấy, cùng kiểu với khung xương trên hình camera. */
-export function Glyph({ gesture, point = TOUCHING[gesture] }: { gesture: Label; point?: PointerPoint }) {
+export function Glyph({ gesture, fingers, point = FINGER_POINTS[gesture] }: { gesture: Label; fingers?: FingerStyle; point?: PointerPoint }) {
   const swipe = isSwipe(gesture as never) ? (gesture as keyof typeof ARROWS) : null;
-  const hand = HANDS[(swipe ? 'Open_Palm' : gesture) as keyof typeof glyphs];
+  const hand = HANDS[(swipe ? 'Open_Palm' : (fingers === 'flick' && FLICKED[gesture]) || gesture) as keyof typeof glyphs];
   const at = point && placeOf(hand, point);
   const line = (from: readonly Point[]) => from.map((p) => `${p.x},${p.y}`).join(' ');
   return (

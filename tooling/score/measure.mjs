@@ -1,39 +1,21 @@
 // Biến phản ứng của một bản engine thành số. Chỉ dùng thứ engine đưa ra ngoài (lệnh, phase, nhãn, chỗ con trỏ) và landmark gốc.
+import { flat, percentile, readHand, rigid, TOUCHES } from './hand.mjs';
+import { answerTo, closingsOf, driftsOf, isStray, releaseAfter, risesOf } from './presses.mjs';
 import { glide, play } from './replay.mjs';
 
-const [WRIST, THUMB, KNUCKLE] = [0, 4, 9];
-/** Khớp giữa và đầu của từng ngón: trỏ, giữa, áp út, út. */
-const FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]];
-export const TOUCHES = ['Pinch', 'Pinch_Middle', 'Pinch_Ring', 'Pinch_Pinky'];
+/** Cổ tay, đầu ngón cái, gốc ngón giữa, đầu ngón trỏ. */
+const [WRIST, THUMB, KNUCKLE, INDEX] = [0, 4, 9, 8];
 const SWIPES = ['Swipe_Up', 'Swipe_Down', 'Swipe_Left', 'Swipe_Right'];
 
-const flat = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const deep = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-/** Lòng bàn tay dài gấp khoảng 1,4 lần rộng; lấy số lớn hơn để nghiêng tay không làm đổi thước. */
-const palmLength = (points, length) => Math.max(length(points[0], points[9]), 1.4 * length(points[5], points[17]));
 const sum = (values) => values.reduce((a, b) => a + b, 0);
-export const percentile = (values, p) => values.toSorted((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))] ?? null;
-
-/** Thước tính thẳng từ landmark, cố ý không mượn hàm của engine: sửa engine thì thước không được xê dịch theo. */
-export function readHand({ t, hands: [hand], aspect }) {
-  if (!hand) return null;
-  const points = hand.landmarks.map((p) => ({ x: (1 - p.x) * aspect, y: p.y }));
-  const { world } = hand;
-  const [palm, size] = [palmLength(points, flat), palmLength(world, deep)];
-  return {
-    t, palm, points,
-    gaps: FINGERS.map(([, tip]) => (flat(points[THUMB], points[tip]) / palm + deep(world[THUMB], world[tip]) / size) / 2),
-    reaches: FINGERS.map(([middle, tip]) => deep(world[tip], world[WRIST]) / deep(world[middle], world[WRIST])),
-  };
-}
 
 const presses = (button) => ({ commands }) => commands.some((c) => c.type === 'button' && c.button === button && c.isDown);
 /** Nhận ra từng cử chỉ qua việc nó làm trong bộ thao tác mặc định. Đổi mặc định thì sửa bảng này. */
 const SIGNS = {
-  Pinch: presses('left'),
-  Pinch_Middle: presses('right'),
-  Pinch_Ring: ({ commands }) => commands.some((c) => c.type === 'switchApp' && c.step === 'open'),
-  Pinch_Pinky: ({ commands }) => commands.some((c) => c.type === 'keys'),
+  Finger_Index: presses('left'),
+  Finger_Middle: presses('right'),
+  Finger_Ring: ({ commands }) => commands.some((c) => c.type === 'switchApp' && c.step === 'open'),
+  Finger_Pinky: ({ commands }) => commands.some((c) => c.type === 'keys'),
   Victory: ({ view }, before) => view.phase === 'scrolling' && before?.view.phase !== 'scrolling',
   Open_Palm: ({ isPauseToggled }) => isPauseToggled,
   ...Object.fromEntries(SWIPES.map((swipe) => [swipe, ({ view }) => view.label === swipe])),
@@ -67,7 +49,7 @@ const strokesOf = (segments, displays) => segments.flatMap((s) => pieces(s, STRO
 });
 
 const STILL = { ms: 500, palms: 0.03 };
-const isStill = (piece) => [WRIST, THUMB, KNUCKLE, FINGERS[0][1]].every((i) => piece.every(({ hand }) => flat(hand.points[i], piece[0].hand.points[i]) <= STILL.palms * piece[0].hand.palm));
+const isStill = (piece) => [WRIST, THUMB, KNUCKLE, INDEX].every((i) => piece.every(({ hand }) => flat(hand.points[i], piece[0].hand.points[i]) <= STILL.palms * piece[0].hand.palm));
 /** Con trỏ lắc bao nhiêu px trong những nửa giây mà cả bàn tay đứng yên. */
 const shakesOf = (segments) => segments.flatMap((s) => pieces(s, STILL.ms)).filter(isStill).map((piece) => Math.max(...piece.map((p) => flat(p.cursor, piece[0].cursor))));
 
@@ -87,13 +69,12 @@ const hiccupsOf = (segments, events, hands) => segments.slice(1).filter((s, i) =
   return to - from <= HICCUP_MS && !events.some((e) => e.t >= from && e.t <= to) && !hands.some((h, n) => !h && hands[n - 1]?.t >= from && hands[n - 1].t < to);
 }).length;
 
-/** Con trỏ gần như đứng yên trong khoảng này trước khi bấm thì chỗ đó là chỗ người dùng đang ngắm. */
-const AIM = { fromMs: 500, toMs: 200, steadyPx: 25, frames: 4 };
-const aimErrorsOf = (steps) => steps.filter(SIGNS.Pinch).flatMap(({ t, cursor }) => {
-  const before = steps.filter((s) => t - s.t >= AIM.toMs && t - s.t <= AIM.fromMs && isMoving(s)).map((s) => s.cursor);
-  if (before.length < AIM.frames) return [];
-  const aim = { x: percentile(before.map((p) => p.x), 0.5), y: percentile(before.map((p) => p.y), 0.5) };
-  return before.every((p) => flat(p, aim) <= AIM.steadyPx) ? [flat(cursor, aim)] : [];
+const SWING = { ms: 300, palms: 0.4 };
+/** Tay đưa nhanh thì mỗi lòng bàn tay kéo con trỏ đi bao nhiêu px. */
+const gainsOf = (segments) => segments.flatMap((s) => pieces(s, SWING.ms)).flatMap((piece) => {
+  const [a, b] = [piece[0], piece.at(-1)];
+  const moved = flat(rigid(a.hand), rigid(b.hand)) / a.hand.palm;
+  return moved >= SWING.palms ? [flat(a.cursor, b.cursor) / moved] : [];
 });
 
 /** Ngón đã chạm hẳn vào ngón cái: trước đó còn xa, sau đó lại xa ra. */
@@ -131,22 +112,39 @@ function scrollsOf(steps) {
   }));
 }
 
-/** Mọi số đo trên recordings. Mỗi run đã kèm `hands`, là kết quả readHand của từng khung hình. */
-export const measureRecordings = (engine, runs) => runs.map(({ frames, hands }) => {
-  const steps = play(engine, frames);
+/** Mọi số đo trên recordings, theo kiểu ngón người dùng đang dùng lúc ghi. Mỗi run đã kèm `hands`, là kết quả readHand của từng khung hình. */
+export const measureRecordings = (engine, runs) => runs.map(({ frames, hands, fingers }) => {
+  const steps = play(engine, frames, fingers);
   const [events, segments] = [eventsOf(steps), pointing(steps, hands)];
   return {
     steps, events, strokes: strokesOf(segments, frames[0].displays), shakes: shakesOf(segments), jerks: jerksOf(segments), hiccups: hiccupsOf(segments, events, hands),
-    pointingMs: sum(segments.map((s) => s.at(-1).t - s[0].t)), aims: aimErrorsOf(steps), redone: redoneOf(events, hands), leaks: leaksOf(events, hands, frames), scrolls: scrollsOf(steps),
+    pointingMs: sum(segments.map((s) => s.at(-1).t - s[0].t)), gains: gainsOf(segments), redone: redoneOf(events, hands), leaks: leaksOf(events, hands, frames), scrolls: scrollsOf(steps),
+    drifts: fingers === 'touch' ? driftsOf(closingsOf(hands), hands, steps, events) : [],
   };
 });
 
-/** Từng cú chạm của tay ảo: engine làm đúng một việc cần làm, làm việc khác, hay không nhận. */
-export const measureTouches = (engine, touches) => touches.map((touch) => {
-  const steps = play(engine, touch.frames);
+/** Chạy lại mọi recordings như thể đang dùng kiểu búng ngón. Bản engine chưa có kiểu này thì không có gì để đo. */
+export const measureFlicks = (engine, runs) => runs.map(({ frames, hands }) => {
+  if (!canPlay(engine, 'flick')) return { steps: [], answers: [], strays: null, releases: [], drifts: [] };
+  const steps = play(engine, frames, 'flick');
+  const [events, rises] = [eventsOf(steps).filter((e) => TOUCHES.includes(e.gesture)), risesOf(hands)];
+  const answers = rises.map((rise) => answerTo(rise, hands, events));
+  return {
+    steps, answers, strays: events.filter((e) => isStray(e, hands)).length, drifts: driftsOf(rises, hands, steps, events),
+    releases: answers.filter((a) => a.kind === 0 && !a.isWrong).flatMap((a) => releaseAfter(a, hands, steps)),
+  };
+});
+
+/** Bản engine chưa có kiểu búng thì chỉ biết kiểu chạm. */
+export const styleOf = ({ profile }) => profile.fingers ?? 'touch';
+const canPlay = ({ profile }, fingers) => fingers === 'touch' || 'fingers' in profile;
+/** Từng cú của tay ảo: engine làm đúng một việc cần làm, làm việc khác, hay không nhận. `result` là null khi engine chưa có kiểu ngón đó. */
+export const measureActs = (engine, acts) => acts.map((act) => {
+  if (!canPlay(engine, act.fingers)) return { ...act, steps: [], events: [], result: null, lateMs: null };
+  const steps = play(engine, act.frames, act.fingers);
   const events = eventsOf(steps);
-  const isRight = events.length === 1 && events[0].gesture === touch.want;
-  return { ...touch, steps, events, result: isRight ? 'đúng' : events.length === 0 ? 'trượt' : 'nhầm', lateMs: isRight ? events[0].t - touch.contactAt : null };
+  const isRight = events.length === 1 && events[0].gesture === TOUCHES[act.finger];
+  return { ...act, steps, events, result: isRight ? 'đúng' : events.length === 0 ? 'trượt' : 'nhầm', lateMs: isRight ? events[0].t - act.actsAt : null };
 });
 
 const START_MS = 1000;

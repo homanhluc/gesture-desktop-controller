@@ -3,12 +3,12 @@ import { assign, blockerOf, canAssign, choices, comboOf, mappingOf } from '../sr
 import { findConflicts, type Action, type Mapping } from '../src/shared/config';
 import { createMapping, createProfiles } from '../src/shared/defaults';
 import { describeAction } from '../src/shared/describe';
-import { GESTURES, POSES, SWIPES, TOUCHES, type Gesture } from '../src/shared/gestures';
+import { GESTURES, POSES, SWIPES, FINGERS, type Gesture } from '../src/shared/gestures';
 import { parseKeys } from '../src/shared/keys';
 
 const profile = (id: string): Mapping[] => createProfiles('linux').find((p) => p.id === id)!.mappings;
 const ACTIONS = choices('linux').flatMap(([, actions]) => actions);
-const nameOf = (action: Action, trigger: Gesture[] = ['Pinch']) => describeAction({ action, trigger }, 'linux')[0];
+const nameOf = (action: Action, trigger: Gesture[] = ['Finger_Index']) => describeAction({ action, trigger }, 'linux')[0];
 const offered = (mappings: Mapping[], trigger: Gesture[]) => ACTIONS.filter((a) => canAssign(mappings, trigger, a)).map((action) => nameOf(action));
 const MUTE: Action = { type: 'media', key: 'mute' };
 
@@ -30,7 +30,7 @@ describe('gán việc cho cử chỉ', () => {
 
   it('không làm gì thì chỉ tắt đi; cử chỉ vốn chưa có việc thì không đổi gì', () => {
     const before = profile('airMouse');
-    expect(mappingOf(assign(before, ['Pinch'], null), ['Pinch'])).toEqual({ ...mappingOf(before, ['Pinch'])!, enabled: false });
+    expect(mappingOf(assign(before, ['Finger_Index'], null), ['Finger_Index'])).toEqual({ ...mappingOf(before, ['Finger_Index'])!, enabled: false });
     expect(assign(before, ['ILoveYou'], null)).toEqual(before);
   });
 
@@ -43,7 +43,7 @@ describe('gán việc cho cử chỉ', () => {
   });
 
   it('chạm ngón và thế tay gán được mọi việc, còn vuốt thì không giữ chuột hay đổi ứng dụng được', () => {
-    for (const gesture of [...TOUCHES, ...POSES]) expect(offered(profile('airMouse'), [gesture]), gesture).toHaveLength(ACTIONS.length);
+    for (const gesture of [...FINGERS, ...POSES]) expect(offered(profile('airMouse'), [gesture]), gesture).toHaveLength(ACTIONS.length);
     for (const swipe of SWIPES) expect(offered(profile('airMouse'), [swipe]), swipe).toEqual(ACTIONS.map((a) => nameOf(a)).filter((name) => name !== 'do.mouseHold.left' && name !== 'do.switchApp'));
   });
 
@@ -66,7 +66,7 @@ describe('gán việc cho cử chỉ', () => {
   it('mỗi việc trong ô chọn có một tên riêng, và phím nào cũng gửi được, trên cả ba hệ điều hành', () => {
     for (const os of ['linux', 'darwin', 'win32'] as const) {
       const actions = choices(os).flatMap(([, all]) => all);
-      expect(new Set(actions.map((action) => describeAction({ action, trigger: ['Pinch'] }, os)[0])).size, os).toBe(actions.length);
+      expect(new Set(actions.map((action) => describeAction({ action, trigger: ['Finger_Index'] }, os)[0])).size, os).toBe(actions.length);
       for (const action of actions) if (action.type === 'keys') expect(parseKeys(action.keys), action.keys).not.toBeNull();
     }
     expect(choices('darwin').flatMap(([, all]) => all)).toContainEqual({ type: 'keys', keys: 'Super+Left' });

@@ -27,6 +27,16 @@ export const POSES = {
 };
 POSES.pinchOpen = { ...POSES.pinch, m: [12, 14, 8, 0], r: [8, 10, 6, 0], p: [6, 8, 4, -8] };
 
+// Nắm hờ như cầm quả bóng nhỏ, ngón cái tựa cạnh ngón trỏ. Độ cong canh theo độ duỗi MediaPipe đo được trên tay thật.
+POSES.grip = { t: [-20, -8, 0, -20, 0, 0, -18, 0, 0], i: [44, 68, 34, 4], m: [47, 71, 36, 0], r: [49, 71, 35, -4], p: [46, 68, 34, -9] };
+const STRAIGHT = { i: [10, 12, 7, 5], m: [10, 12, 7, 0], r: [10, 12, 7, -5], p: [10, 12, 7, -11] };
+/** Từ thế nắm hờ duỗi từng ngón ra theo phần 0..1. Gân nối các ngón với nhau, nên búng một ngón là ngón bên cạnh bị kéo theo. */
+const flick = (share) => Object.fromEntries(Object.entries(POSES.grip).map(([f, bent]) => [f, bent.map((v, n) => v + ((STRAIGHT[f]?.[n] ?? v) - v) * (share[f] ?? 0))]));
+POSES.flickIndex = flick({ i: 1, m: 0.15 });
+POSES.flickMiddle = flick({ m: 1, i: 0.15, r: 0.25 });
+POSES.flickRing = flick({ r: 1, m: 0.4, p: 0.45 });
+POSES.flickPinky = flick({ p: 1, r: 0.25 });
+
 export const mixPose = (a, b, k) => Object.fromEntries(Object.keys(a).map((f) => [f, a[f].map((v, n) => v + (b[f][n] - v) * k)]));
 
 const ease = (k) => k * k * (3 - 2 * k);

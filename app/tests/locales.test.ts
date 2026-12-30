@@ -62,7 +62,7 @@ describe('[U1] lời văn', () => {
   });
 
   it('phím hay dùng được gọi theo việc nó làm trên đúng hệ điều hành, phím khác thì hiện tên phím', () => {
-    const of = (keys: string, os: (typeof SYSTEMS)[number]) => translate('vi', ...describeAction({ trigger: ['Pinch_Pinky'], action: { type: 'keys', keys } }, os));
+    const of = (keys: string, os: (typeof SYSTEMS)[number]) => translate('vi', ...describeAction({ trigger: ['Finger_Pinky'], action: { type: 'keys', keys } }, os));
     expect(of('Alt+Left', 'linux')).toBe('Quay lại trang trước');
     expect(of('Super+Left', 'darwin')).toBe('Quay lại trang trước');
     expect(of('Alt+Left', 'darwin')).toBe('Phím Alt+Left');

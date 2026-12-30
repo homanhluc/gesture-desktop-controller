@@ -8,8 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const electronPath = createRequire(join(HERE, '../../app/package.json'))('electron');
-/** Desktop ảo không có GLX/DRI3: đi qua Vulkan để WebGL vẫn chạy trên GPU thật như trên máy người dùng. */
-export const GPU_ARGS = process.env.GDC_RIG ? ['--use-angle=vulkan'] : [];
+/**
+ * Xorg ảo không có GLX/DRI3: đi qua Vulkan để WebGL vẫn chạy trên GPU thật. Rig GNOME thì vẽ được đúng đường của ./run.sh,
+ * và phải để nguyên như vậy: ép Vulkan ở đó từng che mất lỗi app đứng hình khi bị cửa sổ khác phủ lên.
+ */
+export const GPU_ARGS = process.env.GDC_RIG === 'x11' ? ['--use-angle=vulkan'] : [];
 
 /** Chạy một công việc render trong cửa sổ ẩn; ném lỗi nếu thất bại. */
 export function runJob(job) {

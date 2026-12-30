@@ -70,12 +70,13 @@ describe('nâng cấp cấu hình từ bản 1', () => {
 });
 
 describe('nâng cấp cấu hình từ bản 2', () => {
-  const NEW_TOUCHES = ['Pinch_Ring', 'Pinch_Pinky'];
+  const NEW_TOUCHES = ['Finger_Ring', 'Finger_Pinky'];
+  const OLD_TOUCHES: Record<string, object> = { Finger_Index: { trigger: ['Pinch'] }, Finger_Middle: { trigger: ['Victory_Tap'], confidence: 0.5 } };
   /** Đúng như bản 2 ghi ra khi chưa ai chỉnh gì: chưa chọn được điểm dẫn, chuột phải là chạm hai ngón, ngón áp út và ngón út chưa có việc. */
-  const profiles = () => createProfiles(process.platform).map(({ pointer: { point: _, ...pointer }, ...p }) => ({
+  const profiles = () => createProfiles(process.platform).map(({ fingers: _style, pointer: { point: _, ...pointer }, ...p }) => ({
     ...p,
     pointer,
-    mappings: p.mappings.filter((m) => !NEW_TOUCHES.includes(m.trigger[0]!)).map((m) => (m.trigger[0] === 'Pinch_Middle' ? { ...m, trigger: ['Victory_Tap'], confidence: 0.5 } : m)),
+    mappings: p.mappings.filter((m) => !NEW_TOUCHES.includes(m.trigger[0]!)).map((m) => ({ ...m, ...OLD_TOUCHES[m.trigger[0]!] })),
   }));
   const upgrade = (change: object) => {
     writeFileSync(file, JSON.stringify({ ...defaultConfig(), version: 2, profiles: profiles(), ...change }));
@@ -114,20 +115,20 @@ describe('nâng cấp cấu hình từ bản 2', () => {
   });
 
   it('chế độ tự tạo chỉ đổi chạm hai ngón thành ngón giữa, không bị thêm việc lạ', () => {
-    const undo = createMapping('undo', ['Closed_Fist', 'Pinch_Middle'], { type: 'keys', keys: 'Ctrl+Z' });
+    const undo = createMapping('undo', ['Closed_Fist', 'Finger_Middle'], { type: 'keys', keys: 'Ctrl+Z' });
     const mine = { ...profiles()[0]!, id: 'mine', name: 'Riêng', mappings: [{ ...undo, trigger: ['Closed_Fist', 'Victory_Tap'] }] };
     const { config } = upgrade({ profileId: 'mine', profiles: [...profiles(), mine] });
     expect(config.profileId).toBe('mine');
-    expect(config.profiles.at(-1)).toEqual({ ...mine, pointer: { ...mine.pointer, point: 'palm' }, mappings: [undo] });
+    expect(config.profiles.at(-1)).toEqual({ ...mine, fingers: 'flick', pointer: { ...mine.pointer, point: 'palm' }, mappings: [undo] });
   });
 
   it('ngón đã có việc thì giữ việc đó, chỉ ngón còn trống nhận việc mới', () => {
-    const ring = createMapping('ring', ['Closed_Fist', 'Pinch_Ring'], { type: 'keys', keys: 'F5' });
+    const ring = { ...createMapping('ring', ['Closed_Fist', 'Finger_Ring'], { type: 'keys', keys: 'F5' }), trigger: ['Closed_Fist', 'Pinch_Ring'] };
     const { config } = upgrade({ profiles: profiles().map((p) => (p.id === 'airMouse' ? { ...p, mappings: [...p.mappings, ring] } : p)) });
     const triggers = config.profiles[0]!.mappings.map((m) => m.trigger.join('+'));
-    expect(triggers).toContain('Closed_Fist+Pinch_Ring');
-    expect(triggers).not.toContain('Pinch_Ring');
-    expect(triggers).toContain('Pinch_Pinky');
+    expect(triggers).toContain('Closed_Fist+Finger_Ring');
+    expect(triggers).not.toContain('Finger_Ring');
+    expect(triggers).toContain('Finger_Pinky');
   });
 });
 
@@ -149,5 +150,26 @@ describe('nâng cấp cấu hình từ bản 3', () => {
   it('đã tự chọn điểm khác thì giữ điểm đó', () => {
     writeFileSync(file, JSON.stringify({ ...defaultConfig(), version: 3, profiles: following('thumb', 'index') }));
     expect(loadConfig(file).config.profiles.map((p) => p.pointer.point)).toEqual(['palm', 'index', 'palm', 'palm']);
+  });
+});
+
+describe('nâng cấp cấu hình từ bản 4', () => {
+  /** Bản 4 chỉ có kiểu chạm ngón cái, áp út đổi ứng dụng còn út quay lại. */
+  const OLD_NAMES: Record<string, string> = { Finger_Index: 'Pinch', Finger_Middle: 'Pinch_Middle', Finger_Pinky: 'Pinch_Ring', Finger_Ring: 'Pinch_Pinky' };
+  const touching = () => createProfiles(process.platform).map(({ fingers: _, ...p }) => ({ ...p, mappings: p.mappings.map((m) => ({ ...m, trigger: m.trigger.map((g) => OLD_NAMES[g] ?? g) })) }));
+  const upgrade = (profiles: object[]) => {
+    writeFileSync(file, JSON.stringify({ ...defaultConfig(), version: 4, profiles }));
+    return loadConfig(file);
+  };
+
+  it('chưa chỉnh gì thì thành đúng bộ búng ngón mặc định, bản cũ được giữ lại', () => {
+    expect(upgrade(touching())).toEqual({ config: defaultConfig(), backup: `${file}.v4`, upgradedFrom: 4 });
+  });
+
+  it('ngón áp út đã có việc riêng thì hai ngón không đổi chỗ', () => {
+    const [airMouse, ...rest] = touching();
+    const own = { ...createMapping('own', ['Finger_Ring'], { type: 'keys', keys: 'F5' }), trigger: ['Pinch_Ring'] };
+    const { mappings } = upgrade([{ ...airMouse, mappings: [...airMouse!.mappings.filter((m) => m.id !== 'apps'), own] }, ...rest]).config.profiles[0]!;
+    expect(['own', 'back'].map((id) => mappings.find((m) => m.id === id)?.trigger)).toEqual([['Finger_Ring'], ['Finger_Pinky']]);
   });
 });

@@ -1,7 +1,7 @@
 # Gesture Desktop Controller
 
 Điều khiển máy tính thật bằng một bàn tay trước webcam. Tay thả lỏng, tựa đâu cũng được, ngồi hay nằm đều dùng được.
-Con trỏ đi theo tâm bàn tay, chạm từng ngón vào ngón cái là một việc. Mọi thứ xử lý ngay trên máy, không gửi gì ra mạng.
+Nắm hờ bàn tay để rê chuột, búng từng ngón ra là một việc. Con trỏ đi theo tâm bàn tay. Mọi thứ xử lý ngay trên máy, không gửi gì ra mạng.
 
 ## Chạy
 
@@ -22,10 +22,10 @@ Chế độ Air Mouse, bật sẵn:
 
 | Cử chỉ | Việc | Cách làm |
 |---|---|---|
-| Ngón cái chạm trỏ | Chuột trái, kéo thả | Thả ngay là bấm. Giữ rồi di tay là kéo |
-| Ngón cái chạm giữa | Bấm chuột phải | |
-| Ngón cái chạm áp út | Đổi ứng dụng | Thả ngay là về ứng dụng vừa dùng. Giữ rồi đưa tay sang ngang để chọn ứng dụng khác |
-| Ngón cái chạm út | Quay lại trang trước | |
+| Búng ngón trỏ | Chuột trái, kéo thả | Co lại ngay là bấm. Để ngón duỗi là đè, di tay là kéo |
+| Búng ngón giữa | Bấm chuột phải | |
+| Búng ngón út | Đổi ứng dụng | Co lại ngay là về ứng dụng vừa dùng. Để ngón duỗi rồi đưa tay sang ngang để chọn ứng dụng khác |
+| Búng ngón áp út | Quay lại trang trước | Ngón này khó búng riêng, đổi việc khác được trong app |
 | Giơ hai ngón | Cuộn | Đưa tay lên hoặc xuống, càng xa càng nhanh |
 | Vuốt lên | Cuộn lên | Xoè thẳng tay rồi vẩy cổ tay |
 | Vuốt xuống | Cuộn xuống | |
@@ -42,10 +42,10 @@ Ba chế độ còn lại, chọn ở mục Chế độ:
 
 | Cử chỉ | Presentation | Media | Custom |
 |---|---|---|---|
-| Ngón cái chạm trỏ | | Phát hoặc dừng | Chuột trái, kéo thả |
-| Ngón cái chạm giữa | | | Bấm chuột phải |
-| Ngón cái chạm áp út | | | Đổi ứng dụng |
-| Ngón cái chạm út | | | Quay lại trang trước |
+| Búng ngón trỏ | | Phát hoặc dừng | Chuột trái, kéo thả |
+| Búng ngón giữa | | | Bấm chuột phải |
+| Búng ngón út | | | Đổi ứng dụng |
+| Búng ngón áp út | | | Quay lại trang trước |
 | Giơ hai ngón | Phím B | Tắt tiếng | Cuộn |
 | Ngón cái lên | Phím F5 | Tăng âm lượng | Sao chép |
 | Ngón cái xuống | Esc | Giảm âm lượng | Dán |

@@ -37,7 +37,7 @@ interface Doing {
 
 export interface InteractionState extends Doing {
   phase: Phase;
-  /** Lúc thôi chạm hoặc nhả nút gần nhất, Infinity khi còn đang giữ. Ngón còn đang mở ra thì cử động của riêng nó chưa phải là di con trỏ. */
+  /** Lúc ngón thôi ra hiệu hoặc nhả nút gần nhất, Infinity khi còn đang giữ. Ngón còn đang trở lại thì cử động của riêng nó chưa phải là di con trỏ. */
   releasedAt: number;
   t: number;
 }
@@ -46,7 +46,7 @@ export interface InteractionResult {
   state: InteractionState;
   intents: Intent[];
   isFrozen: boolean;
-  /** Phần cử động của tay được chuyển thành cử động con trỏ, nhỏ dần khi hai ngón đang khép để bấm. */
+  /** Phần cử động của tay được chuyển thành cử động con trỏ, nhỏ dần khi ngón sắp ra hiệu. */
   follow: number;
 }
 
@@ -54,7 +54,7 @@ export const DOUBLE_CLICK_MS = 500;
 const DOUBLE_CLICK_PALMS = 0.5;
 /** Tay lệch dưới mức này khi đang nhấn vẫn là một cú click, chưa phải kéo. */
 const DRAG_PALMS = 0.15;
-const REOPEN_MS = 130;
+const RETURN_MS = 130;
 const SEQUENCE_MS = 1500;
 const REPEAT_MS = 200;
 /** Hai ngón chưa rời chỗ bắt đầu quá mức này thì chưa cuộn. */
@@ -64,9 +64,9 @@ const SWITCH_PALMS = 0.25;
 /** Cuộn như cần gạt: hai ngón rời chỗ bắt đầu càng xa thì cuộn càng nhanh. Đầu ngón nhanh hơn maxSpeed (lòng bàn tay/giây) là đang đổi thế. */
 const SCROLL = { notchesPerSecond: 16, exponent: 1.4, axisLock: 0.6, maxSpeed: 4 };
 /** Một cú vuốt cuộn chừng này nấc con lăn, khoảng nửa tới cả trang tuỳ ứng dụng. */
-export const FLICK_NOTCHES = 10;
-const FLICK = { slowingS: 0.12, restNotches: 0.3 };
-const FLICK_TO: Record<Swipe, Point> = { Swipe_Left: { x: -1, y: 0 }, Swipe_Right: { x: 1, y: 0 }, Swipe_Up: { x: 0, y: -1 }, Swipe_Down: { x: 0, y: 1 } };
+export const SWIPE_NOTCHES = 10;
+const COAST = { slowingS: 0.12, restNotches: 0.3 };
+const SWIPE_TO: Record<Swipe, Point> = { Swipe_Left: { x: -1, y: 0 }, Swipe_Right: { x: 1, y: 0 }, Swipe_Up: { x: 0, y: -1 }, Swipe_Down: { x: 0, y: 1 } };
 
 export const initialInteraction = (): InteractionState => ({ phase: 'idle', held: null, lastPress: null, recent: [], coasting: null, releasedAt: -Infinity, t: 0 });
 
@@ -91,7 +91,7 @@ function scrollIntent(origin: Point, hand: HandFeatures, profile: Profile, dt: n
 /** Cuộn theo đà sau một cú vuốt: nhanh lúc đầu, chậm dần rồi dừng hẳn. */
 function coast(left: Point | null, dt: number): { coasting: Point | null; intents: Intent[] } {
   if (!left) return { coasting: null, intents: [] };
-  const share = length(left) <= FLICK.restNotches ? 1 : 1 - Math.exp(-dt / FLICK.slowingS);
+  const share = length(left) <= COAST.restNotches ? 1 : 1 - Math.exp(-dt / COAST.slowingS);
   const [dx, dy] = [left.x * share, left.y * share];
   return { coasting: share === 1 ? null : { x: left.x - dx, y: left.y - dy }, intents: [{ type: 'scroll', dx, dy }] };
 }
@@ -119,8 +119,8 @@ function begin(gesture: Gesture, action: Action, lastPress: Doing['lastPress'], 
     }
     case 'scroll': {
       if (!isSwipe(gesture)) return { held: { type: 'scroll', gesture, origin: hand.points.index }, lastPress, intents: [] };
-      const notches = FLICK_NOTCHES * scroll.speed * (scroll.invert ? -1 : 1);
-      return { held: null, lastPress, intents: [], coasting: { x: FLICK_TO[gesture].x * notches, y: FLICK_TO[gesture].y * notches } };
+      const notches = SWIPE_NOTCHES * scroll.speed * (scroll.invert ? -1 : 1);
+      return { held: null, lastPress, intents: [], coasting: { x: SWIPE_TO[gesture].x * notches, y: SWIPE_TO[gesture].y * notches } };
     }
     case 'media': {
       // Giữ cử chỉ để tăng/giảm âm lượng liên tục; các phím khác chỉ phát một lần mỗi cử chỉ.
@@ -187,8 +187,8 @@ function phaseOf(held: Held | null, isPaused: boolean, tracking: GestureFrame['s
   return canMove ? 'move' : 'tracking';
 }
 
-/** Ngón đang chạm, hoặc vừa thôi chạm và còn đang mở ra. */
-export const isGripping = ({ releasedAt }: InteractionState, { touch, state: { t } }: GestureFrame): boolean => touch !== null || t - releasedAt < REOPEN_MS;
+/** Ngón đang ra hiệu, hoặc vừa thôi và còn đang trở lại. */
+export const isGripping = ({ releasedAt }: InteractionState, { finger, state: { t } }: GestureFrame): boolean => finger !== null || t - releasedAt < RETURN_MS;
 
 /**
  * Biến sự kiện cử chỉ thành ý định thao tác. Mỗi lúc chỉ giữ một thao tác nên hai chế độ không thể cùng phát lệnh.
@@ -206,12 +206,12 @@ export function stepInteraction(state: InteractionState, frame: GestureFrame, co
   const { held, intents: continued } = continueHeld(doing.held, frame, profile, moment, dt);
   // Dẫn con trỏ hoặc bắt đầu thao tác khác thì trang đang trôi dừng lại ngay.
   const { coasting, intents: scrolled } = coast(held || isPointing ? null : doing.coasting, dt);
-  const isHeld = frame.touch !== null || held?.type === 'button';
+  const isHeld = frame.finger !== null || held?.type === 'button';
   const isReleasing = !isHeld && state.releasedAt === Infinity;
-  // Đang chạm thì con trỏ đứng yên, trừ lúc kéo. Nhả một cú bấm phải đúng chỗ đã nhấn: lệch vài px là ứng dụng hiểu thành kéo.
+  // Ngón đang ra hiệu thì con trỏ đứng yên, trừ lúc kéo. Nhả một cú bấm phải đúng chỗ đã nhấn: lệch vài px là ứng dụng hiểu thành kéo.
   const canMove = profile.pointer.enabled && !isPaused && tracking === 'ready' && (held ? held.type === 'button' && held.isDragging : isPointing && !isHeld && !isReleasing);
   return {
     state: { ...doing, held, coasting, phase: phaseOf(held, isPaused, tracking, canMove), releasedAt: isHeld ? Infinity : isReleasing ? t : state.releasedAt, t },
-    intents: [...intents, ...continued, ...scrolled], isFrozen: !canMove, follow: held ? 1 : 1 - frame.closing,
+    intents: [...intents, ...continued, ...scrolled], isFrozen: !canMove, follow: held ? 1 : 1 - frame.starting,
   };
 }

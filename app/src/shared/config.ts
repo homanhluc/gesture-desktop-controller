@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Point } from './geometry';
-import { GESTURES, isPose, isSwipe, type Gesture } from './gestures';
+import { FINGER_STYLES, GESTURES, isPose, isSwipe, type Gesture } from './gestures';
 import { MEDIA_KEYS, parseKeys } from './keys';
 import { POINTER_POINTS, type PointerPoint } from './points';
 
@@ -14,7 +14,7 @@ export const LIMITS = {
 } as const;
 
 /** Tăng khi bộ cử chỉ hoặc ý nghĩa các thông số mặc định đổi; file cũ hơn được nâng cấp lúc mở app. */
-export const CONFIG_VERSION = 4;
+export const CONFIG_VERSION = 5;
 
 const keyCombo = z.string().refine((s) => parseKeys(s) !== null, 'keys.invalid');
 const button = z.enum(['left', 'right', 'middle']);
@@ -59,6 +59,8 @@ const profile = z.object({
     deadZone: z.number().min(0).max(1),
     maxSpeed: z.number().min(500).max(30000),
   }),
+  /** Ngón tay ra hiệu bằng cách nào: búng ra khỏi bàn tay nắm hờ, hay chạm vào ngón cái. */
+  fingers: z.enum(FINGER_STYLES),
   scroll: z.object({ speed: z.number().min(0.2).max(5), invert: z.boolean() }),
   displays: z.object({
     mode: z.enum(['unified', 'single', 'switching']),

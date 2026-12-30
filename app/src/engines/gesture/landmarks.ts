@@ -72,7 +72,7 @@ const MIN_GEOMETRY = 0.3;
 const distance3 = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const ramp = (v: number, from: number, to: number) => clamp((v - from) / (to - from), 0, 1);
 export const mean = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
-const FINGERS = [INDEX, MIDDLE, RING, PINKY];
+const JOINTS = [INDEX, MIDDLE, RING, PINKY];
 export const perFinger = (measure: (finger: number) => number): Fingers => [measure(0), measure(1), measure(2), measure(3)];
 /** Ba số của các ngón còn lại. */
 export const except = (values: Fingers, finger: number): number[] => values.filter((_, i) => i !== finger);
@@ -86,11 +86,11 @@ export function extractFeatures(hand: HandSample, aspect: number): HandFeatures 
   const world = (i: number): Vec3 => hand.world[i]!;
   const normalized = (p: Point): Point => ({ x: p.x / aspect, y: p.y });
 
-  const reaches = perFinger((i) => distance3(world(FINGERS[i]!.tip), world(WRIST)) / distance3(world(FINGERS[i]!.pip), world(WRIST)));
+  const reaches = perFinger((i) => distance3(world(JOINTS[i]!.tip), world(WRIST)) / distance3(world(JOINTS[i]!.pip), world(WRIST)));
   const palm2 = Math.max(distance(at(WRIST), at(MIDDLE.base)), LENGTH_TO_WIDTH * distance(at(INDEX.base), at(PINKY.base)));
   const palm3 = Math.max(distance3(world(WRIST), world(MIDDLE.base)), LENGTH_TO_WIDTH * distance3(world(INDEX.base), world(PINKY.base)));
   const gaps = perFinger((i) => {
-    const { tip } = FINGERS[i]!;
+    const { tip } = JOINTS[i]!;
     // 2D tách "chạm" với "gần chạm" tốt nhất, 3D loại trường hợp hai ngón chỉ che nhau theo hướng nhìn.
     const measured = mean([distance(at(THUMB.tip), at(tip)) / palm2, distance3(world(THUMB.tip), world(tip)) / palm3]);
     return Math.max(0, measured - RING_BONUS * ramp(mean(except(reaches, i)) - reaches[i]!, 0.1, 0.25));

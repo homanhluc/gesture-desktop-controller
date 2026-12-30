@@ -9,7 +9,9 @@ import hands from './fixtures/hands.json';
 /** Thế tay có landmark thật nhìn thẳng trong fixtures/hands.json. */
 export type Shape = 'palm' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
   /** Tay thả lỏng, rồi từng ngón chạm ngón cái. Số cuối là đã khép được mấy phần trăm. */
-  | 'ready' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`;
+  | 'ready' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`
+  /** Tay nắm hờ, rồi từng ngón búng ra; `Lying` là bàn tay ngả ra như lúc nằm. */
+  | 'grip' | 'gripLying' | `flick${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75 | 'Lying'}`;
 interface Fixture { name: string; photo?: boolean; label: string; score: number; landmarks: number[][]; world: number[][] }
 
 export const ASPECT = 16 / 9;
@@ -131,7 +133,7 @@ export class Player {
     this.t += FRAME_MS + (this.next() - 0.5) * 2 * this.options.jitterMs;
     const noisy = hands.map((h) => ({ ...h, landmarks: h.landmarks.map((p) => ({ x: p.x + this.noise(), y: p.y + this.noise(), z: p.z })) }));
     const { profile, side } = this.options;
-    const frame = stepGesture(this.gesture, noisy, this.t, ASPECT, rulesFor(profile.mappings, this.isPaused), side);
+    const frame = stepGesture(this.gesture, noisy, this.t, ASPECT, rulesFor(profile, this.isPaused), side, profile.fingers);
     this.control = trackControl(this.control, frame, profile.pointer.point, isGripping(this.interaction, frame));
     const result = stepInteraction(this.interaction, frame, this.control?.at ?? null, profile, this.isPaused);
     [this.gesture, this.interaction] = [frame.state, result.state];

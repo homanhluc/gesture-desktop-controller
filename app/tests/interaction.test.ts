@@ -175,7 +175,7 @@ describe('[B6] tạm dừng', () => {
 describe('[S8] không có hai thao tác chạy cùng lúc', () => {
   it('đang giữ chuột thì thế tay khác không phát lệnh', () => {
     const everything = withMapping(
-      createMapping('l', ['Pinch'], { type: 'mouseHold', button: 'left' }),
+      createMapping('l', ['Finger_Index'], { type: 'mouseHold', button: 'left' }),
       createMapping('fist', ['Closed_Fist'], { type: 'keys', keys: 'A' }),
       createMapping('palm', ['Open_Palm'], { type: 'media', key: 'mute' }),
     );

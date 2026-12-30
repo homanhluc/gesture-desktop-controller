@@ -29,6 +29,8 @@ const platform = readPlatform(app.getVersion());
 // Máy không có GPU dùng được (máy ảo, driver bị chặn) vẫn cần WebGL để đưa ảnh vào model. Cờ này bị coi là kém an toàn
 // với trang web lạ; app chỉ nạp trang của chính nó.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+// GNOME ngừng báo nhịp vẽ cho cửa sổ bị che kín, mỗi lần vẽ phải chờ 1 giây và kéo cả phần nhận tay chạy cùng GPU đứng theo.
+if (process.platform === 'linux') app.commandLine.appendSwitch('disable-gpu-vsync');
 
 function main(): void {
   const data = app.getPath('userData');

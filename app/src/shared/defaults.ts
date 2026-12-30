@@ -1,15 +1,15 @@
 import { CONFIG_VERSION, LIMITS, type Action, type Config, type Mapping, type Profile } from './config';
-import { isPose, isTouch, type Gesture } from './gestures';
+import { isFinger, isPose, type Gesture } from './gestures';
 
 /** Nghỉ giữa hai lần để một cử chỉ không thành hai. Việc lỡ tay khó quay lại thì nghỉ lâu hơn. */
 const COOLDOWN_MS: Record<Action['type'], number> = { mouseHold: 100, scroll: 100, click: 300, switchApp: 300, display: 400, media: 400, keys: 600, togglePause: 1500 };
 
-/** Áp út khó chạm sát: camera thấy nó còn cách ngón cái xa hơn các ngón khác. */
-const confidenceFor = (trigger: readonly Gesture[]) => (trigger.includes('Pinch_Ring') ? 0.45 : trigger.some((g) => isPose(g) || isTouch(g)) ? 0.55 : 0.5);
+/** Áp út cử động khó hơn các ngón khác: không duỗi hẳn được một mình, cũng không chạm sát được ngón cái. */
+const confidenceFor = (trigger: readonly Gesture[]) => (trigger.includes('Finger_Ring') ? 0.45 : trigger.some((g) => isPose(g) || isFinger(g)) ? 0.55 : 0.5);
 function holdFor(trigger: readonly Gesture[], { type }: Action): number {
   if (trigger.some(isPose)) return type === 'togglePause' ? 1500 : type === 'scroll' ? 150 : 300;
   if (type === 'togglePause' && trigger.length === 1) return LIMITS.pauseHoldMs;
-  return trigger.some((g) => isTouch(g) && g !== 'Pinch') ? 50 : 30;
+  return trigger.some((g) => isFinger(g) && g !== 'Finger_Index') ? 50 : 30;
 }
 
 /** Thông số hợp với cử chỉ và việc được gán, nên đổi việc cho một cử chỉ không phải chỉnh gì thêm. */
@@ -19,7 +19,7 @@ export const createMapping = (id: string, trigger: Gesture[], action: Action, ov
 
 /**
  * Theo tay đúng tỉ lệ làm mặc định: dùng được ngay không cần hiệu chỉnh, và con trỏ không trôi khỏi chỗ tay chỉ.
- * Tâm bàn tay đứng yên lúc các ngón co lại để chạm, nên bấm không kéo con trỏ đi.
+ * Tâm bàn tay đứng yên lúc các ngón co duỗi, nên bấm không kéo con trỏ đi.
  */
 const POINTER: Profile['pointer'] = {
   enabled: true, point: 'palm', mode: 'absolute', sensitivity: 1, smoothing: 0.5, acceleration: 1, deadZone: 0.3, maxSpeed: 9000,
@@ -28,12 +28,12 @@ const SCROLL: Profile['scroll'] = { speed: 1, invert: false };
 /** Mỗi lúc một màn: cả màn hình nằm trong tầm xoay cổ tay, muốn sang màn khác thì vuốt. */
 const DISPLAYS: Profile['displays'] = { mode: 'switching', target: null, gap: 'nearest' };
 const pause = () => createMapping('pause', ['Open_Palm'], { type: 'togglePause' });
-/** Mỗi đầu ngón chạm vào ngón cái là một việc. */
-const touches = () => [
-  createMapping('left', ['Pinch'], { type: 'mouseHold', button: 'left' }),
-  createMapping('right', ['Pinch_Middle'], { type: 'click', button: 'right', count: 1 }),
-  createMapping('apps', ['Pinch_Ring'], { type: 'switchApp' }),
-  createMapping('back', ['Pinch_Pinky'], { type: 'keys', keys: 'Alt+Left' }),
+/** Mỗi ngón một việc. Ngón út búng riêng dễ hơn áp út nhiều, nên nhận việc hay dùng hơn. */
+const fingers = () => [
+  createMapping('left', ['Finger_Index'], { type: 'mouseHold', button: 'left' }),
+  createMapping('right', ['Finger_Middle'], { type: 'click', button: 'right', count: 1 }),
+  createMapping('apps', ['Finger_Pinky'], { type: 'switchApp' }),
+  createMapping('back', ['Finger_Ring'], { type: 'keys', keys: 'Alt+Left' }),
 ];
 const scrolling = () => [
   createMapping('scroll', ['Victory'], { type: 'scroll' }),
@@ -42,7 +42,7 @@ const scrolling = () => [
 ];
 
 const airMouse = (): Mapping[] => [
-  ...touches(),
+  ...fingers(),
   createMapping('double', ['Thumb_Up'], { type: 'click', button: 'left', count: 2 }, { enabled: false, holdMs: 400 }),
   ...scrolling(),
   createMapping('displayLeft', ['Swipe_Left'], { type: 'display', to: 'left' }),
@@ -61,7 +61,7 @@ const presentation = (): Mapping[] => [
 ];
 
 const media = (): Mapping[] => [
-  createMapping('playPause', ['Pinch'], { type: 'media', key: 'playPause' }, { cooldownMs: 600 }),
+  createMapping('playPause', ['Finger_Index'], { type: 'media', key: 'playPause' }, { cooldownMs: 600 }),
   createMapping('next', ['Swipe_Left'], { type: 'media', key: 'next' }),
   createMapping('previous', ['Swipe_Right'], { type: 'media', key: 'previous' }),
   createMapping('volumeUp', ['Thumb_Up'], { type: 'media', key: 'volumeUp' }, { holdMs: 400 }),
@@ -71,7 +71,7 @@ const media = (): Mapping[] => [
 ];
 
 const custom = (): Mapping[] => [
-  ...touches(),
+  ...fingers(),
   ...scrolling(),
   createMapping('copy', ['Thumb_Up'], { type: 'keys', keys: 'Ctrl+C' }, { holdMs: 500, cooldownMs: 1000 }),
   createMapping('paste', ['Thumb_Down'], { type: 'keys', keys: 'Ctrl+V' }, { holdMs: 500, cooldownMs: 1000 }),
@@ -81,7 +81,7 @@ const custom = (): Mapping[] => [
 ];
 
 const build = (kind: Profile['kind'], name: string, pointer: boolean, mappings: Mapping[]): Profile => ({
-  id: kind, name, kind, pointer: { ...POINTER, enabled: pointer }, scroll: { ...SCROLL }, displays: { ...DISPLAYS }, mappings,
+  id: kind, name, kind, pointer: { ...POINTER, enabled: pointer }, fingers: 'flick', scroll: { ...SCROLL }, displays: { ...DISPLAYS }, mappings,
 });
 
 /** Trên macOS các phím tắt này dùng Cmd (Super) thay cho Ctrl và Alt. */

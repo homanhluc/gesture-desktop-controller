@@ -1,16 +1,12 @@
 // Đọc dữ liệu ghi khi chạy ./run.sh, tìm chỗ đáng ngờ và chạy lại bằng engine hiện tại để so.
 // Dùng: node tooling/analyze.mjs [file.jsonl.gz ...]   (không nêu file thì lấy lần ghi mới nhất)
-import { createReadStream, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { constants, createGunzip } from 'node:zlib';
-import { runnerImport } from '../app/node_modules/vite/dist/node/index.js';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadModule, readEntries } from './score/replay.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const load = async (path) => (await runnerImport(join(HERE, '../app/src', path), { configFile: false, logLevel: 'error' })).module;
-const [{ initialSession, stepSession }, { chooseFinger, readClosing }, { closeness, extractFeatures, mean }, { unpackHand }, { activeProfile }, { createProfiles }, { TOUCHES }, { translate }] = await Promise.all(
-  ['engines/session.ts', 'engines/gesture/touch.ts', 'engines/gesture/landmarks.ts', 'shared/recording.ts', 'shared/config.ts', 'shared/defaults.ts', 'shared/gestures.ts', 'shared/i18n.ts'].map(load),
+const HERE = import.meta.dirname;
+const [{ initialSession, stepSession }, { choose: chooseFinger, begin: readClosing }, { closeness, extractFeatures, mean }, { unpackHand }, { activeProfile }, { createProfiles }, { FINGERS: TOUCHES }, { translate }] = await Promise.all(
+  ['engines/session.ts', 'engines/gesture/touch.ts', 'engines/gesture/landmarks.ts', 'shared/recording.ts', 'shared/config.ts', 'shared/defaults.ts', 'shared/gestures.ts', 'shared/i18n.ts'].map((path) => loadModule(join(HERE, '../app/src'), path)),
 );
 
 const FINGERS = ['trỏ', 'giữa', 'áp út', 'út'];
@@ -35,16 +31,6 @@ const MARK_LOOKBACK_MS = 6000;
 const STOP_WINDOW = 6;
 const MAX_LISTED = 14;
 
-async function read(file) {
-  const entries = [];
-  // App bị tắt đột ngột thì file cụt đuôi: vẫn đọc được phần đã ghi.
-  const lines = createInterface({ input: createReadStream(file).pipe(createGunzip({ finishFlush: constants.Z_SYNC_FLUSH })) });
-  for await (const line of lines) {
-    try { entries.push(JSON.parse(line)); } catch { break; }
-  }
-  return entries;
-}
-
 const percentile = (values, p) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))] ?? 0;
 const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
 const SWITCHER = { open: 'mở bảng chọn ứng dụng', next: 'sang ứng dụng kế', previous: 'về ứng dụng trước', close: 'chọn ứng dụng' };
@@ -63,11 +49,16 @@ const isFrozen = (f) => f?.latencyMs > FREEZE_MS;
 const isAct = (c) => c.type !== 'move' && c.type !== 'scroll';
 const countText = (texts) => [...Map.groupBy(texts, (t) => t)].sort((a, b) => b[1].length - a[1].length).map(([text, all]) => `${text} ×${all.length}`).join(', ');
 
+/** Trước cấu hình bản 5 chỉ có kiểu chạm vào ngón cái, và các ngón mang tên khác. */
+const FLICK_VERSION = 5;
+const OLD_FINGERS = { Pinch: 'Finger_Index', Pinch_Middle: 'Finger_Middle', Pinch_Ring: 'Finger_Ring', Pinch_Pinky: 'Finger_Pinky' };
+
 /** Bản cũ dùng cử chỉ khác và con trỏ theo đầu ngón trỏ, nên lấy cử chỉ và điểm tracking mặc định bây giờ, bỏ hiệu chỉnh. */
 function modernize(config) {
-  if (config.version >= RELAXED_VERSION) return config;
+  if (config.version >= FLICK_VERSION) return config;
+  if (config.version >= RELAXED_VERSION) return { ...config, profiles: config.profiles.map((p) => ({ ...p, fingers: 'touch', mappings: p.mappings.map((m) => ({ ...m, trigger: m.trigger.map((g) => OLD_FINGERS[g] ?? g) })) })) };
   const now = createProfiles();
-  return { ...config, calibrations: [], profiles: config.profiles.map((p) => ({ ...p, pointer: { ...p.pointer, point: now[0].pointer.point }, mappings: now.find((n) => n.id === p.id)?.mappings ?? [] })) };
+  return { ...config, calibrations: [], profiles: config.profiles.map((p) => ({ ...p, fingers: now[0].fingers, pointer: { ...p.pointer, point: now[0].pointer.point }, mappings: now.find((n) => n.id === p.id)?.mappings ?? [] })) };
 }
 
 /** Gắn cấu hình, bố cục màn hình và chế độ đang có hiệu lực vào từng khung hình. */
@@ -115,7 +106,7 @@ function speedAt(path, pointOf) {
 }
 
 /** Đoạn đường vừa qua của các ngón, đúng dạng engine nhớ. `change` để thử thay độ duỗi của từng ngón. */
-const traceOf = (path, change = (reach) => reach) => path.map(({ t, hand }) => ({ t, gaps: hand.gaps, reaches: hand.reaches.map(change) }));
+const traceOf = (path, change = (reach) => reach) => path.map(({ t, hand }) => ({ t, signals: hand.gaps, reaches: hand.reaches.map(change) }));
 
 /**
  * Vì sao ngón đó đã tới sát ngón cái mà app không nhận là chạm. `path` là một giây cuối, kết thúc ở lúc gần nhất.
@@ -140,7 +131,7 @@ function* nearTouches(live) {
   const list = live.map((f) => ({ t: f.t, at: f.at, frame: f, hand: f.hands[0] && extractFeatures(f.hands[0], f.aspect) }));
   const lastSecond = (i) => list.slice(0, i + 1).filter((p) => p.hand && list[i].at - p.at <= PATH_MS);
   const nearest = list.map(({ hand, frame }, i) => {
-    if (!hand) return null;
+    if (!hand || activeProfile(frame.config).fingers === 'flick') return null;
     const mapped = TOUCHES.map((g) => activeProfile(frame.config).mappings.find((m) => m.enabled && m.trigger.includes(g)));
     const usable = [0, 1, 2, 3].filter((n) => mapped[n]);
     if (!usable.some((n) => closeness(hand.gaps[n]) > NEAR_TOUCH)) return null;
@@ -239,7 +230,7 @@ function compare(recorded, now, start) {
 }
 
 async function report(file) {
-  const entries = await read(file);
+  const entries = await readEntries(file);
   const start = entries[0]?.at ?? 0;
   const recorded = [...frames(entries)];
   console.log(`\n── ${file}`);

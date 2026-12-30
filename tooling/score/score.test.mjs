@@ -35,7 +35,7 @@ test('giảm độ nhạy thì tay phải với xa hơn, làm mượt tối đa 
 test('cú chạm bị hụt rồi chạm lại thì tính là phải làm lại, còn hai cú đều được nhận thì không', () => {
   const gaps = [0.6, 0.6, 0.4, 0.15, 0.4, 0.6, 0.6, 0.6, 0.6, 0.4, 0.1];
   const hands = gaps.map((gap, i) => ({ t: i * 100, gaps: [gap, 1, 1, 1] }));
-  const [first, second] = [{ t: 300, gesture: 'Pinch' }, { t: 1000, gesture: 'Pinch' }];
+  const [first, second] = [{ t: 300, gesture: 'Finger_Index' }, { t: 1000, gesture: 'Finger_Index' }];
   assert.deepEqual(redoneOf([second], hands), [true]);
   assert.deepEqual(redoneOf([first, second], hands), [false, false]);
 });

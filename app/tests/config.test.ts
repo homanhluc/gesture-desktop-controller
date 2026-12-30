@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { activeProfile, calibrationFor, configSchema, findConflicts, LIMITS, type Action, type Calibration, type Config, type Mapping } from '../src/shared/config';
 import { createDefaultConfig, createMapping } from '../src/shared/defaults';
-import { TOUCHES, type Gesture } from '../src/shared/gestures';
+import { FINGERS, type Gesture } from '../src/shared/gestures';
 import { POINTER_POINTS } from '../src/shared/points';
 
 const SCROLL: Action = { type: 'scroll' };
@@ -20,20 +20,20 @@ describe('[M2] xung đột giữa các cử chỉ', () => {
   });
 
   it('hai thao tác cùng một cử chỉ thì bị chặn, trừ khi một cái đang tắt', () => {
-    const [a, b] = [map('a', 'Pinch', LEFT), map('b', 'Pinch', RIGHT_CLICK)];
+    const [a, b] = [map('a', 'Finger_Index', LEFT), map('b', 'Finger_Index', RIGHT_CLICK)];
     expect(findConflicts([a, b])).toEqual([{ code: 'mapping.duplicate', ids: ['a', 'b'] }]);
     expect(codes(a, { ...b, enabled: false })).toEqual([]);
   });
 
   it('mỗi ngón chạm ngón cái là một cử chỉ riêng, không vướng nhau và không vướng thế hai ngón', () => {
-    expect(codes(...TOUCHES.map((touch, i) => map(String(i), touch, MUTE)), map('v', 'Victory', RIGHT_CLICK))).toEqual([]);
-    expect(codes(map('a', 'Pinch_Ring', SWITCH), map('b', 'Pinch_Ring', MUTE))).toEqual(['mapping.duplicate']);
+    expect(codes(...FINGERS.map((touch, i) => map(String(i), touch, MUTE)), map('v', 'Victory', RIGHT_CLICK))).toEqual([]);
+    expect(codes(map('a', 'Finger_Ring', SWITCH), map('b', 'Finger_Ring', MUTE))).toEqual(['mapping.duplicate']);
   });
 
   it('giữ chuột và đổi ứng dụng cần lúc nhả, nên không gán cho vuốt hay chuỗi cử chỉ; cuộn thì vuốt được', () => {
     for (const action of [LEFT, SWITCH, SCROLL]) {
-      for (const trigger of [...TOUCHES, 'Victory'] as const) expect(codes(map('m', trigger, action)), `${action.type} ${trigger}`).toEqual([]);
-      expect(codes(map('m', ['Closed_Fist', 'Pinch'], action)), action.type).toEqual(['mapping.needsEnd']);
+      for (const trigger of [...FINGERS, 'Victory'] as const) expect(codes(map('m', trigger, action)), `${action.type} ${trigger}`).toEqual([]);
+      expect(codes(map('m', ['Closed_Fist', 'Finger_Index'], action)), action.type).toEqual(['mapping.needsEnd']);
     }
     for (const action of [LEFT, SWITCH]) expect(codes(map('m', 'Swipe_Left', action)), action.type).toEqual(['mapping.needsEnd']);
   });
@@ -48,7 +48,7 @@ describe('[M2] xung đột giữa các cử chỉ', () => {
   });
 
   it('chạm ngón được phép giữ rất ngắn, còn thế tay thì không', () => {
-    for (const touch of TOUCHES) expect(codes(map('t', touch, MUTE, { holdMs: LIMITS.pinchHoldMs.min })), touch).toEqual([]);
+    for (const touch of FINGERS) expect(codes(map('t', touch, MUTE, { holdMs: LIMITS.pinchHoldMs.min })), touch).toEqual([]);
   });
 
   it('thế tay giữ quá ngắn, hoặc tạm dừng quá nhanh, đều bị chặn vì dễ kích hoạt nhầm', () => {
