@@ -120,8 +120,8 @@ const driftsOf = (hands, path, steps) => steps.flatMap((step, i) => {
   return [farthest(steps.slice(i, end + 1).map((s) => s.cursor), step.cursor)];
 });
 
-const REST = { ms: 500, palms: 0.05, points: [0, 1, 5, 9, 13, 17] };
-/** Con trỏ lắc bao nhiêu px trong những nửa giây mà cả bàn tay đứng yên. */
+const REST = { ms: 500, palms: 0.05, points: [0, 1, 5, 8, 9, 13, 17] };
+/** Con trỏ lắc bao nhiêu px trong những nửa giây mà cả bàn tay lẫn đầu ngón trỏ đứng yên. Bàn tay yên mà đầu ngón đi là người dùng đang trỏ. */
 function shakesOf(hands, steps) {
   const shakes = [];
   for (let i = 0; i < steps.length; i += 1) {

@@ -73,6 +73,17 @@ describe('con trỏ trôi liền giữa hai khung hình', () => {
     expect(Math.max(...xs)).toBeLessThanOrEqual(124);
   });
 
+  it('lao vào mép màn: trôi trước đích cũng dừng ở pixel cuối, không lọt sang màn bên cạnh', () => {
+    const xs: number[] = [];
+    const glide = new Glide((p) => xs.push(p.x));
+    for (const x of [0, 40, 80, 99, 99]) {
+      glide.to({ x, y: 0 }, false, { x: 0, y: 0, width: 100, height: 100 });
+      vi.advanceTimersByTime(33);
+    }
+    vi.advanceTimersByTime(300);
+    expect(Math.max(...xs)).toBe(99);
+  });
+
   /** Con trỏ tới 100, im một lúc, chuột thật đưa nó tới `mouse`, rồi tay đi tiếp từ đó. null là hệ điều hành không nói con trỏ ở đâu. */
   const resume = (mouse: number | null) => {
     const xs: number[] = [];

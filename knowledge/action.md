@@ -8,6 +8,8 @@ Máy trạng thái là `Contact.stage` trong `interaction.ts`: chờ, đè, kéo
 Chạm nhanh thì bấm lúc ngón **mở ra**, vì tới lúc đó mới chắc là một ngón hay cả ba, và nắm tay nghỉ giữa chừng thì không gửi gì. Giữ quá `HOLD_MS` là đè, để kéo.
 Ngón giữa giữ quá `TAP_MS` thì coi là nghỉ tay, không bấm.
 
+Đang đè mà tâm bàn tay **hoặc** chỗ hai ngón chụm (`grip`) đi quá `DRAG_PALMS` thì thành kéo: tay tựa yên mà chỉ xoay cổ tay thì tâm bàn tay không đi. Khe ngón đang rộng ra (`LETTING_GO_PALMS`) là đang nhả, không tính là kéo, không thì mất double click.
+
 ## Cuộn
 
 Nắm tay, chìa ngón cái (`thumbing` từ engine `gesture`), khựng một nhịp rồi lắc cổ tay: ngón lên thì cuộn xuống, ngón xuống thì cuộn lên. Vuốt chậm thì trang đi theo ngón, vuốt nhanh
@@ -30,7 +32,7 @@ App cho hai lần nhấn cách nhau tối đa 500 ms, GNOME chỉ nhận trong 4
 
 ## Chọn và đóng ứng dụng
 
-Bung cả bàn tay là chọn ứng dụng: `isBurst` từ engine `gesture`. Giơ chữ V giữ yên `CLOSE_HOLD_MS` là đóng ứng dụng đang dùng, một lần cho mỗi lần giơ; tay đi quá `STILL_PALMS` thì đếm lại từ đầu. Chụm ba ngón không làm gì, nhưng vẫn phải nhận ra để nó không thành bấm.
+Đang nắm nghỉ mà bung ba ngón là chọn ứng dụng: `isBurst` từ engine `gesture`. Giơ chữ V giữ yên `CLOSE_HOLD_MS` là đóng ứng dụng đang dùng, một lần cho mỗi lần giơ; tay đi quá `STILL_PALMS` thì đếm lại từ đầu. Chụm ba ngón không làm gì, nhưng vẫn phải nhận ra để nó không thành bấm.
 Bung xong thì ngón chạm nhau trong `CLOSING_HAND_MS` kể từ lúc tay thôi xoè bị bỏ, vì lúc khép tay lại ngón hay quệt nhau; con trỏ vẫn đi.
 Phím nào thì engine `device` chọn, xem `device.md`.
 

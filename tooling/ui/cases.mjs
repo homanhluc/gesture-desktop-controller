@@ -25,7 +25,7 @@ const CLOSED_AT = 1050;
 const posed = (name) => JSON.parse(readFileSync(join(import.meta.dirname, '../../app/tests/fixtures/hands.json'))).find((h) => h.name === name).landmarks.map(([x, y, z]) => ({ x, y, z }));
 /** Mẫu cử chỉ riêng, lấy từ tay ảo. */
 const OWN_SHAPES = ['ily', 'flickPinky', 'victory'].map((name) => shapeOf({ world: JSON.parse(readFileSync(join(import.meta.dirname, '../../app/tests/fixtures/hands.json'))).find((h) => h.name === name).world.map(([x, y, z]) => ({ x, y, z })) }, 'right'));
-const HANDS = { move: posed('point'), open: handAt('index', 0), index: handAt('index', CLOSED_AT), middle: handAt('middle', CLOSED_AT), both: handAt('both', CLOSED_AT), burst: posed('palm'), scroll: posed('thumbUp'), victory: posed('victory') };
+const HANDS = { move: posed('point'), open: handAt('index', 0), index: handAt('index', CLOSED_AT), middle: handAt('middle', CLOSED_AT), both: handAt('both', CLOSED_AT), burst: posed('burst'), scroll: posed('thumbUp'), victory: posed('victory') };
 
 const live = (change = {}) => {
   const touch = change.touch ?? null;
@@ -79,7 +79,8 @@ const STATES = {
   calibrating: [running('calibrating', 'active'), { phase: 'paused' }],
   waiting: [failed('off', 'permissionRequired', 'off', 'portal.waiting', 'needsConsent')],
   refused: [failed('off', 'permissionRequired', 'off', 'portal.denied', 'needsConsent')],
-  denied: [failed('on', 'permissionRequired', 'denied')],
+  denied: [{ ...failed('on', 'permissionRequired', 'denied'), platform: { os: 'win32', release: '10.0.26100', session: null, desktop: null, version: '1.1.1' } }],
+  deniedOff: [{ ...failed('off', 'permissionRequired', 'denied'), platform: { os: 'darwin', release: '15.0', session: null, desktop: null, version: '1.1.1' } }],
   lost: [failed('on', 'cameraDisconnected', 'lost')],
   busy: [failed('on', 'cameraDisconnected', 'busy')],
   missing: [failed('on', 'cameraDisconnected', 'missing')],
@@ -232,7 +233,10 @@ export const CASES = [
       check('đang hỏng thì một nút là tắt rồi bật lại', (await asked()).endsWith('cancelCalibration,stop,start') && (await ui.getByRole('button', { name: 'Tạm dừng' }).count()) === 0, await asked());
       await enter(window, 'move');
       check('phím tắt nằm trên nút nó thay', (await ui.locator('kbd').allTextContents()).join() === 'Ctrl+Alt+X,Ctrl+Alt+G');
+      check('đang chạy thì không có nút thoát app', (await ui.getByRole('button', { name: 'Thoát app' }).count()) === 0);
       await enter(window, 'off');
+      await press('Thoát app');
+      check('đã tắt thì thoát được app', (await asked()).endsWith(',quit'), await asked());
       const big = () => ui.locator('.stage .hand').innerHTML();
       const before = await big();
       await ui.locator('.guide .victory').hover();

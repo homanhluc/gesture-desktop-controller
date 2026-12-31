@@ -13,6 +13,7 @@ engine, để sửa engine thì thước không xê dịch theo.
 - Một hai cú đổi trên bản ghi là bình thường. Đọc cột mất và thêm, rồi `--show` để xem từng ca trước khi kết luận.
 - Ca "thêm" chưa chắc là tốt: có thể là cú thật vừa bắt được, cũng có thể là nhầm. Nhìn đường khoảng cách ngón trong ảnh.
 - Mili giây đổi theo việc khác đang chạy trên máy. Số lượng và khoảng cách thì chạy lại vẫn ra đúng như cũ.
+- Các hàng "Con trỏ" lấy lòng bàn tay làm mốc, còn con trỏ nay theo đầu ngón. Ngón cố ý đi mà lòng bàn tay yên thì bị tính là lắc, trôi, tự đi. Sửa điểm dẫn thì đọc `research/feel/finger.mjs`, ở đó mốc là đầu ngón.
 - **Mỏi tay không đo được.** Các số "thoải mái" chỉ là thứ thay thế. Đổi cách dùng tay thì nhờ người dùng thử vài phút rồi hỏi.
 
 Đổi việc của cử chỉ thì sửa `EXPECTED` trong `score/acts.mjs` và nhãn trong `score/labels.json`, và chạy `node --test tooling/score/score.test.mjs` để chắc bộ chấm còn biết chê.

@@ -22,7 +22,7 @@ const PALM = 0.15;
 
 /** open: xoè, không ngón nào chạm. sword: trỏ và giữa duỗi thẳng cạnh nhau, dẫn được con trỏ. index, middle, both: đầu ngón cái tới chạm. fist: nắm lại nghỉ. victory: chữ V. */
 type Pose = 'open' | 'sword' | 'victory' | 'index' | 'middle' | 'both' | 'fist';
-const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0.8], victory: [-1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
+const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0.8], victory: [-0.1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
 
 /**
  * Bàn tay dựng theo đúng những gì engine đo: toạ độ tính bằng lòng bàn tay, gốc ở cổ tay, x sang phải của người dùng, y xuống dưới.

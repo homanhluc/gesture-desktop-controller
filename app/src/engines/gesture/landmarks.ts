@@ -21,6 +21,10 @@ export interface HandFeatures {
   center: Point;
   /** Đầu ngón trỏ, chỗ con trỏ đi theo. */
   tip: Point;
+  /** Giữa đầu ngón cái và đầu ngón trỏ: lúc kéo, con trỏ đi theo chỗ hai ngón chụm này. */
+  pinch: Point;
+  /** Khớp giữa ngón trỏ, và hướng từ đầu ngón trỏ tới đầu ngón cái (dài bằng 1), đều theo lòng bàn tay và tính từ tâm bàn tay. Hạ cả ngón để trỏ xuống thì khớp giữa đi về hướng đó; cong ngón để bấm thì không. */
+  knuckle: { at: Point; toThumb: Point };
   /** Chiều dài lòng bàn tay, tách theo trục vì khung hình không vuông. */
   palm: Point;
   /** Đầu ngón cái cách đốt cuối của ngón đó bao xa trên hình, chia cho lòng bàn tay. */
@@ -104,11 +108,14 @@ export function extractFeatures({ side, landmarks, world }: HandSample, aspect: 
   const bonesOf = (base: number) => between(base, base + 1) + between(base + 1, base + 2) + between(base + 2, base + 3);
   const reachOf = (base: number) => between(base + 3, WRIST) / between(base + 1, WRIST);
   const thumbTip = at(THUMB_TIP);
+  const pinch = { x: (tip.x + thumbTip.x / aspect) / 2, y: (tip.y + thumbTip.y) / 2 };
+  const toThumb = unit(subtract(thumbTip, index));
+  const knuckle = { at: scale(subtract(at(FINGERS[0].pip), { x: center.x * aspect, y: center.y, z: 0 }), 1 / palm), toThumb };
   const straightOf = (base: number) => between(base, base + 3) / bonesOf(base);
   const hollow = between(WRIST, BASE.middle);
   const tilt = Math.abs(Math.atan2(at(BASE.middle).x - at(WRIST).x, at(WRIST).y - at(BASE.middle).y)) * (180 / Math.PI);
   return {
-    side, center, tip, palm: { x: palm / aspect, y: palm }, gaps: gapsIn(image), reaches: [reach(FINGERS[0]), reach(FINGERS[1])],
+    side, center, tip, pinch, knuckle, palm: { x: palm / aspect, y: palm }, gaps: gapsIn(image), reaches: [reach(FINGERS[0]), reach(FINGERS[1])],
     spread: distance(index, middle) / palm,
     bend: degreesBetween(subtract(world[BASE.index]!, world[WRIST]!), subtract(world[FINGERS[0].tip]!, world[BASE.index]!)),
     index: { reach: between(BASE.index, INDEX_TIP) / frame, bones: bonesOf(BASE.index) / frame },

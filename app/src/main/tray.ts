@@ -27,7 +27,7 @@ export function createTray(actions: TrayActions): (state: AppState) => void {
       { label: t('tray.stop'), click: actions.stop, visible: mode !== 'off' },
       { type: 'separator' },
       { label: t('tray.show'), click: actions.show },
-      { label: t('tray.quit'), click: actions.quit },
+      { label: t('action.quit'), click: actions.quit },
     ]));
   };
 }

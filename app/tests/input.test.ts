@@ -14,14 +14,14 @@ import type { Point } from '../src/shared/geometry';
 import { layout, LAYOUTS } from './displays';
 
 /** Portal giả: cấp quyền ngay, còn mỗi lệnh điều khiển thì chờ tới khi bài kiểm tra cho trả lời. */
-const portal = vi.hoisted(() => ({ sent: [] as string[], replies: [] as ((error?: object) => void)[], sessions: 0 }));
+const portal = vi.hoisted(() => ({ sent: [] as string[], replies: [] as ((error?: object) => void)[], sessions: 0, empty: 0 }));
 vi.mock('@homebridge/dbus-native', () => ({
   default: {
     createClient: () => {
       const listeners: ((message: object) => void)[] = [];
       const results: Record<string, () => unknown> = {
         CreateSession: () => [['session_handle', ['s', [`/phiên/${++portal.sessions}`]]]],
-        Start: () => [['streams', ['a', [[[7, [['size', ['(ii)', [[1920, 1200]]]]]]]]]]],
+        Start: () => (portal.empty > 0 ? (portal.empty--, []) : [['streams', ['a', [[[7, [['size', ['(ii)', [[1920, 1200]]]]]]]]]]]),
       };
       return {
         name: ':1.1',
@@ -30,7 +30,9 @@ vi.mock('@homebridge/dbus-native', () => ({
           if (member.startsWith('Notify')) return void (portal.sent.push(`${body[0]} ${member} ${body.slice(2).join()}`), portal.replies.push((error) => done(error ?? null)));
           done(null, 2);
           const token = (body.at(-1) as [string, [string, string]][])[0]?.[1]?.[1];
-          if (token?.startsWith('gdc')) listeners.forEach((listen) => listen({ path: `/org/freedesktop/portal/desktop/request/1_1/${token}`, member: 'Response', body: [0, results[member]?.() ?? []] }));
+          if (!token?.startsWith('gdc')) return;
+          const response = { path: `/org/freedesktop/portal/desktop/request/1_1/${token}`, member: 'Response', body: [0, results[member]?.() ?? []] };
+          listeners.forEach((listen) => listen(response));
         },
       };
     },
@@ -305,6 +307,19 @@ describe('lần trước chỉ cho phép một số màn', () => {
     expect(await asked('mã cũ', 'B')).toBe(2);
     expect(await asked('mã cũ', 'A')).toBe(1);
     expect(await asked('', null)).toBe(1);
+  });
+
+  it('màn được phép lần trước đã rút hết thì hỏi lại ngay; hộp thoại vừa hiện mà không chọn màn nào thì báo', async () => {
+    portal.empty = 1;
+    expect(await asked('mã cũ', null)).toBe(2);
+    portal.empty = 1;
+    await expect(asked('', null)).rejects.toThrow('portal.noDisplays');
+    portal.empty = 2;
+    await expect(asked('mã cũ', null)).rejects.toThrow('portal.noDisplays');
+  });
+
+  it('màn đang chọn trong cài đặt đã rút thì xét các màn còn lại', async () => {
+    expect(await asked('mã cũ', 'màn đã rút')).toBe(2);
   });
 });
 

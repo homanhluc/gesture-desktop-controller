@@ -118,7 +118,7 @@ export interface CalibrationView {
 }
 
 export type ConfigResult = { ok: true } | { ok: false; problems: { path: string; code: string }[] };
-export const CONTROL_ACTIONS = ['start', 'stop', 'pause', 'resume', 'calibrate', 'cancelCalibration', 'drill', 'cancelLesson'] as const;
+export const CONTROL_ACTIONS = ['start', 'stop', 'pause', 'resume', 'calibrate', 'cancelCalibration', 'drill', 'cancelLesson', 'quit'] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 
 /** Nội dung cửa sổ phủ: dấu nhỏ đi cạnh con trỏ, hoặc hướng dẫn hiệu chỉnh tầm tay. */
@@ -128,7 +128,7 @@ export type OverlayView =
   | { type: 'side'; isLeft: boolean }
   | ({ type: 'calibration'; language: Config['language'] } & CalibrationView);
 
-export const API_METHODS = ['getState', 'control', 'saveConfig', 'setupShortcuts', 'dismissNotice', 'markProblem', 'recordSign'] as const;
+export const API_METHODS = ['getState', 'control', 'saveConfig', 'setupShortcuts', 'openCameraSettings', 'dismissNotice', 'markProblem', 'recordSign'] as const;
 
 /** Hàm mà cửa sổ giao diện được gọi. Mọi tham số đều được main kiểm tra lại. */
 export interface AppApi {
@@ -137,6 +137,8 @@ export interface AppApi {
   saveConfig(config: Config): Promise<ConfigResult>;
   /** Thêm hai phím tắt vào cài đặt bàn phím của GNOME. Chỉ chạy khi người dùng bấm nút. */
   setupShortcuts(): Promise<{ ok: boolean; detail: string | null }>;
+  /** Mở trang quyền camera của Windows hoặc macOS. Linux không có trang này. */
+  openCameraSettings(): Promise<void>;
   dismissNotice(id: number): Promise<void>;
   markProblem(): Promise<void>;
   /** Mở camera ghi mẫu cho một cử chỉ mới, hoặc ghi lại cử chỉ có id đó. Đủ mẫu thì tự lưu. */

@@ -9,7 +9,7 @@ export type Handlers = Pick<AppApi, Method>;
 
 const none = z.tuple([]);
 const ARGUMENTS: Record<Method, z.ZodType<unknown[]>> = {
-  getState: none, setupShortcuts: none, markProblem: none,
+  getState: none, setupShortcuts: none, openCameraSettings: none, markProblem: none,
   control: z.tuple([z.enum(CONTROL_ACTIONS)]),
   // Cấu hình sai không phải lỗi gọi hàm: saveConfig tự kiểm tra và trả về từng chỗ sai.
   saveConfig: z.tuple([z.unknown()]),

@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, powerMonitor, screen, systemPreferences } from 'electron';
+import { app, powerMonitor, screen, shell, systemPreferences } from 'electron';
 import { createInput, FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
 import { layoutSignature, targetOf, type Display } from '../engines/pointer';
 import { actionName } from '../shared/actions';
@@ -25,6 +25,8 @@ import { EngineWindow, Overlays, UiWindow } from './windows';
 const USAGE_MS = 2000;
 const MAX_ENGINE_RESTARTS = 3;
 const ENGINE_RESTART_WINDOW_MS = 60_000;
+/** Trang quyền camera của từng hệ điều hành. */
+const CAMERA_SETTINGS: Partial<Record<string, string>> = { win32: 'ms-settings:privacy-webcam', darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera' };
 
 /** Bản cũ cho chọn khởi động cùng máy. Tuỳ chọn đó đã bỏ, nên gỡ mục đã đăng ký, không thì người dùng hết chỗ tắt. */
 function removeAutostart(): void {
@@ -174,6 +176,7 @@ function main(): void {
         case 'resume': return controller.resume();
         case 'cancelCalibration': return controller.cancelCalibration();
         case 'cancelLesson': return controller.cancelLesson();
+        case 'quit': return app.quit();
       }
     },
     saveConfig: async (raw) => {
@@ -191,6 +194,10 @@ function main(): void {
         warn(`không cài được phím tắt: ${String(error)}`);
         return { ok: false, detail: String(error) };
       }
+    },
+    openCameraSettings: async () => {
+      const page = CAMERA_SETTINGS[platform.os];
+      if (page) await shell.openExternal(page);
     },
     dismissNotice: async (id) => { notices = notices.filter((n) => n.id !== id); refresh(); },
     markProblem: async () => { recorder?.write({ type: 'mark' }); },

@@ -19,8 +19,9 @@ Người dùng bấm bằng con trỏ điều khiển bằng tay, có khi đang 
 - Chỗ bấm cao và rộng từ 44 px, chữ nhỏ nhất 17 px.
 - Không việc nào bắt phải kéo chính xác hay gõ phím. Thanh kéo có nút trừ và cộng.
 - Đổi là lưu và dùng được ngay, không có nút Lưu.
-- Hiệu chỉnh: mỗi bước một câu, không đếm ngược, làm sai chỉ nhắc nhẹ rồi đi tiếp, lúc nào cũng có đường thoát.
+- Hiệu chỉnh: mỗi bước một câu, không đếm ngược, làm sai chỉ nhắc nhẹ rồi đi tiếp, lúc nào cũng có đường thoát. Lời nhắc bảo đưa ngón, đừng viết "đưa tay": người dùng sẽ đưa cả cánh tay, rồi lúc dùng cũng phải đưa chừng ấy.
 - Ngưỡng nhận diện không đưa ra giao diện. Người dùng không biết kéo nó về đâu; nhận sai thì sửa engine.
+- Nút Thoát app chỉ hiện khi đã tắt. Lúc đó tay không bấm được gì, nên không cần hỏi lại mà vẫn không ai lỡ thoát giữa chừng.
 - Hỏng mà app không tự thử lại thì có một nút Bật lại, thay cho việc bắt tắt rồi bật.
 
 ## Bản sắc

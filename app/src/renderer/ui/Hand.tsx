@@ -4,7 +4,7 @@ import type { Touch } from '../../shared/gestures';
 import type { Cue } from '../../shared/lesson';
 import { useApp } from './store';
 
-/** Thế tay của từng việc: ngón trỏ thẳng để dẫn con trỏ, hai kiểu chạm, giơ ngón cái để cuộn, bung cả bàn tay để chọn ứng dụng, giơ chữ V để đóng ứng dụng, và nắm hờ để nghỉ. */
+/** Thế tay của từng việc: ngón trỏ thẳng để dẫn con trỏ, hai kiểu chạm, giơ ngón cái để cuộn, bung ba ngón để chọn ứng dụng, giơ chữ V để đóng ứng dụng, và nắm hờ để nghỉ. */
 export type Pose = 'move' | Exclude<Touch, 'both'> | 'scroll' | 'burst' | 'victory' | 'rest';
 type Finger = 'thumb' | 'index' | 'middle' | 'ring' | 'pinky';
 /** Gốc, hai khớp và đầu ngón, trên khung 50 × 48, nhìn như soi gương tay phải. */
@@ -21,12 +21,14 @@ const CURLED: Record<Finger, Joints> = {
   ring: ['33 28.5', '33.6 25', '33.8 22.5', '33.8 21'], pinky: ['37.4 31', '38.8 28', '39.2 26', '39.2 24.4'],
 };
 /** `meet` là chỗ các đầu ngón chạm nhau, `free` là đầu ngón có nghĩa mà lúc này đang để không. */
-const POSES: Record<Exclude<Pose, 'scroll'>, { hand: Record<Finger, Joints>; meet?: string; free: readonly Finger[] }> = {
+type Drawn = Exclude<Pose, 'scroll'> | 'open';
+const POSES: Record<Drawn, { hand: Record<Finger, Joints>; meet?: string; free: readonly Finger[] }> = {
   move: { hand: { ...CURLED, index: ['20.6 29', '20.4 18', '20.8 11.5', '21.4 5'] }, free: ['index'] },
   index: { hand: { ...OPEN, thumb: ['21 39', '12.5 37', '7 31.5', '8 23.6'], index: ['21 29', '20 13.5', '10.5 9.5', '8.4 18'] }, meet: '8.1 20.8', free: ['middle'] },
   middle: { hand: { ...OPEN, thumb: ['21 39', '12.5 39.5', '6.5 35.5', '8.6 29.4'], index: ['20.5 29', '17 19', '14.6 11.5', '12.6 4.6'], middle: ['28.5 31', '29 17.5', '14.5 14.5', '10 23.6'] }, meet: '9.3 26.6', free: ['index'] },
   victory: { hand: { ...CURLED, index: ['20.6 29', '17.4 19', '14.8 12', '12.4 5.6'], middle: ['27.4 28', '30.4 17.6', '33 11', '35.6 4.8'] }, free: ['index', 'middle'] },
-  burst: { hand: OPEN, free: ['thumb', 'index', 'middle', 'ring', 'pinky'] },
+  burst: { hand: { ...CURLED, thumb: OPEN.thumb, index: OPEN.index, middle: OPEN.middle }, free: ['thumb', 'index', 'middle'] },
+  open: { hand: OPEN, free: [] },
   rest: { hand: CURLED, free: [] },
 };
 
@@ -65,10 +67,10 @@ const ThumbOut = () => (
   </>
 );
 
-function Fingers({ pose }: { pose: Exclude<Pose, 'scroll'> }) {
+function Fingers({ pose }: { pose: Drawn }) {
   const { hand, meet, free } = POSES[pose];
-  // Áp út và út chỉ có việc khi bung cả bàn tay.
-  const side = pose === 'burst' ? undefined : 'idle';
+  // Áp út và út không có việc gì.
+  const side = pose === 'open' ? undefined : 'idle';
   const dot = (place: string, r: number) => <circle key={place} className="tip" cx={at(place).x} cy={at(place).y} r={r} />;
   return (
     <>
@@ -99,7 +101,7 @@ export function Hand({ pose }: { pose: Pose }) {
 const PERSON = 'M29 7C35.6 7 39.4 12 39 18.4C38.6 25 34.8 30.4 29.6 30.4C24.2 30.4 20.2 25 19.8 18.4C19.4 12 22.6 7 29 7ZM14 48C15 39.4 20.4 36 29.4 36C38.6 36 44 39.4 46 48Z';
 const ON_HEAD = {
   chin: { arm: 'M11 48L18.6 38', pose: 'rest', place: 'translate(13.6 23.4) rotate(18 10 10) scale(0.38)' },
-  head: { arm: 'M4 47L5.6 24.5', pose: 'burst', place: 'translate(1 5.4) rotate(24 10 10) scale(0.42)' },
+  head: { arm: 'M4 47L5.6 24.5', pose: 'open', place: 'translate(1 5.4) rotate(24 10 10) scale(0.42)' },
 } as const;
 const DRAG_ARROW = 'M20 44.5H46M40.5 39.5L46 44.5L40.5 49.5';
 

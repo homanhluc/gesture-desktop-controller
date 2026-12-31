@@ -58,6 +58,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 :is(.alert, .restart) .now p { color: var(--ink); }
 
 nav { display: flex; gap: 12px; }
+/* Ba nút không vừa một hàng ở cửa sổ nhỏ nhất. */
+nav:has(> :nth-child(3)) { flex-wrap: wrap; }
 .command { display: flex; align-items: baseline; align-content: center; flex-wrap: wrap; justify-content: center; column-gap: 12px; min-width: 200px; min-height: 64px; padding-block: 8px; border-color: var(--ink); font-size: var(--lead); }
 .command:hover { background: var(--wash); }
 .command.main { background: var(--seal); border-color: var(--seal); color: var(--paper); }

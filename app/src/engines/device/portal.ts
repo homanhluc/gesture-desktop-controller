@@ -115,7 +115,6 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
       const [width, height] = read(properties, 'size') as [number, number];
       return { node, rect: { x, y, width, height } };
     });
-    if (streams.length === 0) throw new InputError('needsConsent', 'portal.noDisplays');
     // Lệnh còn chờ của phiên cũ có thể không bao giờ được trả lời, nên không để nó chặn phiên mới.
     [session, queue] = [handle, Promise.resolve()];
     bus!.connection.on('message', (m: Message) => { if (m.path === handle && m.member === 'Closed' && session === handle) { session = null; adapter.onClosed?.('portal.closed'); } });
@@ -134,11 +133,13 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
       try {
         const saved = await readFile(tokenFile, 'utf8').catch(() => '');
         await open(saved);
-        // Mã khôi phục cấp lại y như lần trước mà không hỏi. Lần trước chọn thiếu màn đang cần thì phải hỏi lại, không thì bật lại bao nhiêu lần cũng vẫn thiếu.
-        if (saved && adapter.missingDisplays!().some((id) => wanted === null || id === wanted)) {
+        // Mã khôi phục cấp lại y như lần trước mà không hỏi. Lần trước chọn thiếu màn đang cần, hoặc các màn đó đã rút, thì phải hỏi lại, không thì bật lại bao nhiêu lần cũng vẫn thiếu.
+        const isWanted = (id: string) => id === wanted || !current.some((d) => d.id === wanted);
+        if (saved && (streams.length === 0 || adapter.missingDisplays!().some(isWanted))) {
           await adapter.stop();
           await open('');
         }
+        if (streams.length === 0) throw new InputError('needsConsent', 'portal.noDisplays');
       } catch (error) {
         await adapter.stop();
         throw error;

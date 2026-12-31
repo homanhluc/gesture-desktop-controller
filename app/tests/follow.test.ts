@@ -9,6 +9,8 @@ import { random } from './random';
 /** Con trỏ đi theo tay trong một màn hình, và vùng tay tự nằm ở chỗ tay đặt. */
 const FRAME_MS = 33;
 const PALM = { x: 0.1, y: 0.18 };
+/** Ngón cái nằm dưới ngón trỏ. */
+const DOWN = { x: 0, y: 1 };
 const SCREEN = LAYOUTS['bố cục máy thật']![0]!.pixels;
 const MIDDLE = center(SCREEN);
 /** Tầm tay cân đối quanh chỗ nghỉ, để đi về phía nào cũng như nhau. */
@@ -42,7 +44,7 @@ class Hand {
     const shake = () => (this.next() + this.next() + this.next() - 1.5) * 2 * this.noise;
     const control = { x: 0.5 + (p.x + shake()) * PALM.x, y: 0.5 + (p.y + shake()) * PALM.y };
     this.t += FRAME_MS;
-    this.state = stepCursor(this.state, { t: this.t, control, tip: null, palm: PALM, isFrozen: state === 'frozen', follow: 1, isDragging: state === 'dragging' }, this.ctx);
+    this.state = stepCursor(this.state, { t: this.t, control, tip: null, palm: PALM, isFrozen: state === 'frozen', follow: 1, isOpening: false, toThumb: DOWN, isDragging: state === 'dragging' }, this.ctx);
     this.path.push(this.state.position!);
   }
 }

@@ -1,12 +1,12 @@
 // Phát lại bản ghi có người dùng ngả cẳng tay: con trỏ có lên khi ngả ra sau, xuống khi tới trước không, và rung, trôi lúc bấm thêm bao nhiêu.
 // Tầm tay lấy từ chính đoạn làm mẫu, như lúc hiệu chỉnh.
-// Cần bản thử chưa đưa vào app: patch -p1 < tooling/research/depth/lean.patch (gỡ bằng patch -R).
 //   node tooling/research/depth/replay.mjs <đầu tên file> <từ giây> <tới giây> [lean ...]
 import { join } from 'node:path';
 import { percentile } from '../../score/hand.mjs';
 import { loadEngine, loadModule, mainOf, readRecordings } from '../../score/replay.mjs';
 
-const src = join(import.meta.dirname, '../../../app/src');
+// GDC_SRC: chấm một bản sao của app/src thay vì bản đang dùng.
+const src = process.env.GDC_SRC ?? join(import.meta.dirname, '../../../app/src');
 const { unpackHand } = await loadEngine(src);
 const { initialSession, stepSession } = await loadModule(src, 'engines/session.ts');
 const [name, from, to, ...leans] = process.argv.slice(2);

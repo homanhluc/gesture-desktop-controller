@@ -139,7 +139,7 @@ export const CASES = [
     },
   },
   {
-    name: 'apps', rig: 'x11', title: 'bung cả bàn tay, từ thế chụm hay từ nắm tay: phím Super nhấn rồi nhả ngay, không phím nào bị giữ', video: 'apps',
+    name: 'apps', rig: 'x11', title: 'đang nắm nghỉ thì bung ba ngón: phím Super nhấn rồi nhả ngay, không phím nào bị giữ', video: 'apps',
     async run({ desk, target, check }) {
       await start(desk);
       await sleep(lengthOf('apps') + TAIL_MS);
@@ -167,7 +167,7 @@ export const CASES = [
     },
   },
   {
-    name: 'apps', rig: 'wayland', title: 'bung cả bàn tay: màn Activities của GNOME mở ra, bung lần nữa thì đóng', video: 'apps',
+    name: 'apps', rig: 'wayland', title: 'đang nắm nghỉ thì bung ba ngón: màn Activities của GNOME mở ra, bung lần nữa thì đóng', video: 'apps',
     async run({ desk, target, check }) {
       const isOpen = () => shellEval('Main.overview.visible');
       try {
@@ -451,6 +451,17 @@ export const CASES = [
       const state = await until(async () => { const s = await desk.state(); return s.camera.status === 'off' ? s : null; }, 3000);
       check('camera tắt, chế độ off', state?.mode === 'off');
       await releasedOnce({ target, check });
+    },
+  },
+  {
+    name: 'quit', title: 'bấm Tắt rồi Thoát app: cả tiến trình app thoát sạch, không chỉ đóng cửa sổ', video: 'holdDrag',
+    async run({ desk, check }) {
+      await start(desk);
+      await desk.control('stop');
+      const child = desk.app.process();
+      // Cửa sổ biến mất ngay giữa cú bấm, nên bước thu nhỏ lại sau đó có thể báo lỗi.
+      await desk.inUi((ui) => ui.getByRole('button', { name: 'Thoát app', exact: true }).click()).catch(() => undefined);
+      check('tiến trình đã thoát, mã 0', await until(() => child.exitCode !== null || child.signalCode !== null, 5000) && child.exitCode === 0, `mã ${child.exitCode} ${child.signalCode ?? ''}`);
     },
   },
   {

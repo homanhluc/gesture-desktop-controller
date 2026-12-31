@@ -1,6 +1,6 @@
 import type { InputController } from '../engines/device';
 import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../engines/gesture';
-import { calibrationStep, initialCursor, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
+import { calibrationStep, initialCursor, initialLean, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
 import { initialSession, stepSession, type BoundSign, type Command, type SessionResult, type SessionState } from '../engines/session';
 import type { Action } from '../shared/actions';
 import { MAX_SIGNS, type Config, type Range } from '../shared/config';
@@ -196,7 +196,7 @@ export class Controller {
     // Tầm tay đổi thì chỗ đặt tay cũ không còn đúng, con trỏ bắt đầu lại từ chỗ nghỉ. Đổi màn thì phiên tự lo.
     if (JSON.stringify(before.range) !== JSON.stringify(after.range)) {
       this.release();
-      this.session = { ...this.session, cursor: initialCursor(this.session.cursor.position) };
+      this.session = { ...this.session, cursor: initialCursor(this.session.cursor.position), lean: initialLean() };
     }
     if ((before.cameraId !== after.cameraId || before.quality !== after.quality) && this.modeNow !== 'off') this.startEngine();
   }
@@ -260,7 +260,7 @@ export class Controller {
 
   private step(hands: readonly HandSample[], t: number, aspect: number, head?: Rect | null): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
     const { now } = this.deps;
-    const result = stepSession(this.followMouse(), hands, t, { config: this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
+    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
     const statusBefore = this.status;
     this.session = result.state;
     this.view = result.view;

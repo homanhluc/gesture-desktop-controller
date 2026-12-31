@@ -25,12 +25,15 @@ function Command({ className = '', shortcut, onClick, children }: { className?: 
 const restart = () => void window.app.control('stop').then(() => window.app.control('start'));
 
 function Commands({ kind }: { kind: Situation['kind'] }) {
-  const { state: { mode, input }, t } = useApp();
+  const { state: { mode, input, camera, platform }, t } = useApp();
+  const allowCamera = camera.status === 'denied' && platform.os !== 'linux' && <Command className={mode === 'off' ? 'quiet' : 'main'} onClick={() => void window.app.openCameraSettings()}>{t('camera.openSettings')}</Command>;
   if (mode === 'off' && input.reason === 'portal.waiting') return <nav><Command onClick={control('stop')}>{t('action.cancel')}</Command></nav>;
-  if (mode === 'off') return <nav><Command className="main" shortcut="toggle" onClick={control('start')}>{t('action.start')}</Command></nav>;
+  // Chỉ thoát được khi đã tắt: lúc đó tay không bấm được gì, nên không có cú chạm nhầm nào làm mất cả app.
+  if (mode === 'off') return <nav><Command className="main" shortcut="toggle" onClick={control('start')}>{t('action.start')}</Command>{allowCamera}<Command className="quiet" onClick={control('quit')}>{t('action.quit')}</Command></nav>;
   return (
     <nav>
       <Command shortcut="stop" onClick={control('stop')}>{t('action.stop')}</Command>
+      {allowCamera}
       {mode === 'on' && kind === 'restart' && <Command className="main" onClick={restart}>{t('action.restart')}</Command>}
       {mode === 'on' && kind === 'calm' && <Command className="quiet" shortcut="toggle" onClick={control('pause')}>{t('action.pause')}</Command>}
       {mode === 'paused' && <Command className="main" shortcut="toggle" onClick={control('resume')}>{t('action.resume')}</Command>}

@@ -46,6 +46,9 @@ Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để 
 - **Wayland không cho app đăng ký phím tắt toàn hệ thống.** App thêm phím vào cài đặt bàn phím của GNOME khi người dùng bấm nút, không tự làm.
 - **Trên Wayland cửa sổ app chạy qua XWayland** (`--ozone-platform=x11`), vì chỉ ở đó nó mới tự đặt vị trí và nằm trên cùng được. Chuột vẫn đi qua portal.
   XWayland giữ mỗi lần vẽ của cửa sổ bị che 1 giây, nên trên Linux cửa sổ được vẽ bằng CPU (`disable-gpu-compositing`), nếu không phần nhận tay đứng theo.
+- **Mã quyền cũ của portal cấp lại y nguyên lần trước, kể cả khi màn đó đã rút.** Rút hết các màn từng chọn thì GNOME trả về không màn nào mà không hỏi gì. Dùng tiếp mã đó là bật lại bao nhiêu lần cũng hỏng, nên `portal.ts` bỏ mã và hỏi lại.
+- **Windows chặn camera bằng công tắc quyền riêng tư** ("Camera access", "Let desktop apps access your camera"), không có hộp thoại nào để xin. App mở trang đó khi người dùng bấm nút, và cứ thử lại mỗi giây nên cho phép xong là camera lên.
+- **Con trỏ thật trôi trước đích một chút** (`glide.ts`), nên lao vào mép là lọt quá mép 19 px, sang màn bên cạnh hay vào vùng trống giữa hai màn. Vì vậy `controller.ts` đưa kèm màn chứa đích để nó dừng ở mép.
 - **Wayland không cho đọc vị trí chuột.** App chỉ biết con trỏ ở đâu lúc nó đi qua cửa sổ của app, còn lại tự nhớ chỗ mình vừa đặt.
 - **Thông số webcam nằm trong chính camera**, app khác cũng chịu, và nó còn nguyên sau khi app bị giết. App ghi camera đã đổi vào một file để lần mở
   sau vẫn trả lại được (`restoreFrameRate`).

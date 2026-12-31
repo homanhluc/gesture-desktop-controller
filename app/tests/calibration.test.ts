@@ -13,8 +13,11 @@ class Guided {
   state: CalibrationState = startCalibration();
   readonly problems = new Set<string>();
   private at: Point = { x: 0, y: 0 };
+  /** Logarit của việc bàn tay to lên mấy lần so với lúc nghỉ. */
+  private size = 0;
   private t = 1000;
   private readonly next = random(9);
+  private readonly nextSize = random(5);
 
   go(x: number, y: number, ms = 400): this {
     const [from, frames] = [this.at, Math.round(ms / FRAME_MS)];
@@ -22,7 +25,13 @@ class Guided {
     this.at = { x, y };
     return this;
   }
-  hold(ms = 1000): this { return this.go(this.at.x, this.at.y, ms); }
+  /** Ngả cẳng tay: bàn tay ở nguyên chỗ trong hình, chỉ to nhỏ đi. */
+  lean(size: number, ms = 400): this {
+    const [from, frames] = [this.size, Math.round(ms / FRAME_MS)];
+    for (let i = 1; i <= frames; i++) { this.size = from + ((size - from) * i) / frames; this.feed(this.at); }
+    return this;
+  }
+  hold(ms = 1200): this { return this.go(this.at.x, this.at.y, ms); }
   lose(ms: number): this {
     for (let i = 0; i < ms / FRAME_MS; i++) this.state = stepCalibration(this.state, null, (this.t += FRAME_MS));
     return this;
@@ -32,7 +41,8 @@ class Guided {
   private feed(p: Point): void {
     const shake = () => (this.next() - 0.5) * 0.03;
     this.t += FRAME_MS;
-    this.state = stepCalibration(this.state, { control: { x: HOME.x + (p.x + shake()) * PALM.x, y: HOME.y + (p.y + shake()) * PALM.y }, palm: PALM }, this.t);
+    const scale = Math.exp(this.size + (this.nextSize() - 0.5) * 0.04);
+    this.state = stepCalibration(this.state, { control: { x: HOME.x + (p.x + shake()) * PALM.x, y: HOME.y + (p.y + shake()) * PALM.y }, palm: { x: PALM.x * scale, y: PALM.y * scale } }, this.t);
     if (this.state.problem) this.problems.add(this.state.problem);
   }
 }
@@ -58,6 +68,30 @@ describe('[D3] đo tầm tay thoải mái', () => {
 
   it('quãng tay rất nhỏ cũng nhận: người đang nằm chỉ cần nhích cổ tay', () => {
     expect(rested().go(-0.3, 0).hold().go(0.3, 0).hold().go(0, -0.2).hold().go(0, 0.2).hold().state.range).not.toBeNull();
+  });
+
+  it('ngón đã thẳng lên từ lúc nghỉ nên không lên thêm được: nhắc rồi vẫn ở yên thì lấy chỗ nghỉ làm chỗ cao nhất, không bắt nâng tay', () => {
+    const guided = rested().go(-0.4, 0).hold().go(0.4, 0).hold().go(0, 0).hold(4000);
+    expect([guided.step, guided.state.problem]).toEqual(['up', 'tooClose']);
+    expect(guided.hold(2500).step).toBe('down');
+    expect(guided.go(0, 0.5).hold().state.range!.rest.y).toBeCloseTo(0, 1);
+  });
+
+  it('tới bước lên mà ngón còn để ở bên phải thì chờ mãi, không lấy nhầm chỗ đó làm chỗ cao nhất', () => {
+    expect(rested().go(-0.4, 0).hold().go(0.4, 0).hold(9000).step).toBe('up');
+  });
+
+  it('chống khuỷu, ngả ra sau là lên, tới trước là xuống: đo theo cỡ tay', () => {
+    const { state, problems } = rested().go(-0.5, 0).hold().go(0.5, 0).hold().go(0, 0).lean(-0.2).hold().lean(0.3).hold();
+    expect(state.range!.lean).toBeGreaterThan(0);
+    expect(state.range!.down.y).toBeCloseTo(0.5 * state.range!.lean! * 0.9, 0);
+    expect(problems.size).toBe(0);
+  });
+
+  it('nâng tay lên xuống mà cỡ tay đổi chút ít thì vẫn là nâng tay', () => {
+    const { state } = rested().go(-0.5, 0).hold().go(0.5, 0).hold().go(0, -0.6).lean(-0.08).hold().lean(0.05).go(0, 0.2).hold();
+    expect(state.range!.lean).toBeUndefined();
+    expect(state.range!.down.y).toBeCloseTo(0.8 * 0.9, 1);
   });
 
   it('lần đặt tay đầu chờ đủ lâu để đọc hướng dẫn', () => {

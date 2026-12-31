@@ -23,7 +23,7 @@ export function situationOf({ mode, status, camera, input, displays, targetId, l
   if (camera.detail === 'engine.crashed') return say('alert', 'status.error', camera.detail);
   if (mode === 'calibrating') return say('calm', 'title.calibrating', 'hint.calibrating');
   if (camera.status === 'starting') return say('wait', 'title.starting', 'camera.starting');
-  if (camera.status !== 'off' && camera.status !== 'running') return say(camera.status === 'denied' ? 'restart' : 'alert', `status.${status}`, `camera.${camera.status}`);
+  if (camera.status !== 'off' && camera.status !== 'running') return say('alert', `status.${status}`, `camera.${camera.status}`);
   if (mode === 'sampling') return say('calm', 'title.sampling', 'hint.sampling');
   if (lesson?.type === 'drill') return say('calm', `cue.${lesson.cue}`, lesson.n === 0 ? 'hint.drillStart' : `cue.${lesson.cue}.how`);
   const unshared = input.missingDisplays.find((id) => targetId === null || id === targetId);

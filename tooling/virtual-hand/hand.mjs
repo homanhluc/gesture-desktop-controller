@@ -12,6 +12,8 @@ const CURLED = [78, 98, 55];
 export const POSES = {
   palm: { t: [0, 0, 0, 0, 0, 0, 0, 0, 0], i: [...OPEN, 6], m: [...OPEN, 0], r: [...OPEN, -5], p: [...OPEN, -12] },
   point: { t: [-18, 0, 0, -22, 0, 0, -20, 0, 0], i: [4, 5, 3, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
+  // Bung ba ngón: cái, trỏ, giữa xoè hết cỡ, hai ngón kia vẫn gập.
+  burst: { t: [0, 0, 0, 0, 0, 0, 0, 0, 0], i: [...OPEN, 6], m: [...OPEN, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
   victory: { t: [-25, -18, 0, -28, 0, 0, -30, 0, 0], i: [4, 5, 3, 9], m: [4, 5, 3, -7], r: [...CURLED, 0], p: [...CURLED, 0] },
   fist: { t: [-25, -18, 0, -30, 0, 0, -30, 0, 0], i: [...CURLED, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
   thumb: { t: [6, 6, 0, 4, 0, 0, 4, 0, 0], i: [...CURLED, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },

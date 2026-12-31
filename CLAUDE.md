@@ -49,7 +49,7 @@ node tooling/check.mjs                        # tài liệu còn khớp code kh�
 - Sửa `vision`, `device`, `main`: thêm e2e, vì unit test không thấy camera và hệ điều hành thật.
 - Sửa giao diện: `ui`, rồi mở ảnh ra xem.
 - Nâng Electron hay thư viện chạy trong app: cả hai e2e và `ui`. Unit test không mở Electron nên vẫn xanh dù app không lên được.
-- Sửa đường nhả chuột và phím thì chạy các ca `loseHand emergency crash crashApps cameraLoss` tới khi chắc: hỏng chỗ này là chuột thật của người dùng bị kẹt.
+- Sửa đường nhả chuột và phím thì chạy các ca `loseHand emergency crash cameraLoss` tới khi chắc: hỏng chỗ này là chuột thật của người dùng bị kẹt.
 
 Đổi ngưỡng, cách làm hay thư viện xong thì thêm một mục vào `knowledge/decisions.md`: đổi gì, vì sao, số trước và sau, khi nào xem lại.
 Thiếu nó thì phiên sau sẽ thử lại đúng thứ đã thử.

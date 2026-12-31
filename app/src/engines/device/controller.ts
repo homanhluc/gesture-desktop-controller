@@ -142,7 +142,10 @@ export class InputController {
     if (!this.isReady) return;
     switch (command.type) {
       // Đi thẳng sang màn khác: chen bước ở giữa sẽ rơi vào vùng trống giữa hai màn.
-      case 'move': return this.glide.to(command.at, this.at !== null && displayAt(this.displays, this.at) !== displayAt(this.displays, command.at));
+      case 'move': {
+        const display = displayAt(this.displays, command.at);
+        return this.glide.to(command.at, this.at !== null && displayAt(this.displays, this.at) !== display, display?.pixels);
+      }
       case 'button':
         // Chỉ nhả nút do chính app nhấn: người dùng có thể đang giữ nút đó bằng chuột thật.
         if (command.isDown === this.held.includes(command.button)) return;

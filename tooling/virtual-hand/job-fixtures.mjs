@@ -33,7 +33,7 @@ export async function run({ out }, { save, log }) {
   const hand = await createHand(canvas);
   const recognizer = await createRecognizer();
   const cases = [
-    ...['palm', 'point', 'victory', 'fist', 'ily', 'pinch', 'pinchOpen'].flatMap((name) => VIEWS.map((view) => ({ name, pose: POSES[name], view }))),
+    ...['palm', 'point', 'victory', 'fist', 'ily', 'pinch', 'pinchOpen', 'burst'].flatMap((name) => VIEWS.map((view) => ({ name, pose: POSES[name], view }))),
     ...VIEWS.map((view) => ({ name: 'thumbUp', pose: POSES.thumb, view: { x: 0.35, y: 0.5, ...view, roll: 90 + (view.roll ?? 0) } })),
     ...VIEWS.map((view) => ({ name: 'thumbDown', pose: POSES.thumb, view: { x: 0.65, y: 0.5, ...view, roll: -90 + (view.roll ?? 0) } })),
     ...[0.25, 0.5, 0.75].flatMap((k) => VIEWS.slice(0, 7).map((view) => ({ name: `closing${k * 100}`, pose: mixPose(POSES.point, POSES.pinch, k), view }))),

@@ -24,12 +24,12 @@
 
 | | Tay làm | Máy làm |
 |:-:|---|---|
-| <img src="docs/hand-move.svg" width="84" alt="Ngón trỏ duỗi thẳng"> | Duỗi thẳng ngón trỏ rồi đưa tay | Con trỏ đi theo |
+| <img src="docs/hand-move.svg" width="84" alt="Ngón trỏ duỗi thẳng"> | Duỗi thẳng ngón trỏ rồi nhích ngón hay cổ tay | Con trỏ đi theo |
 | <img src="docs/hand-index.svg" width="84" alt="Ngón cái chạm ngón trỏ"> | Ngón cái chạm ngón trỏ | Chuột trái. Chạm hai lần là bấm đúp, chạm giữ rồi đưa tay là kéo |
 | <img src="docs/hand-middle.svg" width="84" alt="Ngón cái chạm ngón giữa"> | Ngón cái chạm ngón giữa rồi thả | Chuột phải |
 | <img src="docs/hand-scroll.svg" width="84" alt="Nắm tay chìa ngón cái, có mũi tên cong quanh đầu ngón"> | Nắm tay, chìa ngón cái ra, dừng một nhịp rồi lắc cổ tay | Cuộn. Ngón cái lên thì cuộn xuống, xuống thì cuộn lên. Lắc chậm thì trang đi theo, lắc nhanh thì trang trôi tiếp. Đưa ngón về thì trang không lùi. Muốn đổi chiều thì dừng nửa giây |
 | <img src="docs/hand-victory.svg" width="84" alt="Chữ V bằng ngón trỏ và ngón giữa, có đồng hồ"> | Giơ chữ V: ngón trỏ và ngón giữa thẳng, tách rộng, giữ yên 2 giây | Đóng ứng dụng đang dùng, giống Alt+F4 (Cmd+Q trên macOS) |
-| <img src="docs/hand-burst.svg" width="84" alt="Bàn tay xoè hết các ngón"> | Đang chụm hoặc co ngón thì bung cả bàn tay ra | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
+| <img src="docs/hand-burst.svg" width="84" alt="Ngón cái, trỏ và giữa xoè ra, hai ngón kia co"> | Đang nắm tay nghỉ thì bung ngón cái, trỏ và giữa ra, hai ngón kia vẫn co | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Bàn tay nắm hờ"> | Co ngón trỏ, nắm tay hoặc hạ tay | Không gì cả. Con trỏ đứng yên |
 
 **Tay chống cằm thì app để yên.** Nó thấy tay đang chạm mặt nên không coi đó là lệnh. Gãi đầu thì chưa chắc lúc nào cũng nhận ra.
@@ -103,7 +103,7 @@ Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một
 
 - **Có ánh sáng phía trước mặt.** Phòng tối thì phần lớn webcam tự chạy chậm lại và con trỏ sẽ giật. Tránh ngồi quay lưng vào cửa sổ sáng.
 - **Lòng bàn tay hướng về camera**, đừng che mặt.
-- **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây, từ đó tay chỉ cần đi trong một vùng nhỏ.
+- **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây. Cánh tay cứ tựa yên, chỉ đưa ngón trỏ và cổ tay: từ đó chừng ấy cử động là đi hết màn hình. Hay chống khuỷu tay thì ở bước lên, xuống cứ ngả cẳng tay ra sau, tới trước: app sẽ nhận kiểu đó.
 - **Tay ở xa hay con trỏ rung?** Vào Cài đặt → Hình camera, chọn Nét để xin hình 1920×1080. Mượt thì xin 60 hình mỗi giây, chỉ có ích khi webcam làm được.
 - **Nhìn dấu cạnh con trỏ.** Đang đưa tay thì chỉ có một chấm nhỏ, bấm thì các ngón đang chạm đổi sang màu son, cuộn thì có mũi tên. Không thích thì ẩn đi trong Cài đặt.
 

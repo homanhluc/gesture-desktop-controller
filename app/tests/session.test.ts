@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../src/engines/session';
+import { startCalibration, stepCalibration } from '../src/engines/pointer/calibration';
+import { DEFAULT_RANGE } from '../src/engines/pointer/range';
 import { displayAt, type Display } from '../src/engines/pointer/topology';
 import type { Config } from '../src/shared/config';
 import { distance, type Point } from '../src/shared/geometry';
@@ -38,6 +40,99 @@ class Desk {
 }
 const buttons = (commands: readonly Command[]) => commands.flatMap((c) => (c.type === 'button' ? [`${c.button} ${c.isDown ? `xuống${c.clicks}` : 'lên'}`] : []));
 const moves = (commands: readonly Command[]) => commands.flatMap((c) => (c.type === 'move' ? [c.at] : []));
+
+/** Người dùng tựa lưng, tay tựa yên: chỉ cổ tay và ngón cử động, biên độ nhỏ. */
+describe('[B1] tay tựa yên vẫn đưa được con trỏ', () => {
+  /** Con trỏ và chỗ nghỉ của tay đều ở giữa màn, để đi hướng nào cũng còn chỗ. */
+  const aiming = () => {
+    const desk = new Desk({ range: { ...DEFAULT_RANGE, rest: { x: 0.5, y: 0.5 } } });
+    return desk.play((p) => p.to('point').hold(900));
+  };
+  const went = (desk: Desk, script: (p: Player) => unknown): Point => {
+    const { x, y } = desk.position;
+    desk.clear().play(script);
+    return { x: desk.position.x - x, y: desk.position.y - y };
+  };
+
+  it.each([['phải', 25], ['trái', -25]] as const)('chỉ ngón trỏ đưa sang %s: con trỏ sang theo cả phần tư màn', (_, side) => {
+    const { x, y } = went(aiming(), (p) => p.aim({ side }, 300).hold(300));
+    expect(x * Math.sign(side)).toBeGreaterThan(400);
+    expect(Math.abs(y)).toBeLessThan(Math.abs(x) / 2);
+  });
+
+  it('chỉ ngón trỏ chúi xuống rồi ngẩng lên: con trỏ xuống theo, rồi về gần chỗ cũ', () => {
+    const desk = aiming();
+    const { y } = went(desk, (p) => p.aim({ down: 15 }, 300).hold(400));
+    expect(y).toBeGreaterThan(150);
+    expect(Math.abs(y + went(desk, (p) => p.aim({ down: 0 }, 300).hold(400)).y)).toBeLessThan(y * 0.25);
+    expect(buttons(desk.commands)).toEqual([]);
+  });
+
+  it('chỉ xoay cổ tay: con trỏ đi theo đầu ngón, không phải theo lòng bàn tay', () => {
+    expect(went(aiming(), (p) => p.bend({ roll: 15 }, 300).hold(300)).x).toBeGreaterThan(400);
+  });
+
+  it('hiệu chỉnh chỉ bằng ngón trỏ, bàn tay không nhúc nhích: qua đủ năm bước, rồi chính ngón đó đưa con trỏ tới cả bốn mép', () => {
+    const { id, pixels: { x, y, width, height } } = REAL.find((d) => d.isPrimary)!;
+    const { log } = new Desk({ displayId: id }).play((p) => p.to('point').hold(3200).aim({ side: -25 }, 400).hold(1200).aim({ side: 25 }, 600).hold(1200).aim({ side: 0 }, 400).hold(7000).aim({ down: 50 }, 500).hold(1200));
+    const { range } = log.reduce((measured, { t, result: { state: { gesture: { hand, aiming: { isOn } } }, view: { control } } }) =>
+      (measured.range ? measured : stepCalibration(measured, hand && control && isOn ? { control, palm: hand.palm } : null, t)), startCalibration());
+    expect(range).not.toBeNull();
+
+    /** Đưa ngón từ đầu này sang đầu kia tầm của nó, hai lượt. */
+    const sweep = (p: Player, from: object, to: object) => [from, to, from, to].reduce<Player>((player, end) => player.aim(end, 500).hold(400), p);
+    const at = moves(new Desk({ displayId: id, range }).play((p) => sweep(sweep(p.to('point').hold(900), { side: -25 }, { side: 25 }).aim({ side: 0 }, 400), { down: 0 }, { down: 50 })).commands);
+    const [xs, ys] = [at.map((p) => p.x), at.map((p) => p.y)];
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([x, x + width - 1, y, y + height - 1]);
+  });
+
+  it('đang kéo mà chỉ xoay cổ tay: thứ đang kéo đi theo chỗ hai ngón chụm', () => {
+    const desk = aiming().play((p) => p.to('pinch', 100).hold(400).move({ x: 0.53, y: 0.5 }, 200).hold(200));
+    expect(desk.log.at(-1)!.result.view.phase).toBe('dragging');
+    expect(went(desk, (p) => p.bend({ roll: 15 }, 300).hold(300)).x).toBeGreaterThan(300);
+    expect(buttons(desk.commands)).toEqual([]);
+  });
+
+  it('chụm ngón giữ yên rồi chỉ xoay cổ tay, bàn tay không đi: vẫn bôi chọn được, bắt đầu đúng chỗ đang ngắm', () => {
+    const desk = aiming();
+    const aimed = desk.position;
+    desk.clear().play((p) => p.to('pinch', 100).hold(400));
+    expect(buttons(desk.commands)).toEqual(['left xuống1']);
+    expect(distance(desk.position, aimed)).toBeLessThan(15);
+    const { x } = went(desk, (p) => p.bend({ roll: 25 }, 500).hold(200));
+    expect(desk.log.at(-1)!.result.view.phase).toBe('dragging');
+    expect(x).toBeGreaterThan(200);
+    desk.clear().play((p) => p.to('point', 130).hold(300));
+    expect(buttons(desk.commands)).toEqual(['left lên']);
+  });
+
+  it('kéo xong nhả ra rồi bấm lại ngay: cú sau rơi đúng chỗ vừa thả, không về chỗ ngón kéo tới lúc nhả', () => {
+    const desk = aiming().play((p) => p.to('pinch', 100).hold(400).bend({ roll: 25 }, 400).hold(200).to('point', 100));
+    const dropped = desk.position;
+    desk.clear().play((p) => p.hold(33).to('pinch', 66).hold(300));
+    expect(buttons(desk.commands)).toEqual(['left xuống1']);
+    expect(distance(desk.position, dropped)).toBeLessThan(15);
+  });
+
+  it('giữ yên rồi mở ngón ra: là một cú bấm, không thành kéo nên bấm tiếp ngay vẫn là double click', () => {
+    const desk = aiming().play((p) => p.to('pinch', 100).hold(330).to('point', 100));
+    expect(desk.log.some(({ result }) => result.view.phase === 'dragging')).toBe(false);
+    desk.clear().play((p) => p.hold(66).to('pinch', 66).hold(66));
+    expect(buttons(desk.commands)).toEqual(['left xuống2']);
+  });
+
+  it('bấm xong bàn tay hạ về chỗ cũ: con trỏ ở lại chỗ vừa bấm', () => {
+    const desk = aiming().play((p) => p.to('pinch', 100, { x: 0.5, y: 0.485 }).hold(66));
+    const { x, y } = went(desk, (p) => p.to('point', 130, { x: 0.5, y: 0.5 }).hold(500));
+    expect(Math.hypot(x, y)).toBeLessThan(25);
+    expect(buttons(desk.commands)).toEqual(['left xuống1', 'left lên']);
+  });
+
+  it('co ngón để nghỉ rồi chỉ lại chỗ khác, như nhấc chuột lên đặt lại: con trỏ ở yên', () => {
+    const { x, y } = went(aiming(), (p) => p.to('fist', 130).hold(400).aim({ side: -20 }, 100).to('point', 130).hold(500));
+    expect(Math.hypot(x, y)).toBeLessThan(40);
+  });
+});
 
 describe('[B2] bấm đúng chỗ', () => {
   it('khép ngón không kéo con trỏ đi: bấm cách chỗ đang ngắm dưới 15 px', () => {

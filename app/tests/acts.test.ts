@@ -67,7 +67,7 @@ describe('chỉ ngón trỏ duỗi thẳng mới dẫn con trỏ', () => {
   it('ngón co lại mà đầu ngón vẫn thẳng hàng với bàn tay thì không dẫn', () => { expect(travelled(curledInLine(still('point')))).toBe(0); });
 });
 
-describe('bung cả bàn tay để chọn ứng dụng', () => {
+describe('đang nghỉ thì bung ba ngón để chọn ứng dụng', () => {
   interface Sample { name: string; landmarks: number[][]; world: number[][] }
   const sample = (name: string) => (samples as Sample[]).find((s) => s.name === name)!;
   /** Trộn hai thế tay: 0 là `a`, 1 là `b`. */
@@ -85,24 +85,16 @@ describe('bung cả bàn tay để chọn ứng dụng', () => {
     return actsOf(play(hands.map((hand, i) => ({ t: i * FRAME_MS, hand }))));
   };
 
-  it.each(['fist', 'ready', 'point'])('từ %s bung ra: chọn ứng dụng đúng một lần dù giữ lâu, co lại bung nữa thì thêm một lần', (from) => {
-    expect(perform([from, 700], ['palm', 2000])).toEqual(['apps']);
-    expect(perform([from, 700], ['palm', 500], [from, 500], ['palm', 500])).toEqual(['apps', 'apps']);
+  it('nắm nghỉ rồi bung ba ngón: chọn ứng dụng đúng một lần dù giữ lâu, co lại bung nữa thì thêm một lần', () => {
+    expect(perform(['fist', 700], ['burst', 3000])).toEqual(['apps']);
+    expect(perform(['fist', 700], ['burst', 500], ['fist', 500], ['burst', 500])).toEqual(['apps', 'apps']);
   });
-  it('giơ sẵn bàn tay xoè vào khung hình thì không tính', () => { expect(perform(['palm', 2000])).toEqual([]); });
-  it('mở ra từ từ thì không tính', () => { expect(perform(['fist', 700], ['palm', 500, 3000])).toEqual([]); });
-
-  // Dùng cảnh chụm ba thật, rồi thay phần nhả bằng bàn tay bung.
-  const pinchThenBurst = (heldMs: number) => named('swordBoth').map((scene) => {
-    const hands = handsOf(scene);
-    const start = hands.findIndex((_, i) => play(hands.slice(0, i + 1)).at(-1)!.phase === 'pressed' || play(hands.slice(0, i + 1)).at(-1)!.phase === 'tracking');
-    const kept = hands.filter(({ t }) => t <= hands[start]!.t + heldMs);
-    const last = kept.at(-1)!;
-    const [from, palm] = [{ name: '', landmarks: last.hand.landmarks.map((p) => [p.x, p.y, p.z]), world: last.hand.world.map((p) => [p.x, p.y, p.z]) }, sample('palm')];
-    // Mở tại chỗ: dời bàn tay xoè về đúng cổ tay đang chụm.
-    const here = { ...palm, landmarks: palm.landmarks.map((p) => p.map((v, n) => v + from.landmarks[0]![n]! - palm.landmarks[0]![n]!)) };
-    const opening = Array.from({ length: 20 }, (_, i) => ({ t: last.t + (i + 1) * FRAME_MS, hand: { ...blend(from, here, Math.min(1, (i + 1) / 4)), side: last.hand.side } }));
-    return actsOf(play([...kept, ...opening]));
+  it.each(['ready', 'point', 'pinch'])('từ %s bung ra thì không tính, vì chưa nghỉ', (from) => { expect(perform([from, 700], ['burst', 2000])).not.toContain('apps'); });
+  it('nghỉ xong mở cả bàn tay ra, hay giơ chữ V, thì không phải bung', () => {
+    expect(perform(['fist', 700], ['palm', 2000])).toEqual([]);
+    expect(perform(['fist', 700], ['victory', 1000])).toEqual([]);
   });
-  it('chụm rồi bung ngay là chọn ứng dụng', () => { expect(pinchThenBurst(400)).toEqual(named('swordBoth').map(() => ['apps'])); });
+  it('bung rồi để nguyên thì không bị hiểu là giơ chữ V để đóng ứng dụng', () => { expect(perform(['point', 700], ['burst', 4000])).toEqual([]); });
+  it('giơ sẵn ba ngón vào khung hình thì không tính', () => { expect(perform(['burst', 2000])).toEqual([]); });
+  it('mở ra từ từ thì không tính', () => { expect(perform(['fist', 700], ['burst', 500, 3000])).toEqual([]); });
 });

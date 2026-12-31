@@ -10,7 +10,7 @@ import hands from './fixtures/hands.json';
 import { random } from './random';
 
 /** Thế tay có landmark thật nhìn thẳng trong fixtures/hands.json. */
-export type Shape = 'palm' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
+export type Shape = 'palm' | 'burst' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
   /** Tay thả lỏng, rồi từng ngón chạm ngón cái. Số cuối là đã khép được mấy phần trăm. */
   | 'ready' | 'touchBoth' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`
   /** Tay nắm hờ, rồi từng ngón búng ra; `Lying` là bàn tay ngả ra như lúc nằm. */
@@ -68,6 +68,24 @@ export function turnHand(hand: HandSample, { roll, pitch, twist }: Turn): HandSa
   };
 }
 
+/** Ngón trỏ duỗi thẳng xoay quanh gốc ngón, bàn tay đứng yên, tính bằng độ. side: sang phải của người dùng là dương; down: chúi về phía camera. */
+export interface Swing { side: number; down: number }
+const STRAIGHT: Swing = { side: 0, down: 0 };
+const [INDEX_BASE, INDEX_TIP] = [5, 8];
+
+/** Chỉ ba đốt của ngón trỏ đi, cả trong hình lẫn toạ độ 3D, vì engine đọc độ gập từ toạ độ 3D. */
+export function swingIndex(hand: HandSample, { side, down }: Swing): HandSample {
+  const [s, d] = [(side * Math.PI) / 180, (down * Math.PI) / 180];
+  const swing = (points: readonly Vec3[], aspect: number): Vec3[] => points.map((point, i) => {
+    if (i <= INDEX_BASE || i > INDEX_TIP) return point;
+    const base = points[INDEX_BASE]!;
+    const [x, y, z] = [(point.x - base.x) * aspect, point.y - base.y, (point.z - base.z) * aspect];
+    const [bent, near] = [y * Math.cos(d) - z * Math.sin(d), z * Math.cos(d) + y * Math.sin(d)];
+    return { x: base.x + (x * Math.cos(s) + bent * Math.sin(s)) / aspect, y: base.y + bent * Math.cos(s) - x * Math.sin(s), z: base.z + near / aspect };
+  });
+  return { ...hand, landmarks: swing(hand.landmarks, ASPECT), world: swing(hand.world, 1) };
+}
+
 export interface Step { t: number; frame: GestureFrame; result: InteractionResult }
 export interface PlayerOptions { side?: Config['hand']; noise?: number; jitterMs?: number; seed?: number; at?: Point }
 
@@ -81,6 +99,7 @@ export class Player {
   private current: HandSample | null = null;
   private at: Point;
   private turn = UPRIGHT;
+  private swing = STRAIGHT;
   private readonly next: () => number;
   private readonly options: Required<Omit<PlayerOptions, 'at'>>;
 
@@ -103,6 +122,16 @@ export class Player {
     const [from, target] = [this.turn, { ...this.turn, ...to }];
     this.each(ms, (k) => {
       this.turn = { roll: from.roll + (target.roll - from.roll) * k, pitch: from.pitch + (target.pitch - from.pitch) * k, twist: from.twist + (target.twist - from.twist) * k };
+      this.show(this.current!);
+    });
+    return this;
+  }
+
+  /** Bàn tay đứng yên, chỉ ngón trỏ đưa tới một góc. */
+  aim(to: Partial<Swing>, ms: number): this {
+    const [from, target] = [this.swing, { ...this.swing, ...to }];
+    this.each(ms, (k) => {
+      this.swing = { side: from.side + (target.side - from.side) * k, down: from.down + (target.down - from.down) * k };
       this.show(this.current!);
     });
     return this;
@@ -150,7 +179,7 @@ export class Player {
     return this;
   }
 
-  private show(hand: HandSample, at: Point = this.at): void { this.feed([turnHand(moveTo(hand, at), this.turn)]); }
+  private show(hand: HandSample, at: Point = this.at): void { this.feed([turnHand(swingIndex(moveTo(hand, at), this.swing), this.turn)]); }
   private noise(): number { return (this.next() + this.next() + this.next() - 1.5) * this.options.noise; }
   private each(ms: number, run: (k: number) => void): void {
     const count = Math.max(1, Math.round(ms / FRAME_MS));

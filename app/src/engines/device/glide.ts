@@ -1,4 +1,4 @@
-import { distance, type Point } from '../../shared/geometry';
+import { clampToRect, distance, type Point, type Rect } from '../../shared/geometry';
 
 const STEP_MS = 4;
 /** Con trỏ bị kéo về đích như bởi một lò xo vừa đủ hãm: đổi tốc độ dần dần và không lố. Số này lớn thì mượt hơn mà trễ hơn. */
@@ -28,6 +28,8 @@ function pull(at: number, speed: number, goal: number, ms: number): [at: number,
 export class Glide {
   private at: Point | null = null;
   private goal: Point | null = null;
+  /** Màn chứa đích: trôi trước đích thì cũng dừng ở mép, không lọt sang màn bên cạnh. */
+  private screen: Rect | null = null;
   /** Đi theo sau đích, để biết đích vừa đi hướng nào và bao xa. */
   private tail: Point | null = null;
   private speed = STILL;
@@ -38,10 +40,10 @@ export class Glide {
   /** `where` cho biết con trỏ thật đang ở đâu, null nếu hệ điều hành không nói (Wayland). */
   constructor(private readonly put: (p: Point) => void, private readonly where: () => Point | null = () => null) {}
 
-  to(goal: Point, isJump: boolean): void {
+  to(goal: Point, isJump: boolean, screen: Rect | null = null): void {
     const now = performance.now();
     const isIdle = now - this.toldAt > NEW_PLACE.idleMs;
-    [this.goal, this.toldAt] = [goal, now];
+    [this.goal, this.toldAt, this.screen] = [goal, now, screen];
     if (isIdle) this.at = this.where() ?? this.at;
     const isNewPlace = !this.at || (isIdle && distance(this.at, goal) > NEW_PLACE.px);
     if (isJump || isNewPlace) return this.finish();
@@ -78,7 +80,7 @@ export class Glide {
   }
 
   private output(p: Point): void {
-    this.at = p;
-    this.put(p);
+    this.at = this.screen ? clampToRect(this.screen, p) : p;
+    this.put(this.at);
   }
 }

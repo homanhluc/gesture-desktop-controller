@@ -44,11 +44,11 @@ export const SCENARIOS = {
     ...THUMB, { roll: 20, ms: 500 }, { ms: 300 }, { pose: 'fist', ms: 200 }, { ms: 500 }, { y: 0.88, ms: 500 }, { ms: 1000 },
     { pose: REST, roll: 0, y: 0.78, ms: 400 }, { ms: 700 }, ...END,
   ],
-  // Bung cả bàn tay để mở chỗ chọn ứng dụng, bung lần nữa để đóng: lần đầu từ thế chụm ba ngón, lần sau từ nắm tay.
+  // Nắm nghỉ rồi bung ba ngón để mở chỗ chọn ứng dụng, làm lần nữa để đóng.
   apps: [
     ...enter, ...AIM,
-    { pose: 'touchBoth', ms: 130 }, { ms: 300 }, { pose: 'palm', ms: 130 }, { ms: 1500 }, { pose: REST, ms: 200 }, { ms: 1000 },
-    { pose: 'fist', ms: 200 }, { ms: 500 }, { pose: 'palm', ms: 130 }, { ms: 1500 }, { pose: REST, ms: 200 }, { ms: 700 },
+    { pose: 'fist', ms: 200 }, { ms: 500 }, { pose: 'burst', ms: 130 }, { ms: 1500 }, { pose: REST, ms: 200 }, { ms: 1000 },
+    { pose: 'fist', ms: 200 }, { ms: 500 }, { pose: 'burst', ms: 130 }, { ms: 1500 }, { pose: REST, ms: 200 }, { ms: 700 },
     ...END,
   ],
   // Giơ chữ V giữ yên để đóng ứng dụng. Giữ lâu gấp đôi mức cần: vẫn chỉ được ra một lần.

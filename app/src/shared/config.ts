@@ -34,6 +34,8 @@ const range = z.object({
   down: vector,
   /** Lúc tay nghỉ thì con trỏ ở đâu trên màn hình, 0..1. */
   rest: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+  /** Chống khuỷu tay rồi ngả cẳng tay để lên xuống: cỡ tay to lên `e` lần thì tính là hạ xuống chừng này lòng bàn tay. Không có là chỉ xem chỗ bàn tay. */
+  lean: z.number().min(-10).max(10).optional(),
 }).refine(isUsableRange, 'range.unusable');
 export type Range = z.infer<typeof range>;
 

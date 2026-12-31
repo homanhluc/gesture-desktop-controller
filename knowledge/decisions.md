@@ -2,6 +2,96 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 31/12/2026: hiệu chỉnh bằng ngón và cổ tay, không bằng cả cánh tay
+
+Con trỏ đã theo đầu ngón (mục dưới) mà vẫn có thể phải xê dịch cả tay, vì tầm tay được đo bằng cả cánh tay. Lời nhắc cũ là "Đưa nhẹ tay sang trái", nên mọi lần hiệu chỉnh thật đều ra 1,65 tới 2,4 lòng bàn tay,
+trong khi lúc bàn tay yên thì đầu ngón chỉ quét ngang 0,5 (p90).
+
+Nay lời nhắc bảo đưa ngón trỏ, cánh tay tựa yên, nghiêng cổ tay theo. Ngón đã thẳng lên từ lúc nghỉ thì không lên thêm được: ở yên `AT_TOP_MS` thì chỗ nghỉ là chỗ cao nhất. Trước đây bước đó bắt nâng cả tay, không nâng thì kẹt.
+
+Người mô phỏng chỉ dùng ngón, 960 đích (đổi `RANGE` trong `aiming.mjs`):
+
+| Tầm tay, ngang × dọc | phải đưa cả bàn tay | trung bình | đích 24 px | bỏ cuộc |
+|---|---|---|---|---|
+| đo bằng cả cánh tay, 1,65 × 0,80 | 75% số đích | 1,89 giây | 2,27 giây | 1 |
+| **ngón và cổ tay, 1,28 × 0,51** | 44% | 1,95 | 2,62 | 7 |
+| chỉ ngón, 0,71 × 0,51 | 35% | 1,97 | 2,72 | 12 |
+
+Bàn tay ảo đứng yên, ngón lắc ±25 độ: tầm cũ phủ 52% ngang và 67% dọc, đo lại bằng chính ngón đó thì phủ cả màn (có trong `session.test.ts`).
+
+- Không tự xoá tầm tay người dùng đã đo. Cài đặt nhắc đo lại nếu còn phải đưa cả cánh tay.
+- Đã thử rồi bỏ: gia tốc kiểu chuột, đưa nhanh thì con trỏ đi xa gấp 1,5–3 lần. Số đích phải đưa cả bàn tay chỉ bớt 1–8 điểm phần trăm, vì con trỏ lệch dần khỏi ngón, mà ngắm lại chậm hơn tới 4%.
+
+**Xem lại khi** đo lại rồi mà ngắm nút nhỏ quá khó (nâng mức tối thiểu trong `isUsableRange`), hoặc bước lên tự qua trước khi người dùng kịp làm (tăng `AT_TOP_MS`).
+
+## 31/12/2026: con trỏ theo thẳng đầu ngón trỏ, tay tựa yên mà nhích ngón là đủ
+
+Người dùng quay lại lúc dùng thật: nhận tay tốt, nhưng muốn đưa con trỏ thì phải xê dịch cả cánh tay. Bản ghi xác nhận: con trỏ theo tâm bàn tay cộng đoạn `lead`, mà chỉ nhích ngón thì tâm bàn tay không đi,
+nên con trỏ gần như đứng yên. Nay điểm dẫn là đầu ngón lúc chỉ và chỗ hai ngón chụm lúc kéo. Lần trước dẫn thẳng bằng đầu ngón đã bị bỏ vì cú bấm cũng kéo đầu ngón; lần này có bốn lớp chặn riêng cho cú bấm, xem `pointer.md`.
+
+Số từ `finger.mjs`. Quãng đi là phần so với quãng đáng lẽ phải đi, p50; số pixel là p50 và p95.
+
+| Được gì | trước | nay |
+|---|---|---|
+| chỉ nhích ngón, đi xuống / hướng khác | 0,02 / 0,02 | 0,71 / 0,84 |
+| chỉ xoay cổ tay | 0,27 | 0,88 |
+| đưa cả tay | 0,61 | 0,86 |
+| kéo | 0,46 | 0,76 |
+| người mô phỏng chỉ dùng ngón, 960 đích | 4,2 giây, bỏ cuộc 224 | 1,9 giây, bỏ cuộc 1 |
+
+| Mất gì | trước | nay |
+|---|---|---|
+| bấm trái lệch chỗ đang ngắm | 1 và 43 px | 1 và 50 |
+| nhúc nhích trước khi bấm trái | 11 và 62 | 9 và 101 |
+| trôi sau khi nhả | 2 và 69 | 4 và 81 |
+| bấm phải: lệch / nhúc nhích trước đó | 0 và 6 / 1 và 14 | 0 và 8 / 0 và 48 |
+| co ngón nghỉ kéo con trỏ đi | 16 và 91 | 4 và 175 |
+| lắc khi cả tay lẫn ngón đều yên | 14 và 40 | 24 và 94 |
+| người mô phỏng đưa cả tay (đã quen / đi thẳng) | 1,51 / 1,78 giây | 1,58 / 1,84 |
+
+So từng cặp bằng `compare.mjs`, khoảng tin 95%: chỉ dùng ngón nhanh hơn 48% [44, 52]; đưa cả tay chậm hơn 3,6% [0,8, 7,0] nếu đã quen và 3,2% [0,5, 6,1] nếu đi thẳng, riêng nút 24 px chậm hơn 5–9%.
+
+Đi kèm:
+
+- **Kéo** nhận cả khi chỉ chỗ chụm đi (`grip`). Giữ yên thì chỗ chụm nhúc nhích p95 0,13 lòng bàn tay. Phải bỏ qua lúc khe ngón đang rộng ra (`LETTING_GO_PALMS`): thiếu nó thì 15 trong 86 lần giữ thành kéo ngay lúc nhả và mất double click.
+- **`CATCH_UP` chung một hệ số cho hai trục.** Mỗi trục một hệ số thì con trỏ bị bẻ hướng, người mô phỏng chậm hơn 1–2%.
+- **Con trỏ thật dừng ở mép** (`glide.ts`): trước đây lao vào mép là lọt quá 19 px. Lỗi có từ trước, lộ ra vì nay con trỏ đi nhanh hơn.
+- **Vừa đặt lại chỗ con trỏ thì quên các chỗ trước đó** (`session.ts`): nhả kéo rồi bấm lại ngay từng bấm lệch 499 px.
+
+Đã thử rồi bỏ:
+
+| Thử | Vì sao bỏ |
+|---|---|
+| đang đi nhanh thì không nghi là bấm | nhúc nhích trước khi bấm p90 80 thành 127 px |
+| `TAPPING.palms` 0,04 | ngón đi mà con trỏ chờ nhiều hơn, p10 0,25 còn 0,17 |
+| hiện trễ một khung hình mọi cử động của ngón, hoặc của cả tay | ngắm chậm hơn 7% và 10% |
+| trễ theo hướng thôi, không xét tốc độ | lắc p95 94 thành 105 |
+| chờ khi ngón nhanh quá 2,5 lòng bàn tay/giây | đưa ngang p10 0,44 còn dưới 0 |
+| bỏ hẳn `CATCH_UP` | nhanh hơn chừng 2%, nhưng đưa tay hết tầm không còn tới mép |
+
+**Xem lại khi** đưa ngón xuống mà con trỏ khựng (tăng `TAPPING.palms`), con trỏ nhích trước khi bấm (giảm `DOUBTFUL_SPEED`), hoặc ngắm nút nhỏ bị rung (`PRECISION`). Đo lại: `finger.mjs`, `compare.mjs` trong `tooling/research/feel/`.
+
+## 31/12/2026: nắm nghỉ rồi bung ba ngón để chọn ứng dụng, không bung cả bàn tay nữa
+
+Người dùng yêu cầu và làm mẫu trong bản ghi 11-27. Ngón cái, trỏ, giữa bật thẳng ra, áp út và út vẫn gập; kiểu cũ đòi cả năm ngón nên không ra lần nào.
+
+- Chỉ tính khi trong 500 ms trước đó tay còn nắm nghỉ (`BURST_MS`; mẫu là 64–204 ms). Đoạn đánh dấu ở giây 388: bắt 6 trong 7 lần. Lần sót đã rời thế nghỉ 1,3 giây.
+- Các bản ghi khác không lần nào ra nhầm. Kiểu cũ ra 145 lần trên cùng dữ liệu, không rõ bao nhiêu là cố ý.
+- Đã thử bung từ thế chụm rồi bỏ: cú chụm trông y như chạm trỏ, 11 trong 13 lần dính bấm trái trước khi bung. Hoãn cú bấm để chờ thì vẫn dính 2.
+- Tư thế này giống chữ V, giữ 2 giây là đóng mất ứng dụng. Tách bằng ngón cái: bung thì thẳng 0,99 và cách ngón út 0,92 lòng bàn tay, chữ V là 0,87 và 0,47.
+
+**Xem lại khi** bung mà không ra (tăng `BURST_MS`), hoặc chữ V với ngón cái chìa ra không đóng được. Đo lại: `burst-poses.mjs`, `burst-v.mjs` trong `tooling/research/cues/`.
+
+## 31/12/2026: rút màn hình thì xin quyền lại, Windows chặn camera thì có nút mở cài đặt
+
+**Rút màn (Wayland).** Từ ba màn về một, app báo "Chưa có màn hình nào được chọn" và bấm Bật mãi không hết: mã quyền cũ trả về danh sách rỗng, app ném lỗi trước khi kịp tới chỗ hỏi lại.
+Nay danh sách rỗng cũng là thiếu màn, hỏi lại đúng một lần. Màn đang chọn trong cài đặt mà đã rút thì xét các màn còn cắm.
+
+**Camera trên Windows.** Người dùng báo không mở được vì quyền. App chỉ nói chung chung rồi ngừng thử. Nay có nút mở `ms-settings:privacy-webcam`, lời nhắc nêu đúng công tắc, và app tự thử lại.
+Chưa thử trên Windows thật, nên nguyên nhân mới là suy ra từ mã lỗi.
+
+**Xem lại khi** người dùng đã bật đủ công tắc mà camera vẫn bị chặn: đọc dòng `camera: denied (...)` trong log. "Permission denied by system" là Windows chặn, còn "Permission denied" là do `restrictPermissions` của app.
+
 ## 31/12/2026: nắm tay lại là nhả chuột, chạm khẽ cũng nhận
 
 Người dùng bấm "Vừa bị sai" ba lần trong bản ghi 04-27.
@@ -22,16 +112,21 @@ Các cú thêm chưa có nhãn; soi 9 cú thì cú nào cũng có dáng khép v�
 
 **Xem lại khi** bấm nhầm lúc tay để hờ (tăng `SOFT.closed` lên 0,2), hoặc đang kéo mà bị nhả vì ngón co (tăng `FOLDED.ms`). Đo lại: `node tooling/research/cues/stuck.mjs` và `gap.mjs`.
 
-## 31/12/2026: chống khuỷu tay, ngả cẳng tay tới lui để đưa con trỏ lên xuống: chưa đưa vào
+## 31/12/2026: chống khuỷu tay, ngả cẳng tay tới lui để đưa con trỏ lên xuống
 
-Người dùng chống khuỷu lên thành ghế nên không nâng tay được, chỉ ngả cẳng tay: tới trước là xuống, ra sau là lên. Họ làm mẫu 18 giây (04-27, giây 842–860). Trong hình, bàn tay chỉ xê dịch 0,16 lòng bàn tay và **ngược chiều**, còn cỡ tay đổi 1,31 lần.
-Thử cộng cỡ tay (logarit) vào chỗ lên xuống, tự nhận ra ở bước hiệu chỉnh "lên". Bản vá: `tooling/research/depth/lean.patch`.
+Người dùng chống khuỷu lên thành ghế nên không nâng tay được, chỉ ngả cẳng tay: tới trước là xuống, ra sau là lên. Trong hình bàn tay gần như đứng yên, còn cỡ tay đổi 1,3 tới 2,4 lần.
+Nay `pointer/lean.ts` cộng cỡ tay (logarit) vào chỗ lên xuống. Không có công tắc: ở bước "lên" của hiệu chỉnh, cỡ tay đổi lấn át chỗ tay thì lưu `range.lean`. Tầm tay cũ không có số đó nên chạy y như trước.
 
-- Lúc tay yên thì đủ êm: cỡ tay rung 0,7–1,3%; sau vùng chết, con trỏ lắc 0–2 px, như cách cũ. Phải nhân với cỡ tay lúc đặt tay; nhân với cỡ từng khung hình thì cỡ nhảy vì khép ngón biến 12 lần kéo thành 38.
-- Chỗ hỏng: ngả ra sau thì khe ngón trỏ–ngón cái cũng hẹp lại (0,63 còn 0,42) và ngón lệch hướng tới 60°, nên engine tưởng đang bấm và thôi dẫn con trỏ. Lượt ra sau bị khoá, lượt tới trước thì không, nên con trỏ chỉ trôi một chiều: đúng chiều 7/14.
-- Lối ra có vẻ được: lúc ngả thì ngón trỏ vẫn thẳng (0,92), lúc bấm thật thì cong (0,77).
+| Phát lại | đúng chiều, trước | đúng chiều, nay | con trỏ xê dịch lúc tay yên | số cú bấm |
+|---|---|---|---|---|
+| mẫu 11-27, giây 23–48 | 52/62 | 44/48 | 9 còn 2 px | như cũ |
+| mẫu 04-27, giây 842–860 | 6/13 | 14/16 | 3 và 3 px | như cũ |
 
-**Làm tiếp khi** có bản ghi rõ ràng: ngả tới lui mà không bấm, rồi bấm ở cả hai đầu. Đo bằng `compare.mjs`, `fingers.mjs`, `replay.mjs` trong `tooling/research/depth/`.
+- Khép ngón làm cỡ nhảy, nên lúc chạm thì khoá (`LEAN_SLACK.tapping`). Ngả ra sau cũng làm khe trỏ–cái hẹp lại, nên chỉ khoá khi ngón trỏ cong thật (`CURLED_REACH` trong `session.ts`). Chỉ xem khe thì con trỏ trôi một chiều: đúng 7/14.
+- Phải nhân với cỡ tay lúc đặt tay. Nhân với cỡ từng khung hình thì 12 lần kéo thành 38.
+- Hiệu chỉnh: cỡ tay rung cả lúc tay yên. Tính chung với chỗ tay thì ba lần hiệu chỉnh thật từng xong lại kẹt ở bước đầu, nên có ngưỡng riêng `STILL_SIZE`.
+
+**Xem lại khi** đang bấm mà thành kéo (tăng `LEAN_SLACK.pressed`), hoặc nâng tay mà bị nhận là ngả (`leanAt`). Đo lại: `replay.mjs`, `calibrations.mjs`, `fingers.mjs` trong `tooling/research/depth/`.
 
 ## 31/12/2026: con trỏ lại đi qua mọi màn hình
 

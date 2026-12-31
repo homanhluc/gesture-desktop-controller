@@ -24,12 +24,12 @@
 
 | | Do this | Your computer does this |
 |:-:|---|---|
-| <img src="docs/hand-move.svg" width="84" alt="Index finger pointing straight"> | Point your index finger straight, then move your hand | The pointer follows |
+| <img src="docs/hand-move.svg" width="84" alt="Index finger pointing straight"> | Point your index finger straight, then move the finger or wrist | The pointer follows |
 | <img src="docs/hand-index.svg" width="84" alt="Thumb touching index finger"> | Thumb touches index finger | Left click. Twice for a double click, hold and move to drag |
 | <img src="docs/hand-middle.svg" width="84" alt="Thumb touching middle finger"> | Thumb touches middle finger, then lets go | Right click |
 | <img src="docs/hand-scroll.svg" width="84" alt="A fist with the thumb out, with curved arrows around the thumb"> | Make a fist with only your thumb out, pause for a beat, then rock your wrist | Scroll. Thumb up scrolls down, thumb down scrolls up. Rock slowly and the page follows; flick and it glides on. Bringing your thumb back does not move the page. To change direction, pause for half a second |
 | <img src="docs/hand-victory.svg" width="84" alt="V sign with index and middle finger, with a clock"> | Make a V sign: index and middle finger straight and wide apart, hold still for 2 seconds | Close the app you are using, same as Alt+F4 (Cmd+Q on macOS) |
-| <img src="docs/hand-burst.svg" width="84" alt="Open hand with all fingers spread"> | From a pinch or curled fingers, spread your whole hand | Choose an app, same as the Win key (Mission Control on macOS) |
+| <img src="docs/hand-burst.svg" width="84" alt="Thumb, index and middle fingers spread, the other two curled"> | From a resting fist, flick out your thumb, index and middle fingers and keep the other two curled | Choose an app, same as the Win key (Mission Control on macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Loosely closed hand"> | Curl your index finger, make a fist or lower your hand | Nothing. The pointer stays put |
 
 **Resting your chin on your hand does nothing.** The app sees that the hand is touching your face and leaves the mouse alone. Scratching your head is not always recognised.
@@ -105,7 +105,7 @@ It pulls the new code, then installs and builds it. If you changed a file that t
 
 - **Light your hand from the front.** In a dark room most webcams slow down and the pointer gets choppy. Avoid a bright window behind you.
 - **Keep your palm facing the camera** and out of the way of your face.
-- **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds, and your hand then stays inside a small area.
+- **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds. Keep your arm resting and move only your finger and wrist: from then on that much movement covers the whole screen. If you prop your elbow, lean your forearm back for up and forward for down: the app learns that instead.
 - **Hand far away or pointer shaky?** Settings → Camera picture → Sharp asks for a 1920×1080 image. Smooth asks for 60 frames per second, which helps only if your webcam can do it.
 - **Watch the badge next to the pointer.** It shrinks to one small dot while you move, lights up the fingers that click, and shows an arrow while you scroll. You can hide it in Settings.
 

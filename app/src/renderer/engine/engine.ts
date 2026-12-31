@@ -135,9 +135,8 @@ async function start(cameraId: string | null, quality: Quality): Promise<void> {
     } catch (error) {
       if (id !== generation) return;
       closeCamera();
-      const status = error instanceof DOMException ? cameraProblem(error) : 'error';
-      report(status, String(error));
-      if (status === 'denied') return;
+      // Bị chặn cũng thử lại: người dùng vừa cho phép trong cài đặt của hệ thống là camera lên ngay.
+      report(error instanceof DOMException ? cameraProblem(error) : 'error', String(error));
     }
     await new Promise((resolve) => { setTimeout(resolve, RETRY_MS); });
   }

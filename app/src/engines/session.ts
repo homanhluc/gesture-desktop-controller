@@ -8,8 +8,8 @@ import {
   type GestureFrame, type GestureState, type HandSample, type PresenceState, type Sign, type SignState,
 } from './gesture';
 import {
-  DEFAULT_RANGE, evened, handZone, initialCursor, isClosing, layoutSignature, pixelsPerPalm, settle, stepCursor, targetOf, TRAIL_MS, usable,
-  type CursorContext, type CursorState, type Display, type Shift, type Trail,
+  DEFAULT_RANGE, evened, handZone, initialCursor, initialLean, isClosing, isOpening, isReaching, isTapping, layoutSignature, LEAN_HOLD_MS, LEAN_SLACK, settle, stepCursor, stepLean, targetOf, TRAIL_MS, usable,
+  type CursorContext, type CursorState, type Display, type LeanState, type Shift, type Trail,
 } from './pointer';
 
 /** Lệnh gửi cho hệ điều hành, đã tính xong toạ độ vật lý. */
@@ -48,6 +48,7 @@ export interface SessionState {
   signs: SignState;
   interaction: InteractionState;
   cursor: CursorState;
+  lean: LeanState;
   /** Bố cục các màn và màn đang điều khiển: đổi là mọi toạ độ cũ hết đúng. */
   layout: string;
   trail: readonly Trail[];
@@ -80,7 +81,18 @@ export interface SessionResult {
   times: Record<'gesture' | 'pointer' | 'action', number>;
 }
 
-export const initialSession = (): SessionState => ({ presence: initialPresence(), gesture: initialGesture(), signs: initialSigns(), interaction: initialInteraction(), cursor: initialCursor(), layout: '', trail: [], lastPress: null });
+export const initialSession = (): SessionState => ({ presence: initialPresence(), gesture: initialGesture(), signs: initialSigns(), interaction: initialInteraction(), cursor: initialCursor(), lean: initialLean(), layout: '', trail: [], lastPress: null });
+
+/** Ngả tay ra sau thì ngón trỏ trông gần ngón cái hơn mà vẫn thẳng (từ 0,91), còn bấm thì nó cong (khoảng 0,77). */
+const CURLED_REACH = 0.9;
+
+/** Cỡ bàn tay phải đổi bao nhiêu mới là ngả tay, tuỳ ngón đang làm gì. */
+function slackOf({ contact, actedAt }: InteractionState, { touch }: GestureFrame, isFingerClosing: boolean, t: number): number {
+  if (contact?.stage === 'dragging') return LEAN_SLACK.aiming;
+  if (t - actedAt < LEAN_HOLD_MS) return LEAN_SLACK.tapping;
+  if (contact?.stage === 'pressed') return LEAN_SLACK.pressed;
+  return touch !== null || isFingerClosing ? LEAN_SLACK.tapping : LEAN_SLACK.aiming;
+}
 
 const fingerOf = (touch: Touch | null): 0 | 1 => (touch === 'middle' ? 1 : 0);
 
@@ -138,41 +150,52 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const signed = stepSigns(base.signs, frame, sample ? shapeOf(sample, config.hand) : null, known, t);
   const fired = known.find((s) => s.id === signed.fired);
   marks.push(now());
-  const { state: stepped, intents, isFrozen: isHeldStill, follow } = stepInteraction(base.interaction, frame, hand?.center ?? null, ctx.isPaused || !target);
+  const isSeen = hand !== null && frame.state.lastSeen === t;
+  const recent = base.trail.filter((p) => t - p.t <= TRAIL_MS);
+  const lean = isSeen && config.range?.lean ? stepLean(base.lean, hand.palm.y, t, slackOf(base.interaction, frame, isClosing(recent, hand.gaps) && hand.index.reach / hand.index.bones < CURLED_REACH, t)) : base.lean;
+  const lift = hand ? lean.steady * lean.unit * (config.range?.lean ?? 0) : 0;
+  const lifted = (p: Point): Point => ({ x: p.x, y: p.y + lift });
+  const { state: stepped, intents, isFrozen: isHeldStill, follow } = stepInteraction(base.interaction, frame, hand && lifted(hand.center), ctx.isPaused || !target);
   const interaction = signed.held ? { ...stepped, burstFrom: Math.max(stepped.burstFrom, t + AFTER_SIGN_MS) } : stepped;
   const isFrozen = isHeldStill || signed.isFrozen;
   marks.push(now());
 
   const cursorCtx: CursorContext | null = target ? { screen: target.pixels, screens: config.displayId === null ? usable(ctx.displays).map((d) => d.pixels) : [], range: evened(config.range ?? DEFAULT_RANGE, target.pixels), speed: config.speed } : null;
-  const isSeen = hand !== null && frame.state.lastSeen === t;
   // Kéo bắt đầu khi tay đã đi một quãng: nhấn xuống ở chỗ đang ngắm trước, khung hình sau con trỏ mới đi.
   const isPressing = intents.some((i) => i.type === 'press');
-  const recent = base.trail.filter((p) => t - p.t <= TRAIL_MS);
-  // Vừa đi vừa co ngón để bấm thì giữ điểm dẫn, không thì đầu ngón kéo con trỏ tụt xuống. Chưa có điểm dẫn thì phải lấy từ đầu ngón.
-  const isTipLeading = isSeen && frame.state.aiming.isOn && frame.touch === null && (base.cursor.lead === null || !isClosing(recent, hand.gaps));
+  const isDragging = interaction.phase === 'dragging';
+  const finger = isSeen ? { t, gaps: hand.gaps, knuckle: hand.knuckle, center: lifted(hand.center), straight: hand.index.reach / (frame.state.indexLength ?? hand.index.bones) } : null;
   // Mất tay thì giữ nguyên chỗ đặt tay, thấy lại sớm là con trỏ đi tiếp.
-  const cursor = isSeen && cursorCtx ? stepCursor(base.cursor, { t, control: hand.center, tip: isTipLeading ? hand.tip : null, palm: hand.palm, isFrozen: isFrozen || isPressing, follow, isDragging: interaction.phase === 'dragging' }, cursorCtx) : { ...base.cursor, isFrozen: true };
-  const trail = cursor.position && isSeen ? [...recent, { t, at: cursor.position, gaps: hand.gaps }] : hand ? base.trail : [];
+  const cursor = isSeen && finger && cursorCtx ? stepCursor(base.cursor, {
+    t, control: lifted(hand.center), palm: hand.palm, isFrozen: isFrozen || isPressing, isDragging,
+    tip: isDragging ? lifted(hand.pinch) : frame.state.aiming.isOn && frame.touch === null ? lifted(hand.tip) : null,
+    follow: !isDragging && (isTapping(recent, finger) || isReaching(recent, finger)) ? 0 : follow, isOpening: isOpening(recent, finger), toThumb: finger.knuckle.toThumb,
+  }, cursorCtx) : { ...base.cursor, isFrozen: true };
+  const trail = cursor.position && cursor.steady && finger ? [...recent, { ...finger, at: cursor.position, steady: cursor.steady }] : hand ? base.trail : [];
   const shift = cursorCtx && shiftOf(frame, base, intents, cursor.isFrozen);
-  const settled = shift ? settle(trail, t, shift, pixelsPerPalm(cursorCtx!)) : cursor.position;
+  const settled = shift && hand ? settle(trail, t, shift, hand.palm) : undefined;
   const press = intents.find((i) => i.type === 'press' || i.type === 'click');
   // Hệ điều hành chỉ nhận double click khi hai lần bấm gần như trùng chỗ.
-  const aimed = press?.type === 'press' && press.count > 1 && base.lastPress ? base.lastPress : settled;
+  const aimed = press?.type === 'press' && press.count > 1 && base.lastPress ? base.lastPress : (settled?.at ?? cursor.position);
   // Con trỏ có thể vừa sang màn khác, hoặc vừa lùi về màn trước.
   const landed = aimed && (targetOf(ctx.displays, config.displayId, aimed) ?? target);
   const position = aimed && landed ? clampToRect(landed.pixels, aimed) : aimed;
 
-  const next: CursorState = { ...cursor, position };
+  const next: CursorState = { ...cursor, position, held: settled && cursor.held ? { ...cursor.held, at: settled.steady } : cursor.held };
   const previous = base.cursor.position;
   const hasMoved = position !== null && (previous === null || distance(position, previous) >= 0.5);
   const zone = cursorCtx && handZone(next, cursorCtx);
   marks.push(now());
   return {
-    state: { presence, gesture: frame.state, signs: signed.state, interaction, cursor: next, layout, trail, lastPress: press ? position : base.lastPress },
+    state: {
+      presence, gesture: frame.state, signs: signed.state, interaction, cursor: next, lean, layout, lastPress: press ? position : base.lastPress,
+      // Con trỏ vừa được đặt lại chỗ khác: từ giờ lùi về lúc nào trước đó cũng là chỗ này, không phải chỗ ngón đã kéo nó tới.
+      trail: settled && position ? trail.map((p) => ({ ...p, at: position })) : trail,
+    },
     commands: [...dropped, ...(hasMoved ? [{ type: 'move', at: position } as const] : []), ...toCommands(intents), ...(fired ? [{ type: 'keys', keys: fired.keys } as const] : [])],
     view: {
       phase: presence.isAway && !ctx.isPaused ? 'tracking' : interaction.phase, touch: frame.touch, act: fired ? 'sign' : actOf(intents, !base.interaction.swipe?.direction), sign: signed.held, isAway: presence.isAway,
-      scroll: interaction.swipe?.last ?? 0, side: hand?.side ?? (presence.isAway ? hands[0]!.side : null), control: hand && (cursor.steady ?? hand.center), zone,
+      scroll: interaction.swipe?.last ?? 0, side: hand?.side ?? (presence.isAway ? hands[0]!.side : null), control: hand && (cursor.steady ?? lifted(hand.center)), zone,
     },
     times: { gesture: marks[1]! - marks[0]!, action: marks[2]! - marks[1]!, pointer: marks[3]! - marks[2]! },
   };

@@ -156,7 +156,7 @@ describe('giơ chữ V để đóng ứng dụng', () => {
 });
 
 describe('bung tay chọn ứng dụng xong', () => {
-  const opened = () => new Player().to('fist').hold(500).to('palm').hold(400);
+  const opened = () => new Player().to('fist').hold(500).to('burst').hold(400);
 
   it('tay khép lại mà ngón quệt nhau thì không bấm, kể cả giữ lâu', () => {
     expect(types(opened())).toEqual(['apps']);
