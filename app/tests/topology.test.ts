@@ -30,6 +30,9 @@ describe('[C3] màn được điều khiển', () => {
   it('là màn đã chọn; chưa chọn hoặc màn đó đã rút thì là màn chính', () => {
     expect(targetOf(real, 'DP-1')?.id).toBe('DP-1');
     expect(targetOf(real, null)?.id).toBe('eDP-1');
+    expect(targetOf(real, null, { x: 2000, y: 100 })?.id).toBe('DP-1');
+    expect(targetOf(real, null, { x: 2500, y: 2500 })?.id).toBe('eDP-1');
+    expect(targetOf(real, 'eDP-1', { x: 2000, y: 100 })?.id).toBe('eDP-1');
     expect(targetOf(real, 'đã rút')?.id).toBe('eDP-1');
   });
 

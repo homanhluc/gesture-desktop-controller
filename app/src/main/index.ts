@@ -66,7 +66,7 @@ function main(): void {
 
   const buildState = (): AppState => ({
     config, mode: controller.mode, status: controller.status, camera: controller.camera, input: input.state, displays: [...displays],
-    targetId: target()?.id ?? null, shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null, lesson: controller.lesson,
+    targetId: config.displayId === null ? null : (target()?.id ?? null), shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null, lesson: controller.lesson,
   });
   const refresh = () => {
     const state = buildState();

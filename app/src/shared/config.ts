@@ -50,7 +50,7 @@ export const configSchema = z.object({
   language: z.enum(['vi', 'en']).default('vi'),
   hand: z.enum(['left', 'right']).default('right'),
   speed: z.number().min(SPEED.min).max(SPEED.max).default(1),
-  /** Màn được điều khiển, null là màn chính. */
+  /** Màn được điều khiển, null là mọi màn: con trỏ đi qua mép như chuột thật. */
   displayId: z.string().max(200).nullable().default(null),
   /** Camera được dùng, null là camera mặc định của máy. */
   cameraId: z.string().max(200).nullable().default(null),

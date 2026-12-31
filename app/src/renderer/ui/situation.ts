@@ -26,6 +26,7 @@ export function situationOf({ mode, status, camera, input, displays, targetId, l
   if (camera.status !== 'off' && camera.status !== 'running') return say(camera.status === 'denied' ? 'restart' : 'alert', `status.${status}`, `camera.${camera.status}`);
   if (mode === 'sampling') return say('calm', 'title.sampling', 'hint.sampling');
   if (lesson?.type === 'drill') return say('calm', `cue.${lesson.cue}`, lesson.n === 0 ? 'hint.drillStart' : `cue.${lesson.cue}.how`);
-  if (mode !== 'off' && targetId && input.missingDisplays.includes(targetId)) return say('restart', 'status.permissionRequired', 'portal.partial', { name: displays.find((d) => d.id === targetId)?.name ?? targetId });
+  const unshared = input.missingDisplays.find((id) => targetId === null || id === targetId);
+  if (mode !== 'off' && unshared) return say('restart', 'status.permissionRequired', 'portal.partial', { name: displays.find((d) => d.id === unshared)?.name ?? unshared });
   return say('calm', `status.${status}`, `hint.${status}`);
 }

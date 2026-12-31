@@ -1,11 +1,13 @@
 import type { Range } from '../../shared/config';
-import { clamp, clampToRect, type Point, type Rect } from '../../shared/geometry';
+import { clamp, clampToRect, contains, type Point, type Rect } from '../../shared/geometry';
 import { oneEuro, type OneEuroState } from './oneEuro';
 import { fromStandard, REACH, toStandard } from './range';
 
 export interface CursorContext {
   /** Màn đang điều khiển. */
   screen: Rect;
+  /** Mọi màn con trỏ được đi qua. Bỏ trống là chỉ ở trong `screen`. */
+  screens?: readonly Rect[];
   /** Tầm tay phủ vừa màn đó. Vùng tay đi theo chỗ đặt tay, nên tay ở đâu trước camera cũng dùng được. */
   range: Range;
   speed: number;
@@ -47,11 +49,13 @@ export interface CursorState {
   held: { at: Point; since: number } | null;
   /** Tốc độ tay đã làm mượt, theo lòng bàn tay/giây. */
   pace: number;
+  /** Đã đẩy vào mép giáp màn khác bao xa, theo quãng chuẩn. */
+  push: number;
 }
 
 const NOWHERE: Point = { x: 0, y: 0 };
 export const initialCursor = (position: Point | null = null): CursorState => ({
-  t: 0, filter: null, center: null, lead: null, steady: null, palm: null, position, origin: null, landingSince: null, isFrozen: true, held: null, pace: 0,
+  t: 0, filter: null, center: null, lead: null, steady: null, palm: null, position, origin: null, landingSince: null, isFrozen: true, held: null, pace: 0, push: 0,
 });
 
 const FILTER = { cutoffHz: 1, beta: 12 };
@@ -82,10 +86,13 @@ const PRECISION = { slowest: 0.12, fullSpeed: 1 };
 /** Hệ số đi theo tốc độ đã làm mượt: theo tốc độ từng khung hình thì nhiễu của tốc độ bị nhân đôi và con trỏ giật. */
 const PACE_SMOOTHING_S = 0.12;
 /**
- * Con trỏ lệch khỏi chỗ tay đang chỉ thì phần lệch chỉ được trả lúc tay đi nhanh: mỗi trục đi nhanh hơn hoặc chậm hơn tay một chút, sao
- * cho tay tới hết tầm thì con trỏ cũng vừa tới mép. Tay chậm là đang ngắm, lúc đó hướng và quãng phải y như tay.
+ * Con trỏ đi y như tay. Chỉ khi nó còn xa mép hơn hẳn tay (quá `1 + slack` lần) và tay đi nhanh thì trục đó mới đi nhanh hơn, tối đa `fastest` lần:
+ * đặt tay xuống lúc con trỏ ở tận đầu kia thì đưa tay hết tầm vẫn tới mép. Không bao giờ đi chậm hơn tay, và lệch ít thì để yên, vì bù là bẻ hướng.
  */
-const CATCH_UP = { slowest: 0.3, fastest: 2 };
+const CATCH_UP = { slack: 0.5, fastest: 2 };
+
+/** Đẩy quá mép chừng này thì con trỏ mới sang màn bên cạnh: nút và thanh cuộn sát mép vẫn dễ bấm, và lỡ tay không bị lạc màn. */
+const CROSS_PALMS = 0.1;
 
 const add = (a: Point, b: Point, k = 1): Point => ({ x: a.x + b.x * k, y: a.y + b.y * k });
 const subtract = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
@@ -170,11 +177,24 @@ function aim(state: CursorState, m: Motion, ctx: CursorContext): Aim {
 function travel(pace: number, move: number, position: number, target: number, first: number, last: number): number {
   const edge = move > 0 ? last : first;
   const left = Math.abs(edge - (target - move));
-  const catchUp = clamp(Math.abs(edge - position) / Math.max(left, 1), CATCH_UP.slowest, CATCH_UP.fastest);
+  const catchUp = clamp(Math.abs(edge - position) / Math.max(left, 1) - CATCH_UP.slack, 1, CATCH_UP.fastest);
   return move * (1 + (catchUp - 1) * pace * pace);
 }
 
-function followHand(state: CursorState, m: Motion, ctx: CursorContext): Pick<CursorState, 'position' | 'origin' | 'landingSince' | 'held'> {
+/** Con trỏ dừng ở mép màn, hoặc sang màn bên kia mép nếu đã đẩy đủ xa. */
+function land(pushed: number, wanted: Point, { screen, screens = [] }: CursorContext, scale: Point): Pick<CursorState, 'position' | 'push'> {
+  const position = clampToRect(screen, wanted);
+  const beyond = subtract(wanted, position);
+  // Dò thêm một pixel: pixel cuối của màn này còn cách pixel đầu của màn kia đúng một pixel.
+  const probe = add(wanted, { x: Math.sign(beyond.x), y: Math.sign(beyond.y) });
+  const next = contains(screen, probe) ? undefined : screens.find((s) => contains(s, probe));
+  if (!next) return { position, push: 0 };
+  const away = over(beyond, scale);
+  const push = pushed + Math.hypot(away.x, away.y);
+  return push < CROSS_PALMS ? { position, push } : { position: clampToRect(next, wanted), push: 0 };
+}
+
+function followHand(state: CursorState, m: Motion, ctx: CursorContext): Pick<CursorState, 'position' | 'origin' | 'landingSince' | 'held'> & Partial<Pick<CursorState, 'push'>> {
   const { target, ...placed } = aim(state, m, ctx);
   const { scale, home } = placementOf(ctx);
   const position = clampToRect(ctx.screen, state.position ?? home);
@@ -189,7 +209,7 @@ function followHand(state: CursorState, m: Motion, ctx: CursorContext): Pick<Cur
   const full = { x: travel(pace, byHand.x, position.x, target.x, x, x + width - 1), y: travel(pace, byHand.y, position.y, target.y, y, y + height - 1) };
   const share = (PRECISION.slowest + (1 - PRECISION.slowest) * pace) * m.follow;
   const fastest = (MAX_SPEED * m.dt) / Math.max(Math.hypot(full.x, full.y), 1);
-  return { ...placed, position: clampToRect(ctx.screen, add(position, full, Math.min(share, fastest))), held: null };
+  return { ...placed, ...land(state.push, add(position, full, Math.min(share, fastest)), ctx, scale), held: null };
 }
 
 export function stepCursor(state: CursorState, input: CursorInput, ctx: CursorContext): CursorState {

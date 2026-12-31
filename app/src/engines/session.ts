@@ -8,7 +8,7 @@ import {
   type GestureFrame, type GestureState, type HandSample, type PresenceState, type Sign, type SignState,
 } from './gesture';
 import {
-  DEFAULT_RANGE, handZone, initialCursor, isClosing, layoutSignature, pixelsPerPalm, settle, stepCursor, targetOf, TRAIL_MS,
+  DEFAULT_RANGE, evened, handZone, initialCursor, isClosing, layoutSignature, pixelsPerPalm, settle, stepCursor, targetOf, TRAIL_MS, usable,
   type CursorContext, type CursorState, type Display, type Shift, type Trail,
 } from './pointer';
 
@@ -121,8 +121,9 @@ function actOf(intents: readonly Intent[], isScrollStart: boolean): Act | null {
 export function stepSession(state: SessionState, hands: readonly HandSample[], t: number, ctx: SessionContext): SessionResult {
   const now = ctx.now ?? (() => 0);
   const { config } = ctx;
-  const target = targetOf(ctx.displays, config.displayId);
-  const layout = `${layoutSignature(ctx.displays)} > ${target?.id ?? ''}`;
+  const target = targetOf(ctx.displays, config.displayId, state.cursor.position);
+  // Dùng mọi màn thì con trỏ tự sang màn khác, kể cả lúc đang kéo: đó không phải là đổi màn điều khiển.
+  const layout = `${layoutSignature(ctx.displays)} > ${config.displayId === null ? '*' : (target?.id ?? '')}`;
   const isMoved = layout !== state.layout;
   // Bố cục hoặc màn đang điều khiển đổi: nhả nút đang giữ và bỏ mọi thứ tính theo toạ độ cũ.
   const dropped = isMoved ? toCommands(releaseHeld(state.interaction)) : [];
@@ -142,7 +143,7 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const isFrozen = isHeldStill || signed.isFrozen;
   marks.push(now());
 
-  const cursorCtx: CursorContext | null = target ? { screen: target.pixels, range: config.range ?? DEFAULT_RANGE, speed: config.speed } : null;
+  const cursorCtx: CursorContext | null = target ? { screen: target.pixels, screens: config.displayId === null ? usable(ctx.displays).map((d) => d.pixels) : [], range: evened(config.range ?? DEFAULT_RANGE, target.pixels), speed: config.speed } : null;
   const isSeen = hand !== null && frame.state.lastSeen === t;
   // Kéo bắt đầu khi tay đã đi một quãng: nhấn xuống ở chỗ đang ngắm trước, khung hình sau con trỏ mới đi.
   const isPressing = intents.some((i) => i.type === 'press');
@@ -157,7 +158,9 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const press = intents.find((i) => i.type === 'press' || i.type === 'click');
   // Hệ điều hành chỉ nhận double click khi hai lần bấm gần như trùng chỗ.
   const aimed = press?.type === 'press' && press.count > 1 && base.lastPress ? base.lastPress : settled;
-  const position = aimed && target ? clampToRect(target.pixels, aimed) : aimed;
+  // Con trỏ có thể vừa sang màn khác, hoặc vừa lùi về màn trước.
+  const landed = aimed && (targetOf(ctx.displays, config.displayId, aimed) ?? target);
+  const position = aimed && landed ? clampToRect(landed.pixels, aimed) : aimed;
 
   const next: CursorState = { ...cursor, position };
   const previous = base.cursor.position;

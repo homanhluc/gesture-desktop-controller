@@ -1,3 +1,4 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,7 @@ import { createWin32Adapter } from '../src/engines/device/win32';
 import { createX11Adapter } from '../src/engines/device/x11';
 import type { Button } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
-import { LAYOUTS } from './displays';
+import { layout, LAYOUTS } from './displays';
 
 /** Portal giả: cấp quyền ngay, còn mỗi lệnh điều khiển thì chờ tới khi bài kiểm tra cho trả lời. */
 const portal = vi.hoisted(() => ({ sent: [] as string[], replies: [] as ((error?: object) => void)[], sessions: 0 }));
@@ -286,6 +287,26 @@ const openPortal = async (errors: string[] = []) => {
 /** Phím Super bên trái. */
 const SUPER = 0xffeb;
 const ALT = 0xffe9;
+
+describe('lần trước chỉ cho phép một số màn', () => {
+  /** Portal giả luôn chỉ cấp màn ở góc (0, 0), là màn A. */
+  const TWO = layout('A 1920x1200+0+0 primary', 'B 1920x1080+1920+0');
+  const asked = async (saved: string, wanted: string | null) => {
+    const folder = mkdtempSync(join(tmpdir(), 'portal-'));
+    if (saved) writeFileSync(join(folder, 'token'), saved);
+    const before = portal.sessions;
+    await createPortalAdapter(join(folder, 'token'), () => {}).start(TWO, wanted);
+    rmSync(folder, { recursive: true });
+    return portal.sessions - before;
+  };
+
+  it('quyền cũ thiếu màn đang cần thì hỏi lại đúng một lần; không thiếu, hoặc vừa hỏi xong, thì thôi', async () => {
+    expect(await asked('mã cũ', null)).toBe(2);
+    expect(await asked('mã cũ', 'B')).toBe(2);
+    expect(await asked('mã cũ', 'A')).toBe(1);
+    expect(await asked('', null)).toBe(1);
+  });
+});
 
 describe('[E3] thứ tự lệnh qua portal', () => {
   it('[B2] lệnh sau chỉ được gửi khi portal đã nhận xong lệnh trước', async () => {

@@ -30,6 +30,8 @@ export const SCENARIOS = {
     ...tap('touchMiddle'), { ms: 900 },
     ...END,
   ],
+  // Đang kéo thì đưa tay sang phải hẳn, qua mép màn, rồi mới thả.
+  roam: [...enter, ...AIM, { pose: 'touchIndex', ms: 130 }, { ms: 400 }, { x: 0.85, ms: 1100 }, { ms: 400 }, { pose: REST, ms: 130 }, { ms: 900 }, ...END],
   // Giơ ngón cái, lắc cổ tay lên, đưa về, chờ, rồi lắc xuống, đưa về: chỉ hai lần vuốt làm trang chạy.
   scroll: [
     ...enter, ...AIM, ...THUMB,

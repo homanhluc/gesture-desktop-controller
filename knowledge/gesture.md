@@ -24,7 +24,7 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 
 - Mặt mới thấy mà nằm đúng chỗ bàn tay thì không tin, vì model hay tưởng nắm tay gần camera là một khuôn mặt. Hệ quả: bật app lúc **đang** chống cằm thì chưa nhận ra, tới khi tay rời mặt một lần.
 - Nằm nghiêng hay quay ngang thì có thể không thấy mặt: khi đó app cư xử như chưa có phần này.
-- Điều khiển với tay ngay sát mặt thì bị chặn. Đó là chủ ý: thà sót còn hơn nhầm.
+- Người dùng điều khiển với tay ngay **trước** mặt, nên trong hình hai thứ chồng lên nhau. Chỉ cỡ bàn tay phân biệt được, và khoảng cách hẹp: chống cằm 0,30–0,40, điều khiển từ 0,46. Nới `NEAR_CAMERA` là chặn mất cú bấm; gãi đầu thì hai vùng lẫn nhau nên chỉ nhận ra khoảng một nửa.
 
 ## Cử chỉ riêng của người dùng
 

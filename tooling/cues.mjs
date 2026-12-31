@@ -6,7 +6,7 @@ import { scoreCues } from './score/cues.mjs';
 import { loadEngine, readRecordings } from './score/replay.mjs';
 
 const NAMES = { index: 'ngón trỏ chạm', middle: 'ngón giữa chạm', drag: 'kéo', move: 'đưa con trỏ', rest: 'nắm tay nghỉ', chin: 'chống cằm', head: 'gãi đầu' };
-const VERDICTS = ['đúng', 'sót', 'nhầm', 'thừa'];
+const VERDICTS = ['đúng', 'sót', 'nhầm'];
 const engine = await loadEngine(join(import.meta.dirname, '../app/src'));
 const results = scoreCues(engine, await readRecordings(join(import.meta.dirname, 'recordings'), engine.unpackHand, process.argv[2], true));
 if (results.length === 0) {

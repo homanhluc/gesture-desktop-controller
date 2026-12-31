@@ -121,6 +121,26 @@ describe('[C3][C6] màn hình', () => {
     expect(new Set(moves(desk.commands).map((at) => displayAt(REAL, at)?.id))).toEqual(new Set([id]));
   });
 
+  const SIDE = layout('A 1920x1080+0+0 primary', 'B 1920x1080+1920+0');
+  const sweep = (p: Player) => p.to('point').hold(600).move({ x: 0.9, y: 0.5 }, 700).hold(200).to('fist').hold(300).move({ x: 0.5, y: 0.5 }, 400).to('point').hold(600).move({ x: 0.8, y: 0.5 }, 700);
+
+  it('dùng mọi màn: đẩy qua mép là con trỏ sang màn bên cạnh, kéo ngược lại thì về', () => {
+    const desk = new Desk({}, SIDE).play(sweep);
+    expect(displayAt(SIDE, desk.position)?.id).toBe('B');
+    desk.play((p) => p.move({ x: 0.1, y: 0.5 }, 900));
+    expect(displayAt(SIDE, desk.position)?.id).toBe('A');
+    expect(buttons(desk.commands)).toEqual([]);
+  });
+
+  it('đang kéo thì mang luôn sang màn bên cạnh, không nhả giữa chừng', () => {
+    const desk = new Desk({}, SIDE).play((p) => p.to('point').hold(600).move({ x: 0.75, y: 0.5 }, 500).to('pinch', 100).hold(400).move({ x: 0.98, y: 0.5 }, 700).hold(200));
+    expect(displayAt(SIDE, desk.position)?.id).toBe('B');
+    expect(buttons(desk.commands)).toEqual(['left xuống1']);
+    desk.play((p) => p.to('point', 100).hold(300));
+    expect(buttons(desk.commands)).toEqual(['left xuống1', 'left lên']);
+    expect(displayAt(SIDE, desk.position)?.id).toBe('B');
+  });
+
   it('đang kéo mà rút màn: nhả chuột ngay, không kéo tiếp, con trỏ về trong màn còn lại', () => {
     const desk = new Desk({ displayId: 'DP-1' }).play((p) => p.to('point').hold(600).to('pinch').hold(400).move({ x: 0.55, y: 0.5 }, 300));
     expect(displayAt(REAL, desk.position)?.id).toBe('DP-1');

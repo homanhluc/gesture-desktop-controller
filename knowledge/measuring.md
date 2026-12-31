@@ -32,11 +32,13 @@ dòng `mark` ngay sau chuyện vừa xảy ra, nên hãy nhìn vài giây trư�
 
 Bật bằng `./installs/run.sh`, bấm **Ghi bài mẫu** rồi làm theo hình, khoảng một phút một lượt. Mỗi đề ghi thành một dòng `cue`, chuột nghỉ suốt lúc đó. Đây là nguồn duy nhất biết người dùng *định* làm gì, và có cả đề chống cằm, gãi đầu.
 Các bộ chấm khác bỏ qua phần này.
+Người dùng chạm 3–5 lần trong một đề và đổi tay sau đề khoảng 0,9 giây. Vì vậy chỉ chấm **đúng ngón hay không**, không chấm được một cú có bị đếm thành hai không.
 
 ```bash
 node tooling/cues.mjs                                    # engine hiện tại đúng, sót, nhầm bao nhiêu đề
 node tooling/research/sequential/export.mjs              # rồi so luật chạm với hồi quy logistic trên chính các đề đó
 python3 tooling/research/sequential/detect.py --cues
+node tooling/research/cues/look.mjs                      # đề nào cũng sót: tay đã làm gì, có bị coi là đang bận không
 ```
 
 ## Desktop ảo (`npm --prefix tooling run e2e:x11`, `e2e:wayland`)

@@ -34,8 +34,8 @@ export const layoutSignature = (displays: readonly Display[]): string =>
 
 export const displayAt = (displays: readonly Display[], p: Point): Display | undefined => displays.find((d) => contains(d.pixels, p));
 
-/** Màn được điều khiển: màn đã chọn, còn chưa chọn hoặc màn đó đã rút thì là màn chính. */
-export function targetOf(displays: readonly Display[], wanted: string | null): Display | undefined {
+/** Màn được điều khiển: màn đã chọn, hoặc màn có con trỏ (`at`) nếu dùng mọi màn. Không có, hay màn đó đã rút, thì là màn chính. */
+export function targetOf(displays: readonly Display[], wanted: string | null, at: Point | null = null): Display | undefined {
   const all = usable(displays);
-  return all.find((d) => d.id === wanted) ?? all.find((d) => d.isPrimary) ?? all[0];
+  return all.find((d) => d.id === wanted) ?? (wanted === null && at ? displayAt(all, at) : undefined) ?? all.find((d) => d.isPrimary) ?? all[0];
 }

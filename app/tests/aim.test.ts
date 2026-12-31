@@ -30,8 +30,8 @@ describe('con trỏ trong cả phiên', () => {
     for (const { shown, position } of acts) expect(shown && position ? distance(shown, position) : Number(shown !== position)).toBeLessThan(0.5);
   });
 
-  it('con trỏ được vẽ luôn nằm trong màn đang điều khiển', () => {
-    expect(steps.flatMap((s) => s.moves).every((m) => contains(displays[0]!.pixels, m.at))).toBe(true);
+  it('con trỏ được vẽ luôn nằm trong một màn, không rơi vào khoảng trống giữa các màn', () => {
+    expect(steps.flatMap((s) => s.moves).every((m) => displays.some((d) => contains(d.pixels, m.at)))).toBe(true);
   });
 
   it('không thấy tay thì chỉ trả con trỏ về chỗ thật một lần rồi thôi, để người dùng cầm chuột', () => {

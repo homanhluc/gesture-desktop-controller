@@ -32,7 +32,9 @@
 | <img src="docs/hand-burst.svg" width="84" alt="Bàn tay xoè hết các ngón"> | Đang chụm hoặc co ngón thì bung cả bàn tay ra | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Bàn tay nắm hờ"> | Co ngón trỏ, nắm tay hoặc hạ tay | Không gì cả. Con trỏ đứng yên |
 
-**Tay chống cằm hay gãi đầu thì app để yên.** Nó thấy tay đang ở trên đầu nên không coi đó là lệnh.
+**Tay chống cằm thì app để yên.** Nó thấy tay đang chạm mặt nên không coi đó là lệnh. Gãi đầu thì chưa chắc lúc nào cũng nhận ra.
+
+**Nhiều màn hình.** Đẩy con trỏ qua mép là sang màn bên cạnh, kéo cửa sổ theo cũng được. Muốn nó ở yên một màn thì chọn màn đó trong **Cài đặt**.
 
 **Cử chỉ của riêng bạn.** Mở **Cử chỉ riêng**, chọn một việc có sẵn (âm lượng, sao chép, đổi tab, chụp màn hình…) hay một tổ hợp phím, rồi giơ thế tay ba lần. Từ đó giơ yên nửa giây là ra việc đó. Đặt được sáu cái.
 

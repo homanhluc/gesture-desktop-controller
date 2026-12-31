@@ -134,3 +134,21 @@ describe('bấm trúng chỗ đang ngắm', () => {
     expect(pressAt([[100, 0.6], [100, 0.6], [250, 0.5], [400, 0.35], [550, 0.2], [700, 0.15]])).toBe(700);
   });
 });
+
+describe('sang màn bên cạnh', () => {
+  const [left, right] = [{ x: 0, y: 0, width: 1920, height: 1080 }, { x: 1920, y: 0, width: 1920, height: 1080 }];
+  const ctx: CursorContext = { screen: left, screens: [left, right], range: RANGE, speed: 1 };
+  /** Con trỏ ở ngay mép phải, tay đẩy tiếp sang phải `palms` lòng bàn tay: nó đi xa nhất tới đâu. */
+  const push = (palms: number) => Math.max(...run([...hold(at(0.5, 0.5), 20), ...line(at(0.5, 0.5), { x: 0.5 + palms * PALM.x, y: 0.5 }, 6), ...hold({ x: 0.5 + palms * PALM.x, y: 0.5 }, 10)], ctx, initialCursor({ x: 1919, y: 500 })).positions.map((p) => p.x));
+
+  it('đẩy nhẹ vào mép thì vẫn ở pixel cuối, đẩy thêm thì sang', () => {
+    expect(push(0.1)).toBe(1919);
+    expect(push(0.6)).toBeGreaterThanOrEqual(1920);
+  });
+
+  it('bên kia mép không có màn thì đẩy bao nhiêu cũng ở lại', () => {
+    const lower = { ...right, y: 800 };
+    const { state } = run([...hold(at(0.5, 0.5), 20), ...line(at(0.5, 0.5), at(1, 0.5), 10)], { ...ctx, screens: [left, lower] }, initialCursor({ x: 1919, y: 300 }));
+    expect(state.position!.x).toBe(1919);
+  });
+});

@@ -23,8 +23,11 @@ const SAME_HEAD = 0.3;
 const AROUND = { above: 0.75, beside: 0.35, below: 0.3 };
 /** Chừng này đầu ngón nằm trong vùng đầu là tay đang ở trên đầu. */
 const TIPS_ON = 3;
-/** Tay chạm mặt thì lòng bàn tay dài 0,44 tới 0,54 bề rộng khuôn mặt (đo trên ảnh). To hơn mức này là tay đang giơ ra trước, gần camera hơn khoảng một phần bảy. */
-const NEAR_CAMERA = 0.7;
+/**
+ * Lòng bàn tay to hơn chừng này so với bề rộng khuôn mặt là tay đang giơ ra trước mặt, không chạm vào mặt.
+ * Tay người dùng lúc chống cằm là 0,30–0,40, lúc điều khiển ngay trước mặt là 0,46 trở lên. Từng để 0,7 theo ảnh người khác và chặn gần hết cú bấm.
+ */
+const NEAR_CAMERA = 0.45;
 const ON_MS = 100;
 /** Rời đầu rồi tay phải yên lại chừng này mới điều khiển tiếp: đường tay hạ xuống cũng khép mở như ra lệnh. */
 const BACK = { ms: 400, palms: 0.25 };

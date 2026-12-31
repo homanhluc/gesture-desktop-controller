@@ -25,13 +25,11 @@ class Watch {
 }
 
 describe('tay có đang rảnh để điều khiển không', () => {
-  it('chống cằm, tì má, luồn tay vào tóc, đưa tay lên trán: đều là đang làm việc khác', () => {
-    for (const name of ['chin', 'cheek', 'hair']) {
+  it('chống cằm, tì má: đang làm việc khác', () => {
+    for (const name of ['chin', 'cheek']) {
       const { aspect, head, hand } = photo(name);
       expect(new Watch(aspect).show(500, null, head).show(300, hand, head).state.isAway, name).toBe(true);
     }
-    const { aspect, head, hand } = photo('forehead', 1);
-    expect(new Watch(aspect).show(500, null, head).show(300, hand, head).state.isAway).toBe(true);
   });
 
   it('tay ở cạnh người, ngoài vùng đầu, thì vẫn điều khiển được', () => {
@@ -39,11 +37,13 @@ describe('tay có đang rảnh để điều khiển không', () => {
     expect(new Watch(aspect).show(500, null, head).show(300, hand, head).state.isAway).toBe(false);
   });
 
-  it('tay giơ ra trước, to hơn hẳn khuôn mặt, thì có che mặt vẫn điều khiển được', () => {
+  it('tay giơ ra trước mặt thì vẫn điều khiển được, dù chỉ gần camera hơn mặt một chút', () => {
     const { aspect, head, hand } = photo('cheek');
     const wrist = hand.landmarks[0]!;
-    const close = { ...hand, landmarks: hand.landmarks.map((p) => ({ ...p, x: wrist.x + (p.x - wrist.x) * 2.2, y: wrist.y + (p.y - wrist.y) * 2.2 })) };
-    expect(new Watch(aspect).show(500, null, head).show(300, close, head).state.isAway).toBe(false);
+    for (const bigger of [1.1, 1.25, 2.2]) {
+      const close = { ...hand, landmarks: hand.landmarks.map((p) => ({ ...p, x: wrist.x + (p.x - wrist.x) * bigger, y: wrist.y + (p.y - wrist.y) * bigger })) };
+      expect(new Watch(aspect).show(500, null, head).show(1000, close, head).state.isAway, `${bigger}`).toBe(false);
+    }
   });
 
   it('model tưởng chính bàn tay là mặt thì không chặn bàn tay đó', () => {

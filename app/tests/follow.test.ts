@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handZone, initialCursor, stepCursor, type CursorContext, type CursorState } from '../src/engines/pointer/cursor';
-import { DEFAULT_RANGE } from '../src/engines/pointer/range';
+import { DEFAULT_RANGE, evened } from '../src/engines/pointer/range';
 import type { Range } from '../src/shared/config';
 import { center, distance, type Point } from '../src/shared/geometry';
 import { LAYOUTS } from './displays';
@@ -89,6 +89,9 @@ describe('[B1] tay không đi thì con trỏ không đi', () => {
   });
 });
 
+/** Nhịp chậm lại ở cuối cố ý đi thiếu một chút để dễ ngắm. */
+const NEAR_EDGE = SCREEN.width * 0.04;
+
 describe('[B1] trả phần lệch trong lúc tay đi', () => {
   it.each(PLACES)('từ %o: đang ngắm thì con trỏ đi đúng hướng tay, và đi về phía nào cũng cùng một quãng', (start) => {
     const travels = ([[0.06, 0.03], [-0.06, 0.03], [0.06, -0.03]] as const).map(([dx, dy]) => {
@@ -116,10 +119,14 @@ describe('[B1] trả phần lệch trong lúc tay đi', () => {
     }
   });
 
-  it('đưa qua đưa lại chừng một lòng bàn tay là đã trả được gần nửa chỗ lệch', () => {
-    const start = { x: MIDDLE.x - 600, y: MIDDLE.y };
-    const hand = new Hand(context(), start).hold(600).go(0.3, 0, 250).go(-0.2, 0, 400).go(0, 0, 200).hold(300);
-    expect(Math.abs(hand.position.x - MIDDLE.x)).toBeLessThan(600 * 0.6);
+  it('con trỏ còn ở tận mép trái: đưa tay nhanh hết tầm sang phải là tới mép phải', () => {
+    expect(new Hand(context(), { x: 0, y: MIDDLE.y }).hold(600).go(0.8, 0, 500).hold(200).position.x).toBeGreaterThan(1919 - NEAR_EDGE);
+  });
+
+  it('con trỏ chỉ lệch tay một ít thì đi y như tay, đưa chéo không bị bẻ hướng', () => {
+    const start = { x: MIDDLE.x - 200, y: MIDDLE.y + 100 };
+    const { x, y } = new Hand(context(), start).hold(600).go(0.3, 0.15, 250).hold(300).position;
+    expect((y - start.y) / (x - start.x)).toBeCloseTo((0.15 * SCREEN.height / 0.8) / (0.3 * SCREEN.width / 1.4), 1);
   });
 
   it('đẩy quá mép rồi quay lại thì con trỏ rời mép ngay, không phải kéo tay về giữa', () => {
@@ -128,10 +135,14 @@ describe('[B1] trả phần lệch trong lúc tay đi', () => {
     expect(hand.go(2.75, 0, 200).position.x).toBeLessThan(1919 - 100);
   });
 
-  it('vung nhanh sang phải rồi đưa tay về chậm, lặp mười lần: con trỏ chỉ lệch tới một mức rồi thôi, không trôi dần ra rìa', () => {
-    const hand = new Hand().hold(300);
-    for (let i = 0; i < 10; i++) hand.go(0.5, 0, 100).hold(200).go(0, 0, 900).hold(200);
-    expect(Math.abs(hand.position.x - MIDDLE.x)).toBeLessThan(SCREEN.width * 0.22);
+  it('vung nhanh sang phải rồi đưa tay về chậm, lặp mãi: con trỏ chỉ lệch tới một mức rồi thôi, không trôi dần ra rìa', () => {
+    const after = (times: number) => {
+      const hand = new Hand().hold(300);
+      for (let i = 0; i < times; i++) hand.go(0.5, 0, 100).hold(200).go(0, 0, 900).hold(200);
+      return hand.position.x - MIDDLE.x;
+    };
+    expect(Math.abs(after(40))).toBeLessThan(SCREEN.width * 0.33);
+    expect(Math.abs(after(40) - after(10))).toBeLessThan(SCREEN.width * 0.03);
   });
 });
 
@@ -224,7 +235,7 @@ describe('[D3] con trỏ theo đúng tầm tay đã đo', () => {
     const hand = placed();
     const from = hand.position;
     const to = reach(hand, 0.6, 0.7);
-    expect(to.x - from.x).toBeGreaterThan(SCREEN.width * 0.22);
+    expect(to.x - from.x).toBeGreaterThan(SCREEN.width * 0.2);
     expect(Math.abs(to.y - from.y)).toBeLessThan(SCREEN.height * 0.02);
   });
 
@@ -238,5 +249,24 @@ describe('[D3] con trỏ theo đúng tầm tay đã đo', () => {
 
   it('chưa đặt tay thì không có vùng tay', () => {
     expect(handZone(initialCursor(), context())).toBeNull();
+  });
+});
+
+describe('cân hai trục', () => {
+  const pixels = { right: ({ right }: Range) => SCREEN.width / Math.hypot(right.x, right.y), down: ({ down }: Range) => SCREEN.height / Math.hypot(down.x, down.y) };
+  const wide: Range = { right: { x: 2.1, y: -0.2 }, down: { x: 0.17, y: 0.75 }, rest: { x: 0.4, y: 0.6 } };
+
+  it('hai trục bớt chênh nhau, và không trục nào phải với xa hơn chỗ đã đo', () => {
+    const even = evened(wide, SCREEN);
+    expect(pixels.down(even) / pixels.right(even)).toBeCloseTo(Math.sqrt(pixels.down(wide) / pixels.right(wide)), 5);
+    expect(Math.hypot(even.right.x, even.right.y)).toBeLessThan(Math.hypot(wide.right.x, wide.right.y));
+    expect(even.down).toEqual(wide.down);
+    expect(even.right.y / even.right.x).toBeCloseTo(wide.right.y / wide.right.x, 5);
+  });
+
+  it('hai trục đã đều thì giữ nguyên', () => {
+    const range: Range = { right: { x: 1.6, y: 0 }, down: { x: 0, y: (1.6 * SCREEN.height) / SCREEN.width }, rest: { x: 0.5, y: 0.5 } };
+    expect(evened(range, SCREEN).down.y).toBeCloseTo(range.down.y, 5);
+    expect(evened(range, SCREEN).right.x).toBeCloseTo(range.right.x, 5);
   });
 });

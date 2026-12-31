@@ -17,6 +17,8 @@ const [FRAME_MS, INFERENCE_MS, TICK_MS] = [33, 23, 8];
 
 /** Nhìn rồi phản ứng mất `seeMs`. Thời gian một nhịp đo trên tay thật: 0,09 lòng bàn tay mất 236 ms, 0,37 mất 572 ms. Sai số cuối nhịp theo quãng đi. */
 const USER = { seeMs: 170, msPerRoot: 800, shortestMs: 100, along: 0.07, across: 0.035, least: 0.004, calmPx: 4, patienceMs: 250, isHappy: 0.35, learns: 0.2 };
+/** Người hay nghỉ: cứ chừng này đích lại hạ tay xuống, rồi giơ lên ở chỗ tựa cũ trong khi con trỏ vẫn đứng ở đích vừa bấm. */
+const BREAK = { goals: 3, awayMs: 800, readyMs: 500 };
 const [DWELL_MS, GIVE_UP_MS, WARM_UP_MS] = [200, 8000, 1500];
 
 const add = (a, b, k = 1) => ({ x: a.x + b.x * k, y: a.y + b.y * k });
@@ -47,7 +49,10 @@ export function restsOf(runs) {
 }
 
 /** Tay phải đi bao nhiêu lòng bàn tay để con trỏ đi một quãng trên màn, nếu con trỏ bám đúng tầm tay đã đo. */
-const toHand = ({ x, y }) => add({ x: (RANGE.right.x * x) / SCREEN.width, y: (RANGE.right.y * x) / SCREEN.width }, RANGE.down, y / SCREEN.height);
+const toHandBy = ({ right, down }) => ({ x, y }) => add({ x: (right.x * x) / SCREEN.width, y: (right.y * x) / SCREEN.width }, down, y / SCREEN.height);
+/** Người chưa thuộc độ méo của tầm tay: muốn con trỏ đi hướng nào thì đưa tay đúng hướng đó. Quãng thì vẫn quen dần. */
+const PER_PALM = Math.sqrt((SCREEN.width / length(RANGE.right)) * (SCREEN.height / length(RANGE.down)));
+const straight = ({ x, y }) => ({ x: x / PER_PALM, y: y / PER_PALM });
 const eased = (k) => k ** 3 * (10 - 15 * k + 6 * k ** 2);
 
 /** Người dùng quen dần với con trỏ: đưa tay từng cỡ thì con trỏ đi được mấy phần quãng đáng lẽ. Độ lớn của tay chia theo bậc gấp đôi. */
@@ -60,7 +65,8 @@ class Feel {
 }
 
 /** Một người ngồi bấm lần lượt các đích với một đoạn tay yên. Trả về kết quả từng đích. */
-function sit({ play, Glide }, rest, goals, seed) {
+function sit({ play, Glide }, rest, goals, seed, handFor, isResting) {
+  let awayFrom = -Infinity;
   const [{ next, normal }, feel, painted, results] = [dice(seed), new Feel(), [], []];
   let [hand, stroke, ended, goal, trip] = [{ x: 0, y: 0 }, null, 0, null, null];
   let line = null;
@@ -78,7 +84,7 @@ function sit({ play, Glide }, rest, goals, seed) {
   /** Nhìn chỗ con trỏ rồi đưa tay một nhịp về phía đích. */
   const plan = (t, seen) => {
     if (stroke) { const moved = add(seen, stroke.seen, -1); const want = add(stroke.goal, stroke.seen, -1); feel.learn(stroke.length, (moved.x * want.x + moved.y * want.y) / (length(want) ** 2) / stroke.scale); }
-    const ideal = toHand(add(goal, seen, -1));
+    const ideal = handFor(add(goal, seen, -1));
     const scale = feel.stretch(length(ideal));
     const size = length(ideal) * scale;
     const [u, off] = [{ x: ideal.x / length(ideal), y: ideal.y / length(ideal) }, [USER.along, USER.across].map((k) => normal() * (USER.least + k * size))];
@@ -88,7 +94,7 @@ function sit({ play, Glide }, rest, goals, seed) {
   };
   const live = (t) => {
     const cursor = painted.at(-1);
-    if (!cursor || t < WARM_UP_MS || results.length === goals.length) return;
+    if (!cursor || t < WARM_UP_MS || results.length === goals.length || t < awayFrom + BREAK.awayMs + BREAK.readyMs) return;
     if (!goal) { goal = aimAt(cursor); trip = { start: t, from: cursor, strokes: 0, path: 0, last: cursor, inside: null }; stroke = null; ended = t; }
     if (stroke && t < stroke.start + stroke.ms) hand = add(stroke.from, stroke.by, eased((t - stroke.start) / stroke.ms)); else if (stroke && !stroke.isDone) { hand = add(stroke.from, stroke.by); stroke.isDone = true; ended = t; }
     trip.path += flat(cursor, trip.last);
@@ -99,6 +105,7 @@ function sit({ play, Glide }, rest, goals, seed) {
     if (isWon || t - trip.start > GIVE_UP_MS) {
       results.push({ size: goal.size, far: goal.far, ms: (isWon ? trip.inside : t) - trip.start, isWon, fixes: trip.strokes - 1, detour: trip.path / flat(trip.from, goal), hand: length(hand) });
       goal = null;
+      if (isResting && results.length % BREAK.goals === 0) [awayFrom, hand] = [t, { x: 0, y: 0 }];
       return;
     }
     const [seen, before] = [seenAt(t - USER.seeMs), seenAt(t - USER.seeMs - 50)];
@@ -109,6 +116,7 @@ function sit({ play, Glide }, rest, goals, seed) {
   };
   const loop = rest.hands.length * 2 - 2;
   const frameAt = (n) => {
+    if (n * FRAME_MS < awayFrom + BREAK.awayMs) return { t: n * FRAME_MS, hands: [], aspect: rest.aspect, displays: DISPLAYS, side: rest.side, range: RANGE };
     const k = n % loop;
     const base = rest.hands[k < rest.hands.length ? k : loop - k];
     const shift = { x: 0.5 * rest.aspect + hand.x * rest.palm - rest.at.x, y: 0.5 + hand.y * rest.palm - rest.at.y };
@@ -133,14 +141,22 @@ function sit({ play, Glide }, rest, goals, seed) {
   return results;
 }
 
+/** Có đoạn tay yên mà engine không coi là thế chỉ: con trỏ không đi, người mô phỏng cứ đưa tay ra xa mãi. Đó không phải chuyện ngắm khó hay dễ. */
+const LED_SHARE = 0.95;
+const isLed = ({ play }, rest) => {
+  const loop = [...rest.hands, ...rest.hands.toReversed(), ...rest.hands];
+  const steps = play(loop.map((hand, n) => ({ t: n * FRAME_MS, hands: [hand], aspect: rest.aspect, displays: DISPLAYS, side: rest.side, range: RANGE }))).filter((s) => s.t >= WARM_UP_MS);
+  return steps.filter((s) => s.phase === 'move').length >= LED_SHARE * steps.length;
+};
+
 const ROUNDS = 2;
 /** Mỗi đoạn tay yên là một lượt ngồi: mọi cỡ đích và quãng, xáo trộn như nhau cho mọi bản engine. Vài đích đầu là lúc làm quen, không tính. */
-export function measureAiming(engine, rests, limit = 40) {
+export function measureAiming(engine, rests, limit = 40, isStraight = false, isResting = false) {
   const practice = 8;
-  return rests.slice(0, limit).flatMap((rest, i) => {
+  return rests.filter((rest) => isLed(engine, rest)).slice(0, limit).flatMap((rest, i) => {
     const { next } = dice(i + 1);
     const goals = Array.from({ length: ROUNDS }, () => SIZES.flatMap((size) => LENGTHS.map((far) => [size, far]))).flat().map((g) => [next(), g]).sort((a, b) => a[0] - b[0]).map(([, g]) => g);
-    return sit(engine, rest, [...goals.slice(0, practice), ...goals], i + 100).slice(practice);
+    return sit(engine, rest, [...goals.slice(0, practice), ...goals], i + 100, isStraight ? straight : toHandBy(engine.evened?.(RANGE, SCREEN) ?? RANGE), isResting).slice(practice);
   });
 }
 
@@ -155,8 +171,9 @@ if (process.argv[1] === import.meta.filename) {
   const HERE = import.meta.dirname;
   const sources = process.argv.length > 2 ? process.argv.slice(2).map((p) => resolve(p)) : [join(HERE, '../.cache/score-base'), join(HERE, '../../app/src')];
   for (const src of sources) {
-    const engine = { ...(await loadEngine(src)), Glide: (await loadModule(src, 'engines/device/glide.ts')).Glide };
+    const engine = { ...(await loadEngine(src)), Glide: (await loadModule(src, 'engines/device/glide.ts')).Glide, evened: (await loadModule(src, 'engines/pointer/range.ts')).evened };
     const rests = restsOf(await readRecordings(join(HERE, '../recordings'), engine.unpackHand, SINCE));
-    console.log(`\n${src}\n              ms p50/p90    tb  chỉnh  vòng  bỏ  tay   (${Math.min(40, rests.length)} lượt)\n${summary(measureAiming(engine, rests))}`);
+    console.log(`\n${src}\n              ms p50/p90    tb  chỉnh  vòng  bỏ  tay   (${Math.min(40, rests.length)} lượt)`);
+    for (const [name, isStraight] of [['người đã thuộc độ méo của tầm tay', false], ['người đưa tay thẳng về phía đích', true]]) console.log(`${name}\n${summary(measureAiming(engine, rests, 40, isStraight))}`);
   }
 }

@@ -75,6 +75,7 @@
   "settings.shown": "Show",
   "settings.hidden": "Hide",
   "settings.display": "Display",
+  "settings.allDisplays": "All displays",
   "settings.primary": "Main ({name})",
   "settings.camera": "Camera",
   "settings.anyCamera": "Automatic",

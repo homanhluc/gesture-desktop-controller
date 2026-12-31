@@ -92,7 +92,7 @@ const STILL_PALMS = 0.12;
  * Đổi chiều thì phải dừng ngón `turnMs` (chậm hơn `still` lòng bàn tay mỗi giây). Trong bản ghi thật, ngón được đưa về
  * trong vòng 480 ms sau cú vuốt, còn trước cú vuốt mới thì tay nghỉ lâu hơn. Tay giơ yên vẫn trôi chậm, nên lúc chưa vuốt thì chỗ bắt đầu trôi theo tay trong chừng `driftS`.
  */
-const SWIPE = { armMs: 200, settleMs: 120, still: 0.2, start: 0.12, driftS: 1, back: 0.1, again: 0.06, turnMs: 450, notchesPerPalm: 12, smoothingS: 0.05 };
+const SWIPE = { armMs: 100, settleMs: 60, still: 0.2, start: 0.12, driftS: 1, back: 0.1, again: 0.06, turnMs: 450, notchesPerPalm: 12, smoothingS: 0.05 };
 /** Vuốt nhanh hơn `palmsPerSecond` thì trang bắt đà, càng nhanh đà càng lớn: ngón chậm lại mà trang vẫn trôi và chậm dần, còn dưới `slowest` nấc mỗi giây thì dừng. */
 const COAST = { palmsPerSecond: 1.5, fastest: 25, fadeS: 0.35, slowest: 2 };
 /** Hai khung hình cách nhau lâu hơn mức này thì chỉ tính chừng này, để trang không nhảy vọt khi máy khựng. */

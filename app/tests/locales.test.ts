@@ -63,6 +63,8 @@ describe('[U1] lời văn', () => {
     expect(situationOf(facts({ mode: 'off', status: 'error', input: input('portal.denied') })).hint[0]).toBe('portal.denied');
     expect(situationOf(facts({ status: 'error', input: input('Error: abc') })).hint).toEqual(['input.failed', { detail: 'Error: abc' }]);
     expect(situationOf(facts({ input: input(null, ['laptop']) })).hint).toEqual(['portal.partial', { name: 'laptop' }]);
+    expect(situationOf(facts({ input: input(null, ['desk']) })).hint).not.toContain('portal.partial');
+    expect(situationOf(facts({ targetId: null, input: input(null, ['desk']) })).hint).toEqual(['portal.partial', { name: 'desk' }]);
     expect(situationOf(facts({ input: input(null, ['desk']) })).hint[0]).toBe('hint.active');
   });
 });

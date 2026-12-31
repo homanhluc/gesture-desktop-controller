@@ -1,15 +1,15 @@
 # pointer: chỗ bàn tay ra chỗ con trỏ
 
-Con trỏ đi theo đầu ngón trỏ khi ngón duỗi thẳng, trong một vùng phủ vừa màn đang điều khiển. Điểm dẫn là tâm bàn tay cộng đoạn `lead`; đoạn này chỉ trượt ra đầu ngón trong lúc tay
+Con trỏ đi theo đầu ngón trỏ khi ngón duỗi thẳng, trong một vùng phủ vừa màn đang có con trỏ. Mặc định nó đi qua mọi màn: đẩy quá mép `CROSS_PALMS` thì sang màn bên cạnh. Điểm dẫn là tâm bàn tay cộng đoạn `lead`; đoạn này chỉ trượt ra đầu ngón trong lúc tay
 đi (`LEAD_PALMS`), nên ngón run hay co lại để bấm không kéo con trỏ. Vừa đi vừa co ngón để bấm thì đoạn này đứng yên (`isClosing`). Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để
 tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" (`REACH`): đổi tầm tay chỉ đổi phép quy về quãng chuẩn trong `range.ts`.
 
 ## Ba lời hứa
 
-1. **Tay không đi thì con trỏ không đi.** Giơ tay lên, mở nắm tay, đặt tay chỗ khác: con trỏ ở yên. Phần lệch giữa chỗ nó đứng với chỗ tay đang chỉ chỉ được trả
-   lúc tay đi nhanh (`CATCH_UP`), sao cho tay tới hết tầm là con trỏ cũng tới mép. Tay chậm là đang ngắm: hai trục chung một hệ số, đi đúng hướng tay.
+1. **Tay không đi thì con trỏ không đi.** Giơ tay lên, mở nắm tay, đặt tay chỗ khác: con trỏ ở yên. Tay đi thì con trỏ đi
+   y như tay. Chỉ khi nó còn xa mép hơn hẳn tay và tay đi nhanh thì mới đi nhanh hơn (`CATCH_UP`), để đưa tay hết tầm là tới mép.
 2. **Bấm là trúng chỗ đang ngắm.** Chạm rồi thì lùi về chỗ trước lúc ngón khép (`settle.ts`). Nhả rồi thì con trỏ còn ở đó cho tới khi tay đi hẳn (`HOLD`).
-3. **Tới mép thì chạm đúng pixel cuối**, vì góc nóng và thanh ẩn nằm ở đó. Tay đi quá tầm thì kéo cả vùng theo, nên quay lại là con trỏ rời mép ngay.
+3. **Tới mép thì chạm đúng pixel cuối**, vì góc nóng và thanh ẩn nằm ở đó, kể cả mép giáp màn khác. Tay đi quá tầm thì kéo cả vùng theo, nên quay lại là con trỏ rời mép ngay.
 
 ## Đường đi của một khung hình
 
@@ -27,6 +27,8 @@ tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" 
 | bấm lệch | `NOISE` và `MAX_REWIND` trong `settle.ts` |
 | vừa di vừa bấm thì con trỏ tụt xuống | `CLOSING_PALMS` trong `settle.ts` |
 | trôi sau khi bấm, hoặc ngược lại là dính sau khi bấm | `HOLD` trong `cursor.ts` |
+| con trỏ đi chệch hướng tay, dọc nhạy hơn ngang | `EVENNESS` trong `range.ts` |
+| lỡ sang màn khác, hoặc phải đẩy mạnh mới sang | `CROSS_PALMS` trong `cursor.ts` |
 | phải với tay, mỏi cổ tay | hiệu chỉnh tầm tay trước, rồi mới tới `range.ts`, `PRECISION`, `EASE` trong `calibration.ts` |
 | sau khi nghỉ con trỏ chạy nhanh hay chậm bất thường | `CATCH_UP`, `LANDING` trong `cursor.ts` |
 
@@ -34,6 +36,8 @@ tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" 
 
 - `node tooling/score/aiming.mjs [app/src cần chấm ...]`: một người dùng mô phỏng nhìn con trỏ trễ 170 ms rồi chỉnh tay tới đích, trên nhiễu của tay thật lúc giữ yên. Dùng số
   này để **chọn**. Đổi mẫu ngẫu nhiên thì trung bình xê dịch chừng 2–4%, nên hơn kém nhau dưới mức đó thì coi như bằng. Chỉ để so các bản, không phải thời gian của người thật.
+- `node tooling/research/feel/compare.mjs <mốc/app/src> <app/src>`: cũng người mô phỏng đó nhưng so theo cặp và có khoảng tin 95%. **Dùng cái này để kết luận hơn kém**, có cả người hay hạ tay nghỉ.
+- `node tooling/research/feel/feel.mjs [app/src ...]`: con trỏ đi có giống tay không: lệch hướng, dọc so với ngang, đi rồi về.
 - `node tooling/score/pointer.mjs [app/src cần chấm ...]`: phát lại bản ghi, dùng làm **hàng rào**. Nó từng khen một bản làm ngắm đích nhỏ kém đi, nên đừng chọn chỉ theo nó.
 
 - "Lắc" ở mức 95% vẫn cao vì trong nửa giây đó tay thật có xê dịch tới 0,05 lòng bàn tay, tức khoảng 70 px. Nhìn số giữa.

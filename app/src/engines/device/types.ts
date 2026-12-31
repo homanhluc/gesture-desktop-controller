@@ -14,8 +14,8 @@ export class InputError extends Error {
 /** Phần riêng của từng hệ điều hành. Không giữ trạng thái nút: InputController lo việc đó. */
 export interface InputAdapter {
   readonly backend: Exclude<InputState['backend'], 'none'>;
-  /** Kiểm tra quyền và mở kết nối. Ném InputError nếu không điều khiển được. */
-  start(displays: readonly Display[]): Promise<void>;
+  /** Kiểm tra quyền và mở kết nối. Ném InputError nếu không điều khiển được. `wanted` là màn duy nhất cần điều khiển, null là mọi màn. */
+  start(displays: readonly Display[], wanted?: string | null): Promise<void>;
   stop(): Promise<void>;
   /** Vị trí con trỏ thật, null nếu nền tảng không cho đọc. */
   position(): Point | null;

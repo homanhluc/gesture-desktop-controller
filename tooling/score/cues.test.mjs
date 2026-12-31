@@ -9,11 +9,12 @@ import { loadEngine, loadModule, readActs, readRecordings } from './replay.mjs';
 
 const APP = join(import.meta.dirname, '../../app/src');
 
-test('chấm một đề: đúng, sót, nhầm, thừa', () => {
+test('chấm một đề: đúng, sót, nhầm', () => {
   assert.equal(verdictOf('index', ['left']), 'đúng');
   assert.equal(verdictOf('index', []), 'sót');
   assert.equal(verdictOf('index', ['right']), 'nhầm');
-  assert.equal(verdictOf('index', ['left', 'left']), 'thừa');
+  assert.equal(verdictOf('index', ['left', 'double', 'left']), 'đúng');
+  assert.equal(verdictOf('index', ['left', 'right']), 'nhầm');
   assert.equal(verdictOf('rest', []), 'đúng');
   assert.equal(verdictOf('chin', ['apps']), 'nhầm');
 });
@@ -29,8 +30,8 @@ test('đọc bản ghi có đề rồi chấm bằng engine thật', async () =>
     const { frames } = scene(touch);
     const from = t;
     entries.push({ type: 'cue', at: t, cue, t: from, ms: frames.at(-1).t + 300 });
-    for (const f of frames) entries.push({ type: 'frame', at: (t = from + 200 + f.t), t, aspect: f.aspect, inferenceMs: 10, hands: f.hands.map(packHand) });
-    for (let n = 0; n < 15; n++) entries.push({ type: 'frame', at: (t += 33), t, aspect: 16 / 9, inferenceMs: 10, hands: [] });
+    for (const f of frames) entries.push({ type: 'frame', at: (t = from + 900 + f.t), t, aspect: f.aspect, inferenceMs: 10, hands: f.hands.map(packHand) });
+    for (let n = 0; n < 36; n++) entries.push({ type: 'frame', at: (t += 33), t, aspect: 16 / 9, inferenceMs: 10, hands: [] });
   }
   const folder = mkdtempSync(join(tmpdir(), 'cues-'));
   writeFileSync(join(folder, '2026-12-31T00-00-00.jsonl.gz'), gzipSync(entries.map((e) => JSON.stringify(e)).join('\n')));

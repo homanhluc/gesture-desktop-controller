@@ -269,13 +269,13 @@ export const CASES = [
       const low = await ui.evaluate(() => [...document.querySelectorAll('select:open option')].filter((o) => { const r = o.getBoundingClientRect(); return r.height < 44 || r.bottom > innerHeight || r.right > innerWidth || r.top < 0; }).map((o) => o.textContent));
       check('hàng nào trong danh sách cũng dễ bấm và nằm trong cửa sổ', low.length === 0, low);
       await shot('settings-list');
-      await ui.locator('select:open option').nth(1).click();
+      await ui.locator('select:open option').nth(2).click();
       await pause(ui);
       check('chọn màn khác thì lưu id của màn đó', saved().displayId === 'desk', saved().displayId);
       await displays.click();
       await ui.locator('select:open option').first().click();
       await pause(ui);
-      check('chọn màn chính thì lưu null, để đổi màn chính là đi theo', saved().displayId === null, saved().displayId);
+      check('chọn tất cả màn hình thì lưu null', saved().displayId === null, saved().displayId);
       await config({ cameraId: '2', range: { right: { x: 2, y: 0 }, down: { x: 0, y: 1.4 }, rest: { x: 0.5, y: 0.5 } } });
       for (const size of SIZES) for (const language of LANGUAGES) {
         await stub('resize', ...size);

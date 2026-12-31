@@ -209,28 +209,25 @@ def on_cues():
     by_rule = lambda s: np.flatnonzero(s['x'][:, NEW])
     wrong = lambda run: sum(judge(list(run(s)), s)[2] for s in train)
     level = pick(np.linspace(-1, 7.9, 24), lambda l: wrong(lambda s: by_model(s, l)), wrong(by_rule))
-    # Mỗi đề: trong khoảng của nó có mấy cú chạm. Đề chạm thì đúng một là bắt được, đề nghỉ thì có cú nào là nhầm.
+    # Người ta chạm nhiều lần trong một đề. Đề cho biết lúc đó họ cố ý chạm, nên cú khép nào trong đề chạm cũng phải bắt được, kể cả cú mập mờ.
+    # Báo mà không có cú khép nào, hoặc báo trong đề không chạm, là nhầm.
     def tally(run):
         hits, false = [], 0
-        for d in cues_by_drill(test):
-            for c in d['cues']:
-                n = sum(int(((s['t'][run(s)] >= c['from']) & (s['t'][run(s)] <= c['to'])).sum()) for s in d['segs'])
-                if c['isTouch']: hits.append(n == 1); false += max(0, n - 1)
-                else: false += n
+        for s in test:
+            t, events = s['t'], list(run(s))
+            for c in s['cues']:
+                inside = lambda i: c['from'] <= t[i] <= c['to']
+                if not c['isTouch']: false += sum(inside(e) for e in events); continue
+                delays, _, _ = judge(events, {'t': t, 'c': [(a, b, True) for a, b, _ in s['c'] if inside(a)]})
+                hits += [not np.isnan(d) for d in delays]
+                false += sum(inside(e) and not any(t[a] - NEAR_BEFORE <= t[e] <= t[b] + NEAR_AFTER for a, b, _ in s['c']) for e in events)
         return np.array(hits, float), false
     (rule, rule_false), (model, model_false) = tally(by_rule), tally(lambda s: by_model(s, level))
     gain = 100 * (model.mean() - rule.mean())
-    print(f'{len(rule)} đề chạm. Luật: đúng {100 * rule.mean():.1f}%, {rule_false} cú thừa hoặc nhầm. Hồi quy: đúng {100 * model.mean():.1f}%, {model_false} cú thừa hoặc nhầm.')
+    print(f'{len(rule)} cú khép ngón trong các đề chạm. Luật: bắt {100 * rule.mean():.1f}%, {rule_false} cú nhầm. Hồi quy: bắt {100 * model.mean():.1f}%, {model_false} cú nhầm.')
     diffs = [100 * (model[i].mean() - rule[i].mean()) for i in np.random.default_rng(0).integers(0, len(rule), (2000, len(rule)))]
     print(f'Hơn {gain:+.1f} điểm, khoảng 95% {np.percentile(diffs, 2.5):+.1f} tới {np.percentile(diffs, 97.5):+.1f}.')
     print('Đáng đổi sang hồi quy.' if gain >= WORTH and model_false <= rule_false and np.percentile(diffs, 2.5) > 0 else f'Giữ luật: chưa hơn rõ {WORTH} điểm mà không nhầm thêm.')
-
-
-def cues_by_drill(segs):
-    """Một lượt ra đề có thể bị cắt thành nhiều đoạn do mất tay; các đoạn đó dùng chung một danh sách đề."""
-    out = {}
-    for s in segs: out.setdefault(id(s['cues']), {'cues': s['cues'], 'segs': []})['segs'].append(s)
-    return out.values()
 
 
 if __name__ == '__main__': on_cues() if '--cues' in sys.argv else main()

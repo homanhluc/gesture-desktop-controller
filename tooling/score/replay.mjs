@@ -22,9 +22,11 @@ const PALM_RANGE_VERSION = 3;
 export const loadModule = async (src, path) => (await runnerImport(join(src, path), { configFile: false, logLevel: 'error', resolve: { alias: { zod: join(LIBRARIES, 'zod/index.js') } } })).module;
 
 const now = () => performance.now();
+/** Chỉ chấm trên màn chính, vì lúc ghi con trỏ không sang được màn khác: tay cứ đẩy thoải mái vào mép. */
+export const mainOf = (displays) => (displays.find((d) => d.isPrimary) ?? displays[0])?.id ?? null;
 /** Bản có nhiều chế độ (trước cấu hình bản 6) chạy bằng chế độ mặc định, kiểu chạm ngón cái. */
 async function contextOf(src) {
-  if (!existsSync(join(src, 'shared/defaults.ts'))) return ({ side, range, displays, aspect, head }) => ({ config: { hand: side, speed: 1, displayId: null, range }, displays, aspect, head, isPaused: false, now });
+  if (!existsSync(join(src, 'shared/defaults.ts'))) return ({ side, range, displays, aspect, head }) => ({ config: { hand: side, speed: 1, displayId: mainOf(displays), range }, displays, aspect, head, isPaused: false, now });
   const { createProfiles } = await loadModule(src, 'shared/defaults.ts');
   const profile = { ...createProfiles()[0], fingers: 'touch' };
   return ({ side, range, displays, aspect }) => ({ profile, displays, calibrations: range ? [{ point: 'palm', ...range }] : [], displaySensitivity: {}, hand: side, cameraId: '', aspect, isPaused: false, now });

@@ -58,7 +58,7 @@ export interface AppState {
   camera: CameraState;
   input: InputState;
   displays: Display[];
-  /** Màn đang được điều khiển. */
+  /** Màn duy nhất được điều khiển, null là mọi màn. */
   targetId: string | null;
   shortcuts: Record<ShortcutName, ShortcutStatus>;
   platform: PlatformInfo;

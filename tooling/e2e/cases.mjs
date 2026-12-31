@@ -336,16 +336,51 @@ export const CASES = [
       check('lưu tầm tay', config.range !== null, JSON.stringify(config.range));
       check('về như trước khi đo: app tắt, camera tắt', mode === 'off' && (await until(async () => (await desk.state()).camera.status === 'off', 2000)));
       check('lúc đo chuột không nhúc nhích', target.events.length === 0, target.events.map((e) => e.type).join(' '));
-      // Diễn lại đúng các động tác vừa đo, lần này để dẫn con trỏ thật.
+      // Diễn lại đúng các động tác vừa đo, lần này để dẫn con trỏ thật. Chọn hẳn một màn để nó dừng ở mép chứ không sang màn khác.
+      const { displays: [screen] } = await desk.state();
+      await desk.configure({ displayId: screen.id });
       await start(desk);
       await sleep(lengthOf('calibrate') + TAIL_MS);
-      const { displays: [screen] } = await desk.state();
       const { x, y, width, height } = screen.pixels;
       // Cửa sổ đích không phủ kín màn nên có mép nó không thấy: hỏi thẳng app con trỏ đã ở đâu.
       const cursors = (await desk.lives()).flatMap((l) => (l.phase === 'move' && l.cursor ? [l.cursor] : []));
       const [xs, ys] = ['x', 'y'].map((axis) => cursors.map((c) => c[axis]));
       const reached = [Math.min(...xs) - x, x + width - 1 - Math.max(...xs), Math.min(...ys) - y, y + height - 1 - Math.max(...ys)];
       check('con trỏ tới mép trái, phải, trên, dưới', reached.every((gap) => Math.abs(gap) <= 1), `còn cách ${reached.map((gap) => gap.toFixed(0)).join(', ')} px`);
+    },
+  },
+  {
+    name: 'roam', title: '[C3] dùng mọi màn: đang kéo mà đẩy qua mép thì mang sang màn bên cạnh, tới đó mới nhả', video: 'roam',
+    async run({ desk, target, check }) {
+      await start(desk);
+      await sleep(lengthOf('roam') + TAIL_MS);
+      const { displays, config } = await desk.state();
+      check('mặc định là mọi màn', config.displayId === null, config.displayId);
+      const cursors = (await desk.lives()).flatMap((l) => (l.cursor ? [l.cursor] : []));
+      const on = (p) => displays.find(({ pixels: d }) => p.x >= d.x && p.y >= d.y && p.x < d.x + d.width && p.y < d.y + d.height);
+      const visited = cursors.map((p) => on(p)?.id).filter((id, i, all) => id !== all[i - 1]);
+      check('con trỏ đi từ màn này sang màn khác', new Set(visited).size > 1 && !visited.includes(undefined), visited.join(' → '));
+      check('nhấn một lần và nhả một lần', clicks(target) === 'press1 release1', clicks(target));
+      // Wayland chỉ cho ứng dụng biết toạ độ trong cửa sổ của nó.
+      if (process.env.GDC_RIG === 'x11') check('hệ điều hành nhả chuột ở màn khác màn đã nhấn', on(target.of('press')[0])?.id !== on(target.of('release')[0])?.id, JSON.stringify(target.of('press', 'release').map((e) => [e.x, e.y])));
+    },
+  },
+  {
+    name: 'partial', rig: 'wayland', title: '[C3] lần trước chỉ cho phép một màn: bật lại thì hệ thống hỏi lại, chọn đủ là hết báo thiếu', video: 'basics',
+    async run({ desk, check }) {
+      const grant = async (monitors) => {
+        const isStarted = desk.control('start');
+        isStarted.catch(() => undefined);
+        await consent(monitors);
+        await isStarted;
+        return (await desk.state()).input.missingDisplays.length;
+      };
+      check('lần đầu chọn một màn thì báo thiếu hai màn', (await grant(1)) === 2);
+      await desk.control('stop');
+      check('bật lại có hộp thoại, chọn đủ thì không thiếu màn nào', (await grant()) === 0);
+      await desk.control('stop');
+      await desk.control('start');
+      check('từ đó bật lại không bị hỏi nữa', (await desk.state()).input.missingDisplays.length === 0);
     },
   },
   {

@@ -18,6 +18,7 @@ export class InputController {
   private held: readonly Button[] = [];
   private at: Point | null = null;
   private displays: readonly Display[] = [];
+  private wanted: string | null = null;
   private starting: Promise<boolean> | null = null;
   private readonly glide = new Glide((p) => this.moveTo(p), () => this.position());
   private readonly flow = new Flow((notches) => this.attempt((adapter) => adapter.scroll(notches)));
@@ -46,8 +47,8 @@ export class InputController {
   get lastSent(): Point | null { return this.at; }
 
   /** Trả về true nếu điều khiển được ngay. Trên Wayland có thể phải chờ người dùng đồng ý trong hộp thoại. */
-  async start(displays: readonly Display[]): Promise<boolean> {
-    this.displays = displays;
+  async start(displays: readonly Display[], wanted: string | null = null): Promise<boolean> {
+    [this.displays, this.wanted] = [displays, wanted];
     if (!this.adapter) return false;
     if (this.isReady) return true;
     // Bấm Bật thêm lần nữa khi hộp thoại đang mở thì chờ chung một lần xin, không mở hộp thoại thứ hai.
@@ -63,9 +64,9 @@ export class InputController {
   }
 
   /** Màn hình đổi: portal cấp luồng theo từng màn nên phải mở lại phiên, các nền tảng khác chỉ cần toạ độ mới. */
-  async displaysChanged(displays: readonly Display[]): Promise<void> {
+  async displaysChanged(displays: readonly Display[], wanted: string | null = null): Promise<void> {
     this.releaseAll();
-    this.displays = displays;
+    [this.displays, this.wanted] = [displays, wanted];
     if (!this.isReady || !this.adapter?.updateDisplays) return;
     this.adapter.updateDisplays(displays);
     const missing = this.adapter.missingDisplays?.() ?? [];
@@ -73,7 +74,7 @@ export class InputController {
     if (missing.length === 0) return;
     await this.adapter.stop();
     this.current = { ...this.current, status: 'idle' };
-    await this.start(displays);
+    await this.start(displays, wanted);
   }
 
   execute(commands: readonly Command[]): void {
@@ -111,7 +112,7 @@ export class InputController {
   private async connect(adapter: InputAdapter, displays: readonly Display[]): Promise<boolean> {
     if (adapter.backend === 'portal') this.update({ status: 'needsConsent', reason: 'portal.waiting' });
     try {
-      await adapter.start(displays);
+      await adapter.start(displays, this.wanted);
       this.releaseAll();
       this.update({ status: 'ready', reason: null, missingDisplays: adapter.missingDisplays?.() ?? [] });
       return true;

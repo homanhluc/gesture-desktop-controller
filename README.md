@@ -32,7 +32,9 @@
 | <img src="docs/hand-burst.svg" width="84" alt="Open hand with all fingers spread"> | From a pinch or curled fingers, spread your whole hand | Choose an app, same as the Win key (Mission Control on macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Loosely closed hand"> | Curl your index finger, make a fist or lower your hand | Nothing. The pointer stays put |
 
-**Resting your chin on your hand or scratching your head does nothing.** The app sees that the hand is on your head and leaves the mouse alone.
+**Resting your chin on your hand does nothing.** The app sees that the hand is touching your face and leaves the mouse alone. Scratching your head is not always recognised.
+
+**Several displays.** Push the pointer past an edge to reach the next display, even while dragging a window. To keep it on one display, choose that display in **Settings**.
 
 **Your own gestures.** Open **My gestures**, pick an action (volume, copy, switch tab, screenshot…) or a key combination, then show the hand shape three times. From then on, holding it still for half a second does that action. You can have six.
 

@@ -89,14 +89,14 @@ export async function prepareDesktop() {
 /** Vị trí các nút trong hộp thoại xin quyền 660×500 của GNOME 46. */
 const DIALOG = { size: [660, 500], monitors: [[176, 324], [373, 314], [527, 414]], allow: [581, 157], share: [617, 23] };
 /** Trên Wayland người dùng phải đồng ý trong hộp thoại của hệ thống: bấm hộ đúng như họ sẽ bấm. */
-export async function consent() {
+export async function consent(monitors = DIALOG.monitors.length) {
   if (!IS_WAYLAND) return;
   // Cửa sổ ứng dụng đích phủ kín màn có thể che hộp thoại, nên đưa nó lên trước.
   const find = () => shellEval(`(() => { const w = global.get_window_actors().map((a) => a.meta_window).find((m) => m.get_frame_rect().width === ${DIALOG.size[0]} && m.get_frame_rect().height === ${DIALOG.size[1]}); w?.activate(global.get_current_time()); const r = w?.get_frame_rect(); return r ? [r.x, r.y] : null; })()`);
   const at = await until(find);
   if (!at) throw new Error('không thấy hộp thoại xin quyền');
   await sleep(1200);
-  for (const [x, y] of [...DIALOG.monitors, DIALOG.allow, DIALOG.share]) { clickAt(at[0] + x, at[1] + y); await sleep(350); }
+  for (const [x, y] of [...DIALOG.monitors.slice(0, monitors), DIALOG.allow, DIALOG.share]) { clickAt(at[0] + x, at[1] + y); await sleep(350); }
   if (!(await until(() => !find(), 3000))) throw new Error('hộp thoại xin quyền chưa đóng');
 }
 export function screenshot(file) {

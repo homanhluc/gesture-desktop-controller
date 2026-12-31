@@ -2,6 +2,66 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 31/12/2026: con trỏ lại đi qua mọi màn hình
+
+Người dùng báo mất tính năng. Bản cài đặt 1 tới 5 có chế độ nhiều màn (`unified`, `switching`), bản 6 gom về một cách điều khiển nên bỏ mất, chỉ còn chọn một màn.
+Nay `displayId: null` nghĩa là **mọi màn** (trước là màn chính) và là mặc định. Chọn hẳn một màn thì vẫn như cũ.
+
+- Tầm tay vẫn phủ một màn, là màn đang có con trỏ. Trải tầm tay ra cả ba màn thì con trỏ nhạy lên chừng hai lần, không ngắm được nút nhỏ.
+- Đẩy quá mép `CROSS_PALMS` (0,1 lòng bàn tay, chừng 100 px) mới sang, để nút sát mép vẫn dễ bấm. Số này **chọn bằng suy luận, chưa đo được**: trên bản ghi cũ con trỏ bị giữ trong một màn nên tay
+  cứ đẩy vào mép, `tooling/research/cross.mjs` ra 7,9 lần sang mỗi phút ở 0,1 và 4,9 ở 0,3, là mức nhiều nhất chứ không phải số lần nhầm.
+- Đang kéo thì mang sang được, không nhả giữa chừng.
+- Bộ chấm chỉ chấm trên màn chính (`mainOf`), để so được với các mốc cũ.
+
+**Kèm một lỗi Wayland:** lần trước chỉ cho phép một màn thì mã khôi phục cấp lại đúng màn đó mà không hiện hộp thoại, nên lời "bật lại và chọn mọi màn" không làm được. Nay quyền cũ thiếu màn đang cần thì hỏi lại ngay.
+
+**Xem lại khi** người dùng lỡ sang màn khác lúc bấm nút sát mép (tăng `CROSS_PALMS`), hoặc thấy phải đẩy mạnh mới sang (giảm).
+
+## 31/12/2026: vuốt bằng ngón cái bắt sớm hơn
+
+Người dùng xin giảm thời gian chờ. `node tooling/research/scroll/arm.mjs`, "nhầm" đếm trên các bản ghi trước khi có kiểu vuốt này:
+
+| `armMs`, `settleMs` | 200, 120 | 150, 100 | 120, 80 | **100, 60** | 0, 60 |
+|---|---|---|---|---|---|
+| từ lúc chìa ngón tới lúc bắt được, giữa và p90 (ms) | 410, 1280 | 375, 1015 | 375, 1015 | **265, 715** | 269, 715 |
+| cuộn nhầm | 2 lần, 22 nấc | 2 lần, 22 nấc | 2 lần, 23 nấc | **3 lần, 23 nấc** | 4 lần, 23 nấc |
+
+Phần chờ còn lại là chờ ngón dừng (`settleMs`), nên bỏ hẳn `armMs` không nhanh thêm. Cột 200, 120 và 100, 60 đo trên bản ghi nhiều hơn ba cột kia một chút.
+
+**Xem lại khi** trang tự cuộn lúc không định vuốt: nâng `settleMs` trước.
+
+## 31/12/2026: con trỏ đi y như tay, không tự bẻ hướng để trả lệch
+
+Người dùng thấy điều khiển chuột không tự nhiên. Đo trên tầm tay của họ thì có hai chỗ con trỏ không đi như tay:
+
+- **Dọc nhạy gần gấp đôi ngang** (1602 và 900 px mỗi lòng bàn tay), vì cổ tay đưa ngang xa hơn đưa dọc. Đưa chéo thì con trỏ bị bẻ 19°, có hướng tới 31°.
+- **Trả lệch** nhân mỗi trục một hệ số từ 0,3 tới 2 lần, đổi theo chỗ con trỏ đứng: cùng một động tác mà lúc nhanh lúc chậm.
+
+Nay `evened` trong `range.ts` bù nửa phần chênh giữa hai trục (chỉ rút ngắn trục kém nhạy, nên không phải với xa hơn), còn `CATCH_UP` chỉ chạy khi con trỏ còn xa mép hơn tay quá 1,5 lần, và không bao giờ làm chậm.
+So theo cặp trên cùng đoạn tay, cùng đích (`node tooling/research/feel/compare.mjs`, 32 lượt, khoảng tin 95%), thời gian tới đích:
+
+| | người đã quen độ méo | người đưa tay thẳng về đích | người hay hạ tay nghỉ | tay xa chỗ tựa, p95 |
+|---|---|---|---|---|
+| chỉ cân hai trục | +1,3% | −7,4% | −8,5% | 0,95 |
+| bỏ hẳn trả lệch | −7,0% | −13,6% | chưa đo | 1,25, ngồi lâu thì trôi tới 6,7 |
+| trả tối đa 10% quãng tay | −3,0% | −11,3% | −13,8% | 1,14 |
+| **chỉ trả khi lệch quá 1,5 lần** | **−1,3% (−3,5 tới +0,9)** | **−10,9% (−13,3 tới −8,6)** | **−10,5% (−12,8 tới −8,0)** | **0,97** (trước 1,14) |
+
+Hai bản giữa nhanh hơn một chút nhưng bỏ vì phá lời hứa về sự thoải mái: con trỏ ở mép này, đưa tay hết tầm chỉ tới 60% quãng sang mép kia.
+
+Cái giá, trên bản ghi: lắc khi tay yên 8,8 thành 9,8 px (p95 28,7 thành 33,7), bấm lệch p95 53 thành 62 px, vì trục ngang nhạy lên. Chéo vẫn bị bẻ 16° (nhiều nhất 22°). Trễ sau tay không đổi, 111 ms.
+
+Đã thử mà bỏ, đều so với bản bỏ hẳn trả lệch: đổi hệ số lúc chậm (0,08 và 0,18), `fullSpeed` 0,8 và 1,3, lọc nhiều hay ít hơn, làm mượt tốc độ 0,2: không khác quá sai số hoặc kém đi.
+Lò xo 20 ms thay 28 nhanh hơn 2–4% nhưng con trỏ gợn hơn (lúc chậm 80 thành 101% tốc độ), nên để nguyên.
+
+Nghiên cứu liên quan, mới đọc phần tóm tắt: [Adaptive Pointing](https://link.springer.com/chapter/10.1007/978-3-642-03655-2_73) (24 người: hệ số đổi theo tốc độ, trả lệch dần thì nhanh hơn 19%, lỗi ít hơn 63% so với trỏ tuyệt đối),
+[Mid-air Pointing on Ultra-Walls](https://hal.archives-ouvertes.fr/hal-01184544), [AutoGain](https://arxiv.org/abs/1611.08154), [Next-Point Prediction](https://hal.archives-ouvertes.fr/hal-01893310), [1€ filter](https://cristal.univ-lille.fr/~casiez/1euro).
+Không thấy bài nào đo người ta nhận ra con trỏ lệch hướng tay từ bao nhiêu độ.
+
+Bộ mô phỏng `aiming.mjs` trước đây tính cả 2 trong 40 đoạn tay mà engine không coi là đang chỉ, làm lệch số trung bình. Nay bỏ chúng, nên số ở các mục cũ hơn không so thẳng được với bảng này.
+
+**Xem lại khi** người dùng vẫn thấy con trỏ đi chệch tay (tăng `EVENNESS`), rung lúc ngắm (giảm nó), hoặc phải với tay (giảm `CATCH_UP.slack`).
+
 ## 31/12/2026: giơ chữ V để đóng ứng dụng, không chụm ba ngón nữa
 
 Người dùng yêu cầu. Chữ V là ngón trỏ và giữa thẳng, hai ngón kia gập, hai đầu ngón cách nhau từ 0,55 lòng bàn tay (`VICTORY`), giữ yên 2 giây. Chụm ba ngón từ nay không làm gì.
@@ -38,21 +98,24 @@ Có tay thì đường chạy y như cũ. Tay trở lại được thấy muộn
 
 **Xem lại khi** người dùng thấy giơ tay lên mà con trỏ chậm đi theo (giảm `LOOK_MS`).
 
-## 31/12/2026: tay trên đầu, trên mặt thì không điều khiển gì
+## 31/12/2026: tay chống cằm thì không điều khiển gì
 
-Người dùng báo: chống cằm hay gãi đầu thì bị nhận nhầm là ra lệnh. Nhìn riêng bàn tay thì không phân biệt được, nên thêm model dò mặt của MediaPipe (BlazeFace, 230 KB, cùng thư viện đang dùng, chạy bằng CPU).
-Từ 3 đầu ngón nằm trong vùng đầu **và** lòng bàn tay không quá 0,7 bề rộng khuôn mặt thì coi như tay đang bận. Trên ảnh người thật, tay chạm đầu dài 0,44–0,54 bề rộng khuôn mặt (4 ảnh); tay giơ ra trước thì gần camera hơn nên to hơn.
-Rời đầu rồi tay phải yên 0,4 giây mới điều khiển tiếp. Đang kéo thì không cắt ngang.
+Người dùng báo: chống cằm hay gãi đầu thì bị nhận nhầm là ra lệnh. Nhìn riêng bàn tay thì không phân biệt được, nên thêm model dò mặt của MediaPipe (BlazeFace, 230 KB, cùng thư viện đang dùng, chạy bằng CPU, p50 9 ms trên ảnh 320 px, tối đa 4 lần mỗi giây).
+Từ 3 đầu ngón nằm trong vùng đầu **và** lòng bàn tay không quá 0,45 bề rộng khuôn mặt thì coi như tay đang bận. Rời đầu rồi tay phải yên 0,4 giây mới điều khiển tiếp. Đang kéo thì không cắt ngang.
 
-| Kiểm | Kết quả |
-|---|---|
-| ảnh chống cằm, luồn tay vào tóc, qua app thật trong desktop ảo | 589 trên 600 khung hình có tay được coi là đang bận, không ra việc nào |
-| dò mặt trên khung hình 1280×720, rồi thu còn 320 px | p50 12,7 ms còn 9 ms, khung mặt không đổi |
-| nhịp khung hình của app khi có bộ dò | vẫn 30 fps; dò sau khi gửi khung hình, 4 lần mỗi giây khi có tay, 1 lần khi không |
+Bản đầu để ngưỡng 0,7 theo ảnh người khác, và hỏng ngay lần dùng thật đầu tiên: người dùng điều khiển với tay ngay trước mặt, cỡ tay 0,46–0,66, nên bị chặn gần hết. Đo lại trên bài mẫu đầu tiên của họ, tính theo khung hình thấy tay:
 
-Chỉ thử trên ảnh tĩnh của vài người, chưa thử trên người dùng: bản ghi cũ không có chỗ khuôn mặt nên không chấm lại được.
+| Ngưỡng | Chặn nhầm lúc điều khiển | Nhận ra lúc chống cằm | Lúc gãi đầu |
+|---|---|---|---|
+| 0,70 | 78% | 100% | 97% |
+| 0,50 | 10% | 100% | 91% |
+| **0,45** | 2% | 98% | 47% |
+| 0,42 | 2% | 94% | 29% |
 
-**Xem lại khi** đang điều khiển mà app báo "Tay sát mặt": hạ `NEAR_CAMERA`, hay thu `AROUND` trong `presence.ts`. Vẫn nhầm lúc chống cằm thì xem `head` trong bản ghi: null là không thấy mặt (nằm nghiêng, quay ngang).
+Chọn 0,45: mất quyền điều khiển tệ hơn sót một lần gãi đầu. Chống cằm và gãi đầu mỗi thứ mới có một lần (62 và 34 khung hình), và ngưỡng chọn trên chính bản ghi đó, nên số thật có thể kém hơn.
+Trong bản ghi này tắt hẳn phần chặn thì chống cằm và gãi đầu cũng không ra việc nào.
+
+**Xem lại khi** đang điều khiển mà app báo "Tay sát mặt", hoặc chống cằm, gãi đầu vẫn ra việc: `node tooling/research/cues/away.mjs <bản ghi>` cho biết cỡ tay và khung mặt từng lúc.
 
 ## 31/12/2026: cử chỉ riêng so với mẫu đã giơ, và so với các thế thường ngày
 
@@ -95,7 +158,9 @@ Câu hỏi: có thuật toán nào biến landmark thành thao tác nhanh và đ
 
 Lúc nhả thì không cách nào nhanh hơn luật. Ba engine chỉ tốn 0,004 ms mỗi khung hình, nên đổi thuật toán không làm app nhẹ hơn. Bài báo và cách chạy lại: `tooling/research/sequential/report.md`.
 
-**Xem lại khi** có 400 cú chạm nhãn từ bài mẫu (nút Ghi bài mẫu, mỗi lượt 29 cú): chạy hai lệnh cuối `measuring.md`, chỉ đổi khi bản logistic hơn luật từ 5 điểm % mà không nhầm nhiều hơn.
+Bài mẫu đầu tiên (31/12/2026, 122 cú khép ngón trong 29 đề chạm): luật bắt 84,4%, 0 nhầm; hồi quy logistic hai khung hình bắt 74,6%, 3 nhầm. Kém 9,8 điểm, khoảng 95% từ −15,6 tới −4,1, tính như các cú độc lập dù cùng một buổi. Vậy **giữ luật**, chỗ hơn trên nhãn hình học không lặp lại trên nhãn thật.
+
+**Xem lại khi** bài mẫu ở những buổi khác cho kết quả ngược lại: chạy hai lệnh cuối `measuring.md`, chỉ đổi khi bản logistic hơn luật từ 5 điểm % mà không nhầm nhiều hơn.
 
 ## 31/12/2026: vừa di vừa bấm thì ngón co xuống không kéo con trỏ nữa
 
@@ -293,7 +358,7 @@ Các dòng của cột "Trước" lấy từ lần đo sớm hơn cùng ngày, �
 | lọc nhiều hơn hay ít hơn (`beta` 4 và 9) | không khác quá sai số |
 | đổi `DEFAULT_RANGE` | lệch tầm tay đo được của người dùng dưới 8% |
 
-**Xem lại khi** người dùng nói con trỏ ì hay phải với tay (giảm `PRECISION.fullSpeed`), dính sau khi bấm (giảm `HOLD`), chạy vọt sau khi nghỉ (giảm `CATCH_UP.fastest`).
+**Xem lại khi** người dùng nói con trỏ ì hay phải với tay (giảm `PRECISION.fullSpeed`), dính sau khi bấm (giảm `HOLD`), chạy vọt sau khi nghỉ (giảm `CATCH_UP.fastest`). Phần trả lệch đã đổi ngày 31/12.
 Dẫn bằng cổ tay, gốc ngón cái, gốc trỏ, gốc giữa thì `aiming.mjs` nhanh hơn 2–5%, sát sai số, nên chưa đổi.
 
 ## 30/12/2026: chưa chuyển sang Rust

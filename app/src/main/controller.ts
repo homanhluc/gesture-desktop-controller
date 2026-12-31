@@ -85,7 +85,7 @@ export class Controller {
     if (this.task) return this.closeTask();
     if (this.modeNow === 'paused') return this.resume();
     const { stops } = this;
-    const isReady = await this.deps.input.start(this.deps.displays());
+    const isReady = await this.deps.input.start(this.deps.displays(), this.deps.config().displayId);
     if (stops !== this.stops) return isReady ? this.deps.input.stop() : undefined;
     if (isReady && this.mode !== 'on') this.enter('on');
   }
@@ -185,7 +185,7 @@ export class Controller {
   }
 
   displaysChanged(): void {
-    void this.deps.input.displaysChanged(this.deps.displays());
+    void this.deps.input.displaysChanged(this.deps.displays(), this.deps.config().displayId);
     if (this.modeNow === 'calibrating') this.closeCalibration();
     // Chạy ngay một khung trống với bố cục mới: phiên tự nhả nút và bỏ toạ độ cũ, không chờ khung hình kế tiếp.
     if (this.last) this.step([], this.elapsed(), this.last.aspect);
@@ -251,9 +251,16 @@ export class Controller {
     this.deps.out.frame(frame, this.emitLive(frame), commands, latency);
   }
 
+  /** Dùng mọi màn mà trên Wayland có màn chưa được chia sẻ: lệnh tới đó bị bỏ, nên con trỏ không được sang. */
+  private reachable(): readonly Display[] {
+    const displays = this.deps.displays();
+    const { missingDisplays } = this.deps.input.state;
+    return this.deps.config().displayId === null && missingDisplays.length > 0 ? displays.filter((d) => !missingDisplays.includes(d.id)) : displays;
+  }
+
   private step(hands: readonly HandSample[], t: number, aspect: number, head?: Rect | null): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
     const { now } = this.deps;
-    const result = stepSession(this.followMouse(), hands, t, { config: this.deps.config(), displays: this.deps.displays(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
+    const result = stepSession(this.followMouse(), hands, t, { config: this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
     const statusBefore = this.status;
     this.session = result.state;
     this.view = result.view;

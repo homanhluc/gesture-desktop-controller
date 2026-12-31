@@ -7,7 +7,7 @@
 | Nền tảng | Cách gửi | Người dùng phải làm gì | Đã kiểm |
 |---|---|---|---|
 | Ubuntu, X11 | XTEST | không gì cả | e2e trong Xorg ảo, 3 màn |
-| Ubuntu, GNOME Wayland | portal RemoteDesktop | hộp thoại: chọn mọi màn, bật Allow Remote Interaction, Share. Lần sau dùng lại token | e2e trong GNOME 46 ảo, 3 màn |
+| Ubuntu, GNOME Wayland | portal RemoteDesktop | hộp thoại: chọn mọi màn, bật Allow Remote Interaction, Share. Lần sau dùng lại token; token cũ thiếu màn đang cần thì hỏi lại | e2e trong GNOME 46 ảo, 3 màn |
 | KDE và Wayland khác | cũng portal đó, nếu desktop có | như trên | **Not tested** |
 | Windows | SendInput | không gì cả. Cửa sổ chạy quyền admin thì Windows chặn | **Not tested** |
 | macOS | CGEvent | cho phép Camera và Accessibility | **Not tested** |

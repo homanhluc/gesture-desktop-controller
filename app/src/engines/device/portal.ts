@@ -99,8 +99,8 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
     if (!version) throw new InputError('unsupported', 'portal.missing');
   }
 
-  async function openSession(): Promise<void> {
-    const saved = await readFile(tokenFile, 'utf8').catch(() => '');
+  /** `saved` là mã khôi phục của lần đồng ý trước; rỗng thì hệ thống hiện hộp thoại. */
+  async function openSession(saved: string): Promise<void> {
     const created = await request(REMOTE, 'CreateSession', 'a{sv}', [], [['session_handle_token', ['s', 'gdc']]]);
     const handle = read(created, 'session_handle') as string;
     await request(REMOTE, 'SelectDevices', 'oa{sv}', [handle], [
@@ -124,12 +124,21 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
 
   const adapter: InputAdapter = {
     backend: 'portal',
-    async start(current) {
+    async start(current, wanted = null) {
       if (session) return adapter.updateDisplays!(current);
-      try {
+      const open = async (saved: string) => {
         await connect();
-        await openSession();
+        await openSession(saved);
         adapter.updateDisplays!(current);
+      };
+      try {
+        const saved = await readFile(tokenFile, 'utf8').catch(() => '');
+        await open(saved);
+        // Mã khôi phục cấp lại y như lần trước mà không hỏi. Lần trước chọn thiếu màn đang cần thì phải hỏi lại, không thì bật lại bao nhiêu lần cũng vẫn thiếu.
+        if (saved && adapter.missingDisplays!().some((id) => wanted === null || id === wanted)) {
+          await adapter.stop();
+          await open('');
+        }
       } catch (error) {
         await adapter.stop();
         throw error;

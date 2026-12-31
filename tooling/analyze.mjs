@@ -32,7 +32,7 @@ const isFrozen = (f) => f?.latencyMs > FREEZE_MS;
 function framesOf(entries) {
   let [habits, displays, mode, camera] = [null, [], 'off', null];
   return entries.flatMap((e) => {
-    if (e.type === 'start' || e.type === 'config') habits = habitsOf(e.config);
+    if (e.type === 'start' || e.type === 'config') habits = { ...habitsOf(e.config), displayId: e.config.displayId ?? null };
     if (e.type === 'start' || e.type === 'displays') displays = e.displays;
     if (e.type === 'mode') mode = e.mode;
     if (e.type === 'camera') camera = e;
@@ -52,8 +52,8 @@ function replay(list) {
   return withActs(list.map((f) => {
     if (f.t < last || f.t - last > BREAK_MS) state = initialSession();
     last = f.t;
-    const { side, range } = f.habits;
-    const result = stepSession(state, f.hands, f.t, { config: { hand: side, speed: 1, displayId: null, range }, displays: f.displays, aspect: f.aspect, isPaused: !isControlling(f) });
+    const { side, range, displayId } = f.habits;
+    const result = stepSession(state, f.hands, f.t, { config: { hand: side, speed: 1, displayId, range }, displays: f.displays, aspect: f.aspect, isPaused: !isControlling(f) });
     state = result.state;
     return { ...f, phase: result.view.phase, touch: result.view.touch, cursor: state.cursor.position, commands: result.commands, gesture: state.gesture, contact: state.interaction.contact };
   }));
