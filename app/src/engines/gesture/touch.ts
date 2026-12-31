@@ -17,6 +17,11 @@ const ON = { gap: 0.22, reach: 0.85 };
  * nên phải đi xa hơn. Riêng ngón trỏ khép từ từ mà đã sát `firmGap` thì vẫn tính, vì người ta hay giữ nhẹ rồi mới kéo.
  */
 const CLOSING = { near: 0.1, far: 0.25, withinMs: 200, firmGap: 0.12 };
+/**
+ * Chạm khẽ bằng ngón trỏ: ngón khép vào rồi dừng ở `gap`, chưa sát tới `ON.gap`. Phải đợi ngón dừng (`still`) chứ không nới `ON.gap`: nới thì cú chạm sâu
+ * bắt đầu sớm hơn, đúng lúc tay còn đang đi, và bị bỏ.
+ */
+const SOFT = { gap: 0.25, still: 0.02, closed: 0.15 };
 /** Chụm cả ba: ngón giữa vừa khép vào chạm thật, ngón trỏ cũng ở ngay đó, và hai đầu ngón sát nhau. */
 const BOTH = { index: 0.3, spread: 0.3, reach: 0.8 };
 /**
@@ -50,7 +55,9 @@ export function touching(hand: HandFeatures, trail: readonly HandTrace[], since:
   const { t } = trail.at(-1)!;
   const wasApart = (finger: Finger) => trail.some((p) => p.t >= since && t - p.t <= READY.withinMs && p.gaps[finger] >= APART_GAP && p.reaches[finger] >= READY.reach);
   const isMeant = (finger: Finger) => (finger === 1 || isTogether(hand) ? hasClosed(finger, CLOSING.far, trail, t) : hand.gaps[0] <= CLOSING.firmGap || hasClosed(0, CLOSING.near, trail, t));
-  return ([0, 1] as const).filter((finger) => hand.gaps[finger] <= ON.gap && hand.reaches[finger] >= ON.reach && wasApart(finger) && isMeant(finger));
+  const isSoft = hand.gaps[0] <= SOFT.gap && Math.abs(trail.at(-1)!.gaps[0] - (trail.at(-2)?.gaps[0] ?? Infinity)) <= SOFT.still && hasClosed(0, SOFT.closed, trail, t);
+  const isNear = (finger: Finger) => hand.gaps[finger] <= ON.gap || (finger === 0 && isSoft);
+  return ([0, 1] as const).filter((finger) => isNear(finger) && hand.reaches[finger] >= ON.reach && wasApart(finger) && isMeant(finger));
 }
 
 const mean = (values: readonly number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
@@ -65,8 +72,19 @@ export function touchOf(finger: Finger, hand: HandFeatures, trail: readonly Hand
   return isBoth ? 'both' : finger === 0 ? 'index' : 'middle';
 }
 
+/**
+ * Đang giữ mà nắm cả bàn tay lại để nghỉ: ngón trỏ co vào lòng chứ không mở ra, nhưng đã rời ngón cái. Kéo thật cũng có lúc ngón co như nắm tay,
+ * khi đó ngón vẫn dính ngón cái (khe dưới `APART_GAP`).
+ */
+const FOLDED = { reach: 0.86, ms: 200 };
+function isFolded(finger: Finger, since: number, trail: readonly HandTrace[]): boolean {
+  const { t } = trail.at(-1)!;
+  return t - since >= FOLDED.ms && trail.filter((p) => t - p.t <= FOLDED.ms).every((p) => p.gaps[finger] >= APART_GAP && Math.max(...p.reaches) < FOLDED.reach);
+}
+
 /** Ngón đang chạm từ lúc `since` đã mở ra chưa. */
 export function isOpen(finger: Finger, since: number, trail: readonly HandTrace[]): boolean {
+  if (isFolded(finger, since, trail)) return true;
   const { t } = trail.at(-1)!;
   const recent = trail.filter((p) => p.t >= since && t - p.t <= OPENING.withinMs);
   const tightest = recent.reduce((a, b) => (b.gaps[finger] < a.gaps[finger] ? b : a));

@@ -24,10 +24,12 @@ const AROUND = { above: 0.75, beside: 0.35, below: 0.3 };
 /** Chừng này đầu ngón nằm trong vùng đầu là tay đang ở trên đầu. */
 const TIPS_ON = 3;
 /**
- * Lòng bàn tay to hơn chừng này so với bề rộng khuôn mặt là tay đang giơ ra trước mặt, không chạm vào mặt.
- * Tay người dùng lúc chống cằm là 0,30–0,40, lúc điều khiển ngay trước mặt là 0,46 trở lên. Từng để 0,7 theo ảnh người khác và chặn gần hết cú bấm.
+ * Lòng bàn tay to hơn chừng này so với bề rộng khuôn mặt là tay đang giơ ra trước mặt, không chạm vào mặt. Người dùng điều khiển ngay trước mặt
+ * thì cỡ tay từ 0,35, chống cằm thì 0,19–0,40, nên phải nhìn thêm đầu ngón: điều khiển thì ngón đứng ngang trán trở lên, chống cằm, tì má thì ngón nằm
+ * ở má và cằm. `CHEEK` là độ cao trên khung mặt, 0 là lông mày, 1 là cằm: đo được điều khiển tới 0,27 còn chống cằm từ 0,42.
  */
-const NEAR_CAMERA = 0.45;
+const NEAR_CAMERA = { cheek: 0.45, above: 0.35 };
+const CHEEK = 0.35;
 const ON_MS = 100;
 /** Rời đầu rồi tay phải yên lại chừng này mới điều khiển tiếp: đường tay hạ xuống cũng khép mở như ra lệnh. */
 const BACK = { ms: 400, palms: 0.25 };
@@ -52,7 +54,9 @@ function palmOf({ landmarks }: HandSample, aspect: number): number {
 }
 
 function isOnHead(hand: HandSample, head: Rect, aspect: number): boolean {
-  if (palmOf(hand, aspect) > NEAR_CAMERA * head.width * aspect) return false;
+  const middleTip = TIPS.map((i) => hand.landmarks[i]!.y).sort((a, b) => a - b)[2]!;
+  const isOnCheek = middleTip >= head.y + head.height * CHEEK;
+  if (palmOf(hand, aspect) > NEAR_CAMERA[isOnCheek ? 'cheek' : 'above'] * head.width * aspect) return false;
   const zone = zoneOf(head);
   return TIPS.filter((i) => isIn(zone, hand.landmarks[i]!)).length >= TIPS_ON;
 }

@@ -1,0 +1,280 @@
+--- a/app/src/engines/pointer/index.ts
++++ b/app/src/engines/pointer/index.ts
+@@ -2,5 +2,6 @@
+ export { CALIBRATION_STEPS, calibrationStep, startCalibration, stepCalibration, type CalibrationProblem, type CalibrationState, type CalibrationStep, type HandAt } from './calibration';
+ export { handZone, initialCursor, pixelsPerPalm, stepCursor, type CursorContext, type CursorState } from './cursor';
+ export { DEFAULT_RANGE, evened } from './range';
++export { initialLean, LEAN_HOLD_MS, LEAN_SLACK, stepLean, type LeanState } from './lean';
+ export { isClosing, settle, TRAIL_MS, type Shift, type Trail } from './settle';
+ export { displayAt, layoutSignature, markMirrors, targetOf, usable, type Display } from './topology';
+--- a/app/src/engines/pointer/calibration.ts
++++ b/app/src/engines/pointer/calibration.ts
+@@ -1,5 +1,6 @@
+ import { isUsableRange, type Range } from '../../shared/config';
+ import { clamp, distance, type Point } from '../../shared/geometry';
++import { LEAN_PALMS } from './lean';
+ import { shareOf } from './range';
+ 
+ /** Các bước hiệu chỉnh: tay nghỉ, rồi đưa tay về bốn phía tới chỗ còn dễ chịu. */
+@@ -10,13 +11,17 @@
+ 
+ /** Chỗ tay đang ở và cỡ lòng bàn tay, trong khung hình đã lật gương. */
+ export interface HandAt { control: Point; palm: Point }
++/** Một chỗ so với chỗ nghỉ, theo lòng bàn tay. `size` là logarit của việc bàn tay to lên mấy lần. */
++interface Place extends Point { size: number }
+ /** Quãng thời gian tay đứng yên quanh `anchor`. */
+ interface Still { since: number; anchor: HandAt; recent: readonly (HandAt & { t: number })[] }
+ 
+ export interface CalibrationState {
+   rest: HandAt | null;
+   /** Các chỗ đã ghi, tính từ chỗ nghỉ, theo lòng bàn tay. */
+-  reached: Partial<Record<CalibrationStep, Point>>;
++  reached: Partial<Record<CalibrationStep, Place>>;
++  /** Người dùng ngả cẳng tay thay vì nâng tay: thấy ở bước lên, rồi áp dụng cho mọi chỗ. 0 là không ngả. */
++  lean: number;
+   still: Still | null;
+   /** Tay đang ở đâu, cùng thước đo với `reached`. */
+   hand: Point | null;
+@@ -45,19 +50,28 @@
+ /** Con trỏ tới mép màn hình sớm hơn chỗ tay đã với tới, nên dùng hằng ngày không bao giờ phải đi hết tầm. */
+ const EASE = 0.9;
+ 
+-export const startCalibration = (): CalibrationState => ({ rest: null, reached: {}, still: null, hand: null, progress: 0, problem: null, range: null });
++export const startCalibration = (): CalibrationState => ({ rest: null, reached: {}, lean: 0, still: null, hand: null, progress: 0, problem: null, range: null });
+ export const calibrationStep = ({ reached }: CalibrationState): CalibrationStep | null => CALIBRATION_STEPS.find((step) => !reached[step]) ?? null;
+ 
+-const offset = (from: HandAt, to: HandAt): Point => ({ x: (to.control.x - from.control.x) / to.palm.x, y: (to.control.y - from.control.y) / to.palm.y });
++const offset = (from: HandAt, to: HandAt): Place => ({ x: (to.control.x - from.control.x) / to.palm.x, y: (to.control.y - from.control.y) / to.palm.y, size: Math.log(to.palm.y / from.palm.y) });
++const leaned = (p: Place, lean: number): Place => ({ ...p, y: p.y + lean * p.size });
++/** Ở bước lên, tay đang được nâng hay đang ngả. Nâng tay cũng làm cỡ đổi chút ít, nên ngả phải lấn át hẳn. */
++function leanAt(step: CalibrationStep, known: number, { y, size }: Place): number {
++  if (step !== 'up') return known;
++  return LEAN_PALMS * Math.abs(size) > Math.max(LEAVE_PALMS, 2 * -y) ? -Math.sign(size) * LEAN_PALMS : 0;
++}
+ const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+ const middle = (hands: readonly HandAt[]): HandAt => {
+   const point = (of: (h: HandAt) => Point): Point => ({ x: median(hands.map((h) => of(h).x)), y: median(hands.map((h) => of(h).y)) });
+   return { control: point((h) => h.control), palm: point((h) => h.palm) };
+ };
+ 
++/** Ngả tay thì chỗ bàn tay gần như không đổi, nên phải xem cả cỡ. Cỡ rung nhiều hơn, tính một nửa thôi. */
++const isAway = ({ x, y, size }: Place) => Math.hypot(x, y, (LEAN_PALMS / 2) * size) > STILL_PALMS;
++
+ function stay(still: Still | null, hand: HandAt, t: number): Still {
+   const now = { ...hand, t };
+-  if (!still || Math.hypot(...Object.values(offset(still.anchor, hand))) > STILL_PALMS) return { since: t, anchor: hand, recent: [now] };
++  if (!still || isAway(offset(still.anchor, hand))) return { since: t, anchor: hand, recent: [now] };
+   return { ...still, recent: [...still.recent.filter((p) => t - p.t < HOLD_MS), now] };
+ }
+ 
+@@ -70,23 +84,27 @@
+   return (at.x - start.x) * towards.x + (at.y - start.y) * towards.y < length * MIN_ALIGNMENT ? 'wrongWay' : null;
+ }
+ 
+-function fitRange({ left, right, up, down }: Record<CalibrationStep, Point>): Range {
++function fitRange({ left, right, up, down }: Record<CalibrationStep, Point>, lean: number): Range {
+   const full = { right: { x: right.x - left.x, y: right.y - left.y }, down: { x: down.x - up.x, y: down.y - up.y } };
+   const shrink = (p: Point): Point => ({ x: p.x * EASE, y: p.y * EASE });
+   const ease = (share: number) => clamp(0.5 + (share - 0.5) / EASE, 0, 1);
+-  return { right: shrink(full.right), down: shrink(full.down), rest: { x: ease(-shareOf(full, left).x), y: ease(-shareOf(full, up).y) } };
++  return { right: shrink(full.right), down: shrink(full.down), rest: { x: ease(-shareOf(full, left).x), y: ease(-shareOf(full, up).y) }, ...(lean !== 0 && { lean }) };
+ }
+ 
+ /** Ghi chỗ tay đang giữ yên cho bước đang làm. Chỗ đó chưa dùng được thì chỉ nhắc: tay đi tiếp là đo tiếp, không phải làm lại từ đầu. */
+ function record(state: CalibrationState, step: CalibrationStep, still: Still): CalibrationState {
+   const held = middle(still.recent);
+   const rest = state.rest ?? held;
+-  const at = offset(rest, held);
+-  const reached = { ...state.reached, [step]: at };
+-  const range = step === 'down' ? fitRange(reached as Record<CalibrationStep, Point>) : null;
+-  const problem = problemAt(step, state.reached, at) ?? (range && !isUsableRange(range) ? 'wrongWay' : null);
++  const place = offset(rest, held);
++  const lean = leanAt(step, state.lean, place);
++  const at = leaned(place, lean);
++  // Vừa biết là ngả tay thì tính lại cả những chỗ đã ghi, để mọi chỗ cùng một thước đo.
++  const before = Object.fromEntries(Object.entries(state.reached).map(([name, p]) => [name, leaned(p, lean - state.lean)]));
++  const reached = { ...before, [step]: at };
++  const range = step === 'down' ? fitRange(reached as Record<CalibrationStep, Place>, lean) : null;
++  const problem = problemAt(step, before, at) ?? (range && !isUsableRange(range) ? 'wrongWay' : null);
+   if (problem) return { ...state, still, hand: at, progress: 0, problem };
+-  return { rest, reached, still: null, hand: at, progress: 0, problem: null, range };
++  return { rest, reached, lean, still: null, hand: at, progress: 0, problem: null, range };
+ }
+ 
+ /** Nhận chỗ tay mỗi khung hình, null khi không thấy tay hoặc tay chưa ở thế dẫn con trỏ. */
+@@ -95,7 +113,8 @@
+   if (!step) return state;
+   if (!hand) return { ...state, still: null, hand: null, progress: 0, problem: null };
+   const still = stay(state.still, hand, t);
+-  const at = state.rest ? offset(state.rest, hand) : { x: 0, y: 0 };
++  const place = state.rest ? offset(state.rest, hand) : { x: 0, y: 0, size: 0 };
++  const at = leaned(place, leanAt(step, state.lean, place));
+   const held = t - still.since;
+   const previous = Object.values(state.reached).at(-1);
+   const isWaiting = previous !== undefined && Math.min(distance(at, previous), Math.hypot(at.x, at.y)) < LEAVE_PALMS;
+--- a/app/src/engines/session.ts
++++ b/app/src/engines/session.ts
+@@ -8,8 +8,8 @@
+   type GestureFrame, type GestureState, type HandSample, type PresenceState, type Sign, type SignState,
+ } from './gesture';
+ import {
+-  DEFAULT_RANGE, evened, handZone, initialCursor, isClosing, layoutSignature, pixelsPerPalm, settle, stepCursor, targetOf, TRAIL_MS, usable,
+-  type CursorContext, type CursorState, type Display, type Shift, type Trail,
++  DEFAULT_RANGE, evened, handZone, initialCursor, initialLean, isClosing, layoutSignature, LEAN_HOLD_MS, LEAN_SLACK, pixelsPerPalm, settle, stepCursor, stepLean, targetOf, TRAIL_MS, usable,
++  type CursorContext, type CursorState, type Display, type LeanState, type Shift, type Trail,
+ } from './pointer';
+ 
+ /** Lệnh gửi cho hệ điều hành, đã tính xong toạ độ vật lý. */
+@@ -48,6 +48,7 @@
+   signs: SignState;
+   interaction: InteractionState;
+   cursor: CursorState;
++  lean: LeanState;
+   /** Bố cục các màn và màn đang điều khiển: đổi là mọi toạ độ cũ hết đúng. */
+   layout: string;
+   trail: readonly Trail[];
+@@ -80,7 +81,15 @@
+   times: Record<'gesture' | 'pointer' | 'action', number>;
+ }
+ 
+-export const initialSession = (): SessionState => ({ presence: initialPresence(), gesture: initialGesture(), signs: initialSigns(), interaction: initialInteraction(), cursor: initialCursor(), layout: '', trail: [], lastPress: null });
++export const initialSession = (): SessionState => ({ presence: initialPresence(), gesture: initialGesture(), signs: initialSigns(), interaction: initialInteraction(), cursor: initialCursor(), lean: initialLean(), layout: '', trail: [], lastPress: null });
++
++/** Cỡ bàn tay phải đổi bao nhiêu mới là ngả tay, tuỳ ngón đang làm gì. */
++function slackOf({ contact, actedAt }: InteractionState, { touch }: GestureFrame, isFingerClosing: boolean, t: number): number {
++  if (contact?.stage === 'dragging') return LEAN_SLACK.aiming;
++  if (t - actedAt < LEAN_HOLD_MS) return LEAN_SLACK.tapping;
++  if (contact?.stage === 'pressed') return LEAN_SLACK.pressed;
++  return touch !== null || isFingerClosing ? LEAN_SLACK.tapping : LEAN_SLACK.aiming;
++}
+ 
+ const fingerOf = (touch: Touch | null): 0 | 1 => (touch === 'middle' ? 1 : 0);
+ 
+@@ -138,20 +147,23 @@
+   const signed = stepSigns(base.signs, frame, sample ? shapeOf(sample, config.hand) : null, known, t);
+   const fired = known.find((s) => s.id === signed.fired);
+   marks.push(now());
+-  const { state: stepped, intents, isFrozen: isHeldStill, follow } = stepInteraction(base.interaction, frame, hand?.center ?? null, ctx.isPaused || !target);
++  const isSeen = hand !== null && frame.state.lastSeen === t;
++  const recent = base.trail.filter((p) => t - p.t <= TRAIL_MS);
++  const lean = isSeen && config.range?.lean ? stepLean(base.lean, hand.palm.y, t, slackOf(base.interaction, frame, isClosing(recent, hand.gaps), t)) : base.lean;
++  const lift = hand ? lean.steady * lean.unit * (config.range?.lean ?? 0) : 0;
++  const lifted = (p: Point): Point => ({ x: p.x, y: p.y + lift });
++  const { state: stepped, intents, isFrozen: isHeldStill, follow } = stepInteraction(base.interaction, frame, hand && lifted(hand.center), ctx.isPaused || !target);
+   const interaction = signed.held ? { ...stepped, burstFrom: Math.max(stepped.burstFrom, t + AFTER_SIGN_MS) } : stepped;
+   const isFrozen = isHeldStill || signed.isFrozen;
+   marks.push(now());
+ 
+   const cursorCtx: CursorContext | null = target ? { screen: target.pixels, screens: config.displayId === null ? usable(ctx.displays).map((d) => d.pixels) : [], range: evened(config.range ?? DEFAULT_RANGE, target.pixels), speed: config.speed } : null;
+-  const isSeen = hand !== null && frame.state.lastSeen === t;
+   // Kéo bắt đầu khi tay đã đi một quãng: nhấn xuống ở chỗ đang ngắm trước, khung hình sau con trỏ mới đi.
+   const isPressing = intents.some((i) => i.type === 'press');
+-  const recent = base.trail.filter((p) => t - p.t <= TRAIL_MS);
+   // Vừa đi vừa co ngón để bấm thì giữ điểm dẫn, không thì đầu ngón kéo con trỏ tụt xuống. Chưa có điểm dẫn thì phải lấy từ đầu ngón.
+   const isTipLeading = isSeen && frame.state.aiming.isOn && frame.touch === null && (base.cursor.lead === null || !isClosing(recent, hand.gaps));
+   // Mất tay thì giữ nguyên chỗ đặt tay, thấy lại sớm là con trỏ đi tiếp.
+-  const cursor = isSeen && cursorCtx ? stepCursor(base.cursor, { t, control: hand.center, tip: isTipLeading ? hand.tip : null, palm: hand.palm, isFrozen: isFrozen || isPressing, follow, isDragging: interaction.phase === 'dragging' }, cursorCtx) : { ...base.cursor, isFrozen: true };
++  const cursor = isSeen && cursorCtx ? stepCursor(base.cursor, { t, control: lifted(hand.center), tip: isTipLeading ? lifted(hand.tip) : null, palm: hand.palm, isFrozen: isFrozen || isPressing, follow, isDragging: interaction.phase === 'dragging' }, cursorCtx) : { ...base.cursor, isFrozen: true };
+   const trail = cursor.position && isSeen ? [...recent, { t, at: cursor.position, gaps: hand.gaps }] : hand ? base.trail : [];
+   const shift = cursorCtx && shiftOf(frame, base, intents, cursor.isFrozen);
+   const settled = shift ? settle(trail, t, shift, pixelsPerPalm(cursorCtx!)) : cursor.position;
+@@ -168,11 +180,11 @@
+   const zone = cursorCtx && handZone(next, cursorCtx);
+   marks.push(now());
+   return {
+-    state: { presence, gesture: frame.state, signs: signed.state, interaction, cursor: next, layout, trail, lastPress: press ? position : base.lastPress },
++    state: { presence, gesture: frame.state, signs: signed.state, interaction, cursor: next, lean, layout, trail, lastPress: press ? position : base.lastPress },
+     commands: [...dropped, ...(hasMoved ? [{ type: 'move', at: position } as const] : []), ...toCommands(intents), ...(fired ? [{ type: 'keys', keys: fired.keys } as const] : [])],
+     view: {
+       phase: presence.isAway && !ctx.isPaused ? 'tracking' : interaction.phase, touch: frame.touch, act: fired ? 'sign' : actOf(intents, !base.interaction.swipe?.direction), sign: signed.held, isAway: presence.isAway,
+-      scroll: interaction.swipe?.last ?? 0, side: hand?.side ?? (presence.isAway ? hands[0]!.side : null), control: hand && (cursor.steady ?? hand.center), zone,
++      scroll: interaction.swipe?.last ?? 0, side: hand?.side ?? (presence.isAway ? hands[0]!.side : null), control: hand && (cursor.steady ?? lifted(hand.center)), zone,
+     },
+     times: { gesture: marks[1]! - marks[0]!, action: marks[2]! - marks[1]!, pointer: marks[3]! - marks[2]! },
+   };
+--- a/app/src/shared/config.ts
++++ b/app/src/shared/config.ts
+@@ -34,6 +34,8 @@
+   down: vector,
+   /** Lúc tay nghỉ thì con trỏ ở đâu trên màn hình, 0..1. */
+   rest: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
++  /** Chống khuỷu tay rồi ngả cẳng tay để lên xuống: cỡ tay to lên `e` lần thì tính là hạ xuống chừng này lòng bàn tay. Không có là chỉ xem chỗ bàn tay. */
++  lean: z.number().min(-10).max(10).optional(),
+ }).refine(isUsableRange, 'range.unusable');
+ export type Range = z.infer<typeof range>;
+ 
+--- a/app/src/main/controller.ts
++++ b/app/src/main/controller.ts
+@@ -1,6 +1,6 @@
+ import type { InputController } from '../engines/device';
+ import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../engines/gesture';
+-import { calibrationStep, initialCursor, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
++import { calibrationStep, initialCursor, initialLean, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
+ import { initialSession, stepSession, type BoundSign, type Command, type SessionResult, type SessionState } from '../engines/session';
+ import type { Action } from '../shared/actions';
+ import { MAX_SIGNS, type Config, type Range } from '../shared/config';
+@@ -196,7 +196,7 @@
+     // Tầm tay đổi thì chỗ đặt tay cũ không còn đúng, con trỏ bắt đầu lại từ chỗ nghỉ. Đổi màn thì phiên tự lo.
+     if (JSON.stringify(before.range) !== JSON.stringify(after.range)) {
+       this.release();
+-      this.session = { ...this.session, cursor: initialCursor(this.session.cursor.position) };
++      this.session = { ...this.session, cursor: initialCursor(this.session.cursor.position), lean: initialLean() };
+     }
+     if ((before.cameraId !== after.cameraId || before.quality !== after.quality) && this.modeNow !== 'off') this.startEngine();
+   }
+@@ -260,7 +260,7 @@
+ 
+   private step(hands: readonly HandSample[], t: number, aspect: number, head?: Rect | null): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
+     const { now } = this.deps;
+-    const result = stepSession(this.followMouse(), hands, t, { config: this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
++    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
+     const statusBefore = this.status;
+     this.session = result.state;
+     this.view = result.view;
+--- /dev/null
++++ b/app/src/engines/pointer/lean.ts
+@@ -0,0 +1,44 @@
++/**
++ * Chống khuỷu tay thì cẳng tay chỉ ngả tới lui được: trong hình bàn tay gần như không lên xuống, nhưng to ra khi tới gần và nhỏ lại khi ngả ra sau.
++ * Phần này đổi cỡ bàn tay thành quãng lên xuống, cộng vào chỗ bàn tay. Chỉ bật khi lúc hiệu chỉnh người dùng đã làm vậy (`range.lean`).
++ * Cỡ tính bằng logarit: to lên bao nhiêu phần thì ở gần hay xa camera cũng như nhau.
++ */
++export interface LeanState {
++  /** Lần cuối thấy tay. */
++  t: number;
++  /** Cỡ lòng bàn tay đã làm mượt. null khi chưa thấy tay. */
++  size: number | null;
++  /** Cỡ ứng với lúc chưa ngả. */
++  from: number;
++  /** Đã ngả bao nhiêu, sau vùng chết. */
++  steady: number;
++  slack: number;
++  /** Lòng bàn tay lúc đặt tay. Nhân với cỡ của từng khung hình thì cỡ nhảy vì khép ngón vẫn lọt vào con trỏ. */
++  unit: number;
++}
++export const initialLean = (): LeanState => ({ t: 0, size: null, from: 0, steady: 0, slack: 0, unit: 0 });
++
++/** Cỡ tay đổi `e` lần thì tính là đi chừng này lòng bàn tay. Người dùng ngả hết tầm quen tay làm cỡ đổi 1,3 lần, tức khoảng 1,1 lòng bàn tay. */
++export const LEAN_PALMS = 4;
++/** Cỡ tay rung gấp hơn hai lần chỗ bàn tay, nên phải làm mượt thêm. */
++const SMOOTHING_S = 0.1;
++/** Vắng tay lâu hơn mức này thì con trỏ cũng quên chỗ đặt tay. */
++const FORGET_MS = 2500;
++/**
++ * Cỡ đổi chưa quá chừng này thì chưa phải ngả. `aiming` nuốt rung lúc tay yên. `pressed` rộng hơn nhiều, vì đang nhấn mà cỡ tay tự đổi tới 0,08 thì
++ * sẽ thành kéo nhầm. `tapping`: khép và mở ngón làm cỡ nhảy, nên không tính gì cả.
++ */
++export const LEAN_SLACK = { aiming: 0.03, pressed: 0.1, tapping: Infinity };
++/** Bấm hay thả xong chừng này thì ngón mới mở hết. */
++export const LEAN_HOLD_MS = 300;
++
++/** `palm` là lòng bàn tay theo chiều cao khung hình, `slack` là một mức trong `LEAN_SLACK`. */
++export function stepLean(state: LeanState, palm: number, t: number, slack: number): LeanState {
++  const raw = Math.log(palm);
++  if (state.size === null || t - state.t > FORGET_MS) return { t, size: raw, from: raw, steady: 0, slack, unit: palm };
++  const size = state.size + (raw - state.size) * (1 - Math.exp(-(t - state.t) / 1000 / SMOOTHING_S));
++  // Đổi vùng chết thì tính lại từ chỗ đang đứng, để con trỏ không nhảy.
++  if (slack !== state.slack || slack === Infinity) return { ...state, t, size, from: size - state.steady, slack };
++  const away = size - state.from - state.steady;
++  return { ...state, t, size, steady: state.steady + Math.sign(away) * Math.max(0, Math.abs(away) - slack), slack };
++}

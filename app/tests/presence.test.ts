@@ -46,6 +46,12 @@ describe('tay có đang rảnh để điều khiển không', () => {
     }
   });
 
+  it('tay nhỏ ngang lúc chống cằm mà ngón đứng ngang trán trở lên thì vẫn điều khiển được', () => {
+    const { aspect, head, hand } = photo('chin');
+    const raised = shift(hand, 0, -1.1 * head!.height);
+    expect(new Watch(aspect).show(500, null, head).show(1000, raised, head).state.isAway).toBe(false);
+  });
+
   it('model tưởng chính bàn tay là mặt thì không chặn bàn tay đó', () => {
     for (const name of ['fakePoint', 'fakeThumb']) {
       const { aspect, head, hand } = photo(name);

@@ -2,6 +2,37 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 31/12/2026: nắm tay lại là nhả chuột, chạm khẽ cũng nhận
+
+Người dùng bấm "Vừa bị sai" ba lần trong bản ghi 04-27.
+
+**Kẹt chuột 9,2 giây.** Chạm đúp xong họ nắm tay lại nghỉ. `isOpen` chỉ biết ngón mở ra, còn ngón co vào lòng thì coi là model đoán hụt (`OPENING.curl`), nên nút trái bị đè tới khi tay ra khỏi hình.
+Nay cả hai ngón co (`FOLDED.reach`) mà ngón trỏ rời ngón cái từ `APART_GAP` suốt 200 ms thì là nhả. Trên mọi bản ghi, 5 trong 9 lần giữ mà tay nắm lại nay tự nhả; 4 lần còn lại ngón vẫn dính ngón cái nên có thể là kéo thật, để nguyên.
+
+**Chạm khẽ không nhận.** Bốn cú liền ở góc màn, ngón dừng cách ngón cái 0,22–0,30. Nới `ON.gap` lên 0,24 thì thêm 17 cú nhưng mất 6: cú chạm sâu bắt đầu sớm hơn, lúc tay còn đang đi, nên bị luật lao tay bỏ. Vì vậy giữ `ON.gap` và thêm `SOFT`: chỉ khi ngón đã dừng.
+
+| `SOFT.closed` (ngón phải khép ít nhất) | cú đã soi đúng, trên 92 | bấm trái thêm / mất, bản ghi từ 13-38 | trong 4 cú bị sót |
+|---|---|---|---|
+| không có chạm khẽ | 91 | – | 0 |
+| 0,10 | 90 | 64 / 6 | 3 |
+| **0,15** | 91 | 52 / 4 | 3 |
+| 0,20 | 91 | 35 / 0 | 1 |
+
+Các cú thêm chưa có nhãn; soi 9 cú thì cú nào cũng có dáng khép vào rồi mở ra. Đã thử rồi bỏ: nới `POINTING` lên 50 và 62 độ để con trỏ bớt khựng, chỉ bớt 1% thời gian đứng mà trôi sau khi nhả tăng.
+
+**Xem lại khi** bấm nhầm lúc tay để hờ (tăng `SOFT.closed` lên 0,2), hoặc đang kéo mà bị nhả vì ngón co (tăng `FOLDED.ms`). Đo lại: `node tooling/research/cues/stuck.mjs` và `gap.mjs`.
+
+## 31/12/2026: chống khuỷu tay, ngả cẳng tay tới lui để đưa con trỏ lên xuống: chưa đưa vào
+
+Người dùng chống khuỷu lên thành ghế nên không nâng tay được, chỉ ngả cẳng tay: tới trước là xuống, ra sau là lên. Họ làm mẫu 18 giây (04-27, giây 842–860). Trong hình, bàn tay chỉ xê dịch 0,16 lòng bàn tay và **ngược chiều**, còn cỡ tay đổi 1,31 lần.
+Thử cộng cỡ tay (logarit) vào chỗ lên xuống, tự nhận ra ở bước hiệu chỉnh "lên". Bản vá: `tooling/research/depth/lean.patch`.
+
+- Lúc tay yên thì đủ êm: cỡ tay rung 0,7–1,3%; sau vùng chết, con trỏ lắc 0–2 px, như cách cũ. Phải nhân với cỡ tay lúc đặt tay; nhân với cỡ từng khung hình thì cỡ nhảy vì khép ngón biến 12 lần kéo thành 38.
+- Chỗ hỏng: ngả ra sau thì khe ngón trỏ–ngón cái cũng hẹp lại (0,63 còn 0,42) và ngón lệch hướng tới 60°, nên engine tưởng đang bấm và thôi dẫn con trỏ. Lượt ra sau bị khoá, lượt tới trước thì không, nên con trỏ chỉ trôi một chiều: đúng chiều 7/14.
+- Lối ra có vẻ được: lúc ngả thì ngón trỏ vẫn thẳng (0,92), lúc bấm thật thì cong (0,77).
+
+**Làm tiếp khi** có bản ghi rõ ràng: ngả tới lui mà không bấm, rồi bấm ở cả hai đầu. Đo bằng `compare.mjs`, `fingers.mjs`, `replay.mjs` trong `tooling/research/depth/`.
+
 ## 31/12/2026: con trỏ lại đi qua mọi màn hình
 
 Người dùng báo mất tính năng. Bản cài đặt 1 tới 5 có chế độ nhiều màn (`unified`, `switching`), bản 6 gom về một cách điều khiển nên bỏ mất, chỉ còn chọn một màn.
@@ -114,6 +145,21 @@ Bản đầu để ngưỡng 0,7 theo ảnh người khác, và hỏng ngay lầ
 
 Chọn 0,45: mất quyền điều khiển tệ hơn sót một lần gãi đầu. Chống cằm và gãi đầu mỗi thứ mới có một lần (62 và 34 khung hình), và ngưỡng chọn trên chính bản ghi đó, nên số thật có thể kém hơn.
 Trong bản ghi này tắt hẳn phần chặn thì chống cằm và gãi đầu cũng không ra việc nào.
+
+**Sửa lại sau lượt bài mẫu thứ hai (03-39).** Lượt này tay người dùng nằm ngay trước mặt, cỡ tay 0,35–0,51, nên ngưỡng 0,45 khoá 2/3 thời gian của các đề chạm. Không ngưỡng cỡ tay nào tách được, vì chống cằm cũng tới 0,40.
+Chỗ khác nhau là đầu ngón: trong khoảng 0,35–0,45, đầu ngón đứng giữa hàng cao từ 0,27 khung mặt trở lên lúc điều khiển, còn chống cằm thì từ 0,42 trở xuống (0 là lông mày, 1 là cằm). Nay ngón ở má và cằm thì ngưỡng là 0,45, cao hơn thì 0,35.
+
+| Ngưỡng ở má, ở trán | Đề chạm đúng/sót/nhầm, lượt 1 | lượt 2 | Khoá nhầm lúc chạm | Nhận ra chống cằm | Gãi đầu |
+|---|---|---|---|---|---|
+| 0,45 cả hai (cũ) | 22/3/4 | 9/19/0 | 33% | 87% | 53% |
+| 0,35 cả hai | 23/2/4 | 17/10/1 | 2% | 38% | 23% |
+| **0,45 và 0,35** | 22/3/4 | 17/10/1 | 3% | 80% | 37% |
+| không khoá | 23/2/4 | 18/9/1 | 0% | 0% | 0% |
+
+`CHEEK` từ 0,3 tới 0,5 cho kết quả như nhau. Đã thử rồi bỏ: ngưỡng vào khác ngưỡng giữ, và chờ lâu hơn mới khoá; cả hai đều kém hơn. Cả hai lượt, dù không khoá, chống cằm và gãi đầu vẫn chưa ra việc nào, nên lợi ích của phần khoá chưa đo được, chỉ đo được cái giá.
+Đo lại: `node tooling/research/cues/lock.mjs` (từng ngưỡng), `signals.mjs` (đầu ngón ở đâu), `blocked.mjs` (khoá lúc dùng thật), `misses.mjs` (đề nào còn sót, vì luật nào).
+
+Còn sót 10 đề ở lượt 2: 6 đề là khép ngón rồi kéo đi ngay, nên bị bỏ vì tay đang đi nhanh; 2 đề bấm giữa bị hiểu thành chụm ba ngón. Đó là luật cố ý, xem mục "kéo lâu ngón lỏng dần".
 
 **Xem lại khi** đang điều khiển mà app báo "Tay sát mặt", hoặc chống cằm, gãi đầu vẫn ra việc: `node tooling/research/cues/away.mjs <bản ghi>` cho biết cỡ tay và khung mặt từng lúc.
 
