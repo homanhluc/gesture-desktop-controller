@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../../shared/geometry';
 import type { Live } from '../../shared/ipc';
 import type { Lesson } from '../../shared/lesson';
-import { CLOSE_HOLD_MS, CLOSE_SHOWN_MS, type Touch } from '../../shared/gestures';
+import { CLOSE_HOLD_MS, isSwappable, type Touch } from '../../shared/gestures';
 import { actionName } from '../../shared/actions';
+import { jobOf, waitMs } from '../../shared/config';
 import { Brush } from './Brush';
-import { CueHand, Hand, type Pose } from './Hand';
+import { CueHand, CurrentHand, type Pose } from './Hand';
 import { useApp, useLive } from './store';
 
 /** Độ sáng ngoài khoảng này thì model hay mất tay. */
@@ -13,8 +14,6 @@ const LIGHT = { dark: 0.2, bright: 0.82 };
 /** Cú bấm chỉ dài một khung hình, nên giữ tên nó lại đủ lâu để đọc. */
 const ACT_SHOWN_MS = 900;
 const [INK, BONE, FAINT, LIVE] = ['#1b1b1a', '#fff', 'rgb(255 255 255 / 45%)', '#ff5a3c'];
-/** Đang giơ chữ V: giữ tiếp là đóng ứng dụng. */
-const HOLDING = 'phase.closing';
 /** Thấy tay mà con trỏ đứng yên: chưa vào thế dẫn con trỏ, hoặc đang nghỉ. */
 const RESTING = 'phase.tracking';
 /** Tay đang chống cằm, gãi đầu. */
@@ -27,14 +26,13 @@ const DRAWN_FOR = 360;
 const [THUMB, INDEX, MIDDLE] = [4, 8, 12];
 const TOUCHING: Record<Touch, readonly number[]> = { index: [THUMB, INDEX], middle: [THUMB, MIDDLE], both: [THUMB, INDEX, MIDDLE] };
 
-/** Việc tay đang làm ở khung hình này. Chụm cả ba ngón thì không có việc gì để báo. */
+/** Việc tay đang làm ở khung hình này: một mã lời, hoặc tên một thao tác đổi được việc. Chụm cả ba ngón thì không có việc gì để báo. */
 function doingIn({ phase, touch, isAway }: Live): string | null {
   if (phase === 'paused') return null;
   if (isAway) return AWAY;
   if (phase === 'dragging') return 'act.drag';
   if (phase === 'scrolling') return 'act.scroll';
-  if (phase === 'closing') return HOLDING;
-  if (touch) return touch === 'both' ? null : `touch.${touch}`;
+  if (touch) return touch === 'both' ? null : touch === 'middle' ? touch : 'touch.index';
   return phase === 'move' ? 'guide.move' : phase === 'tracking' ? RESTING : null;
 }
 
@@ -100,7 +98,8 @@ function Preview() {
 /** Tên việc vừa làm hoặc đang làm, ngay trên hình tay. */
 function Doing() {
   const { state: { config, platform }, t } = useApp();
-  const own = useLive((live) => live.sign, null);
+  /** Thế tay đang giơ chờ ra việc. */
+  const posing = useLive((live) => (live.phase === 'closing' ? 'victory' : live.sign), null);
   const [act, setAct] = useState<{ name: string; n: number } | null>(null);
   const holding = useLive(doingIn, null);
   useEffect(() => {
@@ -108,20 +107,25 @@ function Doing() {
     const stop = window.app.onLive((live) => {
       if (!live.act) return;
       if (live.act === 'sign') return;
-      const name = `act.${live.act}`;
+      const name = isSwappable(live.act) ? live.act : `act.${live.act}`;
       setAct((last) => ({ name, n: (last?.n ?? 0) + 1 }));
       window.clearTimeout(timer);
       timer = window.setTimeout(setAct, ACT_SHOWN_MS, null);
     });
     return () => { stop(); window.clearTimeout(timer); };
   }, []);
+  const jobName = (id: string) => { const action = jobOf(config, id); return action && actionName(action, config.language, platform.os); };
+  const waiting = posing && jobName(posing);
   // Vạch chờ phải chạy một mạch, nên nó không nhường chỗ cho tên cú bấm ngay trước đó.
-  if (holding === HOLDING) return <p className="doing"><i className="hold" style={{ animationDuration: `${CLOSE_SHOWN_MS}ms` }} /><span>{t(HOLDING)}</span></p>;
-  const sign = config.signs.find((s) => s.id === own);
-  if (sign) return <p className="doing">{actionName(sign.action, config.language, platform.os)}</p>;
+  if (waiting) {
+    const ms = waitMs(config, posing);
+    return ms === null ? <p className="doing">{waiting}</p> : <p className="doing"><i className="hold" style={{ animationDuration: `${ms}ms` }} /><span>{t('phase.closing', { job: waiting })}</span></p>;
+  }
   const name = holding?.startsWith('act.') ? holding : (act?.name ?? holding);
+  // Thế có sẵn đã được thay bằng thế khác thì chạm vào không ra việc gì, nên không có tên để báo.
+  const text = isSwappable(name) ? (config.gestures[name].takes ? null : jobName(name)) : name && t(name);
   // Bấm liền hai lần thì `n` đổi, nên nhãn nảy lại và thấy được là có cú mới.
-  return name && <p key={act?.n} className={`doing ${name === RESTING || name === AWAY ? 'resting' : ''}`}>{t(name)}</p>;
+  return text && <p key={act?.n} className={`doing ${name === RESTING || name === AWAY ? 'resting' : ''}`}>{text}</p>;
 }
 
 function View() {
@@ -170,7 +174,7 @@ export function Stage({ pose }: { pose: Pose }) {
   const isRunning = camera.status === 'running';
   return (
     <div className="stage">
-      {isRunning && lesson?.type === 'drill' ? <CueCard {...lesson} /> : isRunning ? <View /> : <div className="poster"><Brush /><Hand pose={pose} /></div>}
+      {isRunning && lesson?.type === 'drill' ? <CueCard {...lesson} /> : isRunning ? <View /> : <div className="poster"><Brush /><CurrentHand pose={pose} /></div>}
       <Notice />
     </div>
   );

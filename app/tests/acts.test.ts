@@ -28,10 +28,17 @@ const handsOf = ({ frames }: Scene) => frames.map(({ t, hand }) => ({ t, hand: u
 const named = (touch: string) => scenes.filter((s) => s.touch === touch);
 
 describe('từng cử chỉ của tay ảo ra đúng một việc', () => {
-  const EXPECTED: Record<string, Act[]> = { sword: [], swordIndex: ['left'], swordMiddle: ['right'], swordBoth: [], swordScrollUp: [], swordScrollDown: [], thumbScrollUp: ['scroll'], thumbScrollDown: ['scroll'], victory: ['close'], victoryMove: [] };
+  const EXPECTED: Record<string, Act[]> = { sword: [], swordIndex: ['left'], swordMiddle: ['middle'], swordBoth: [], swordScrollUp: [], swordScrollDown: [], thumbScrollUp: ['scroll'], thumbScrollDown: ['scroll'], victory: ['victory'], victoryMove: [] };
   it.each(Object.entries(EXPECTED))('%s cho đúng %j ở mọi góc tay', (touch, expected) => {
     expect(named(touch).length).toBeGreaterThan(0);
     expect(named(touch).map((s) => actsOf(play(handsOf(s))))).toEqual(named(touch).map(() => expected));
+  });
+
+  // Ngày 31/12 app từng đóng cửa sổ đang dùng: trỏ và giữa vẫn thẳng, ngón cái chờ sẵn hơn 2 giây rồi mới bấm phải, trông giống chữ V.
+  it('ngón cái chờ thật lâu rồi mới bấm phải thì không phải chữ V', () => {
+    const acts = named('poised').flatMap((s) => actsOf(play(handsOf(s))));
+    expect(acts).not.toContain('victory');
+    expect(acts).toContain('middle');
   });
 
   it('bấm chuột trái thì con trỏ còn ở chỗ đang ngắm', () => {
@@ -86,10 +93,10 @@ describe('đang nghỉ thì bung ba ngón để chọn ứng dụng', () => {
   };
 
   it('nắm nghỉ rồi bung ba ngón: chọn ứng dụng đúng một lần dù giữ lâu, co lại bung nữa thì thêm một lần', () => {
-    expect(perform(['fist', 700], ['burst', 3000])).toEqual(['apps']);
-    expect(perform(['fist', 700], ['burst', 500], ['fist', 500], ['burst', 500])).toEqual(['apps', 'apps']);
+    expect(perform(['fist', 700], ['burst', 3000])).toEqual(['burst']);
+    expect(perform(['fist', 700], ['burst', 500], ['fist', 500], ['burst', 500])).toEqual(['burst', 'burst']);
   });
-  it.each(['ready', 'point', 'pinch'])('từ %s bung ra thì không tính, vì chưa nghỉ', (from) => { expect(perform([from, 700], ['burst', 2000])).not.toContain('apps'); });
+  it.each(['ready', 'point', 'pinch'])('từ %s bung ra thì không tính, vì chưa nghỉ', (from) => { expect(perform([from, 700], ['burst', 2000])).not.toContain('burst'); });
   it('nghỉ xong mở cả bàn tay ra, hay giơ chữ V, thì không phải bung', () => {
     expect(perform(['fist', 700], ['palm', 2000])).toEqual([]);
     expect(perform(['fist', 700], ['victory', 1000])).toEqual([]);

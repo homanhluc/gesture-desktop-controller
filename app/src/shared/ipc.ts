@@ -75,7 +75,7 @@ export interface Live {
   touch: Touch | null;
   /** Việc vừa làm ở đúng khung hình này. */
   act: Act | null;
-  /** Cử chỉ riêng đang giơ, theo id trong cài đặt. */
+  /** Thế tay tự đặt đang giơ: id của cử chỉ riêng, hoặc tên thao tác có sẵn đã đổi thế tay. */
   sign: string | null;
   /** Tay đang chống cằm, gãi đầu: không ra lệnh gì. */
   isAway: boolean;
@@ -121,9 +121,9 @@ export type ConfigResult = { ok: true } | { ok: false; problems: { path: string;
 export const CONTROL_ACTIONS = ['start', 'stop', 'pause', 'resume', 'calibrate', 'cancelCalibration', 'drill', 'cancelLesson', 'quit'] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 
-/** Nội dung cửa sổ phủ: dấu nhỏ đi cạnh con trỏ, hoặc hướng dẫn hiệu chỉnh tầm tay. */
+/** Nội dung cửa sổ phủ: dấu nhỏ đi cạnh con trỏ, hoặc hướng dẫn hiệu chỉnh tầm tay. `job` là tên việc sắp ra nếu giơ tiếp, `holdMs` là vòng chờ chạy bao lâu. */
 export type OverlayView =
-  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null; scroll: Live['scroll']; sign: string | null }
+  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null; scroll: Live['scroll']; job: string | null; holdMs: number | null }
   /** Dấu đang nằm bên trái hay bên phải con trỏ. */
   | { type: 'side'; isLeft: boolean }
   | ({ type: 'calibration'; language: Config['language'] } & CalibrationView);
@@ -141,7 +141,7 @@ export interface AppApi {
   openCameraSettings(): Promise<void>;
   dismissNotice(id: number): Promise<void>;
   markProblem(): Promise<void>;
-  /** Mở camera ghi mẫu cho một cử chỉ mới, hoặc ghi lại cử chỉ có id đó. Đủ mẫu thì tự lưu. */
+  /** Mở camera ghi mẫu cho một cử chỉ mới, ghi lại cử chỉ có id đó, hoặc đặt thế tay khác cho một thao tác có sẵn. Đủ mẫu thì tự lưu. */
   recordSign(action: Action, id: string | null): Promise<void>;
   onState(listener: (state: AppState) => void): () => void;
   onLive(listener: (live: Live) => void): () => void;

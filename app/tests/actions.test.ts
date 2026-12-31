@@ -26,6 +26,7 @@ describe('[F1] việc gán cho cử chỉ riêng', () => {
       expect(ids.length, os).toBeGreaterThan(15);
       for (const id of ids) {
         const keys = keysOf({ preset: id }, os)!;
+        if (keys === 'native') continue;
         expect(isChord(keys), `${id} ${os}`).toBe(true);
         expect(codesOf(keys, (c) => (os === 'win32' ? c.vk : os === 'linux' ? c.keysym : c.mac)), `${id} ${os}`).toHaveLength(keys.length);
       }

@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { initialSession, stepSession, type BoundSign, type Command, type SessionState } from '../src/engines/session';
+import { initialSession, stepSession, USUAL_JOBS, type BoundSign, type Command, type SessionState } from '../src/engines/session';
 import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../src/engines/gesture';
-import type { Rect } from '../src/shared/geometry';
+import { extractFeatures } from '../src/engines/gesture/landmarks';
+import { bind, type Bound } from '../src/main/signs';
+import { defaultConfig, waitMs, type Config } from '../src/shared/config';
+import { distance, type Rect } from '../src/shared/geometry';
+import { CLOSE_HOLD_MS, VICTORY_HOLD } from '../src/shared/gestures';
 import { LAYOUTS } from './displays';
 import { ASPECT, blend, Player, shape, type Shape } from './player';
 
 const DISPLAYS = LAYOUTS['bố cục máy thật']!;
-const ILY: BoundSign = { id: 'ily', takes: [shapeOf(shape('ily'), 'right')], keys: ['Ctrl', 'C'], repeats: false };
+const ILY: BoundSign = { id: 'ily', takes: [shapeOf(shape('ily'), 'right')], commands: [{ type: 'keys', keys: ['Ctrl', 'C'] }], repeats: false };
 const FAR: Rect = { x: 0.05, y: 0.05, width: 0.1, height: 0.17 };
 
 /** Kịch bản tay đi qua cả phiên, có mẫu cử chỉ và có khung mặt. */
@@ -16,10 +20,10 @@ class Desk {
   away = 0;
   head: Rect | null = null;
   private readonly player = new Player();
-  constructor(public signs: readonly BoundSign[] = [ILY], public isPaused = false) {
+  constructor(public signs: readonly BoundSign[] = [ILY], public isPaused = false, public jobs: Bound['jobs'] = USUAL_JOBS) {
     this.player.feed = (hands) => {
       this.player.t += 33;
-      const { state, commands, view } = stepSession(this.state, hands, this.player.t, { config: { hand: 'right', speed: 1, displayId: null, range: null }, displays: DISPLAYS, aspect: ASPECT, isPaused: this.isPaused, signs: this.signs, head: this.head });
+      const { state, commands, view } = stepSession(this.state, hands, this.player.t, { config: { hand: 'right', speed: 1, displayId: null, range: null }, displays: DISPLAYS, aspect: ASPECT, isPaused: this.isPaused, signs: this.signs, jobs: this.jobs, head: this.head });
       this.state = state;
       this.commands.push(...commands);
       if (view.isAway) this.away++;
@@ -40,7 +44,7 @@ describe('[F2] cử chỉ riêng', () => {
   });
 
   it('âm lượng thì giữ là làm lại đều đều', () => {
-    const { done } = new Desk([{ ...ILY, repeats: true, keys: ['VolumeUp'] }]).play((p) => p.to('point').hold(800).to('ily', 100).hold(2500));
+    const { done } = new Desk([{ ...ILY, repeats: true, commands: [{ type: 'keys', keys: ['VolumeUp'] }] }]).play((p) => p.to('point').hold(800).to('ily', 100).hold(2500));
     expect(done.length).toBeGreaterThan(5);
     expect(new Set(done)).toEqual(new Set(['VolumeUp']));
   });
@@ -98,9 +102,9 @@ describe('[A5] tay đang làm việc khác', () => {
 });
 
 describe('[F3] ghi mẫu', () => {
-  const at = { x: 0.5, y: 0.5 };
+  const sampled = (name: Shape, view = 0) => { const hand = shape(name, view); return { ...extractFeatures(hand, ASPECT), shape: shapeOf(hand, 'right') }; };
   const show = (state: Sampling, name: Shape | null, ms: number, from: number, signs: readonly BoundSign[] = [], view = 0): Sampling => {
-    for (let t = 0; t <= ms; t += 33) state = stepSampling(state, name ? { shape: shapeOf(shape(name, view), 'right'), center: at, palm: { x: 0.1, y: 0.15 } } : null, signs, from + t);
+    for (let t = 0; t <= ms; t += 33) state = stepSampling(state, name && sampled(name, view), signs, from + t);
     return state;
   };
 
@@ -112,16 +116,90 @@ describe('[F3] ghi mẫu', () => {
   });
 
   it('giống thế thường ngày hoặc trùng cử chỉ đã có thì nói rõ và không ghi', () => {
-    for (const name of ['fist', 'palm', 'pinch', 'point', 'victory'] as const) expect(show(startSampling(), name, 1200, 0), name).toMatchObject({ takes: [], problem: 'everyday' });
+    for (const name of ['fist', 'palm', 'pinch', 'point', 'burst'] as const) expect(show(startSampling(), name, 1200, 0), name).toMatchObject({ takes: [], problem: 'everyday' });
     expect(show(startSampling(), 'ily', 1200, 0, [ILY])).toMatchObject({ takes: [], problem: 'taken' });
+  });
+
+  it('giơ một thao tác có sẵn thì chỉ sang nút Đổi của nó', () => {
+    for (const name of ['victory', 'touchMiddle'] as const) expect(show(startSampling(), name, 1200, 0), name).toMatchObject({ takes: [], problem: 'builtin' });
+  });
+
+  // Tay ảo giơ mỗi ngón út: đang chỉ mà đổi sang thế này trong 200 ms thì lần nào cũng thành nhấn giữ chuột trái.
+  it('ngón cái tựa lên ngón trỏ thì không nhận, vì lúc dùng sẽ ra chuột trái', () => {
+    expect(show(startSampling(), 'flickPinky', 1200, 0)).toMatchObject({ takes: [], problem: 'everyday' });
   });
 
   it('lần sau khác lần đầu thì đòi giơ lại', () => {
     const first = show(show(startSampling(), 'ily', 1200, 0), null, 200, 1300);
     const twisted = shapeOf(shape('ily'), 'right').map((v, i) => (i >= 60 ? -v : v));
     let state = first;
-    for (let t = 2000; t <= 3300; t += 33) state = stepSampling(state, { shape: twisted, center: at, palm: { x: 0.1, y: 0.15 } }, [], t);
+    for (let t = 2000; t <= 3300; t += 33) state = stepSampling(state, { ...sampled('ily'), shape: twisted }, [], t);
     expect(state.takes).toHaveLength(1);
     expect(state.problem).toBe('different');
+  });
+});
+
+describe('[F5] đổi việc và đổi thế tay của thao tác có sẵn', () => {
+  type Gestures = Config['gestures'];
+  const usual = defaultConfig().gestures;
+  const withGestures = (change: Partial<Gestures>): Config => ({ ...defaultConfig(), gestures: { ...usual, ...change } });
+  const boundTo = (change: Partial<Gestures>, os = 'linux') => bind(withGestures(change), os);
+  const deskWith = (change: Partial<Gestures>) => { const { signs, jobs } = boundTo(change); return new Desk(signs, false, jobs); };
+  const takes = [[...shapeOf(shape('ily'), 'right')]];
+  const RIGHT = ['right xuống', 'right lên'];
+
+  const tapMiddle = (p: Player) => p.to('ready').hold(500).to('touchMiddle').hold(200).to('ready').hold(300);
+  const burst = (p: Player) => p.to('fist').hold(500).to('burst').hold(400);
+  const showV = (p: Player) => p.to('point').hold(500).to('victory').hold(CLOSE_HOLD_MS + 300);
+  const showIly = (ms: number) => (p: Player) => p.to('point').hold(800).to('ily', 100).hold(ms);
+
+  it('chưa đổi gì thì ba thao tác vẫn là chuột phải, chọn ứng dụng, đóng ứng dụng', () => {
+    expect(boundTo({})).toEqual({ signs: [], jobs: USUAL_JOBS });
+    expect([tapMiddle, burst, showV].map((script) => deskWith({}).play(script).done)).toEqual([RIGHT, ['apps'], ['close']]);
+  });
+
+  it('đổi việc: thế tay cũ ra việc mới', () => {
+    const copy = { action: { preset: 'copy' as const }, takes: null };
+    expect(deskWith({ middle: copy }).play(tapMiddle).done).toEqual(['Ctrl+C']);
+    expect(deskWith({ burst: copy }).play(burst).done).toEqual(['Ctrl+C']);
+    expect(deskWith({ victory: { action: { preset: 'chooseApp' }, takes: null } }).play((p) => p.to('fist').hold(500).to('victory').hold(100)).done).toEqual(['apps']);
+    expect(deskWith({ victory: { action: { keys: ['Alt', 'Tab'] }, takes: null } }).play(showV).done).toEqual(['Alt+Tab']);
+  });
+
+  it('không làm gì, hoặc việc máy này không làm được, thì không gửi lệnh nào và chữ V không chờ', () => {
+    const none = { action: null, takes: null };
+    for (const [id, script] of [['middle', tapMiddle], ['burst', burst], ['victory', showV]] as const) expect(deskWith({ [id]: none }).play(script).done, id).toEqual([]);
+    expect(boundTo({ victory: none }).jobs.hold).toBeNull();
+    expect(boundTo({ victory: { action: { preset: 'mute' }, takes: null } }, 'darwin').jobs).toMatchObject({ victory: [], hold: null });
+  });
+
+  it('đổi thế tay: thế mới làm việc đó, thế cũ thôi không làm gì', () => {
+    const own = deskWith({ burst: { action: { preset: 'chooseApp' }, takes } });
+    expect(own.play(burst).done).toEqual([]);
+    expect(own.play(showIly(900)).done).toEqual(['apps']);
+  });
+
+  it('đóng ứng dụng bằng thế tay nào cũng phải giữ đủ hai giây', () => {
+    const own = deskWith({ victory: { action: { preset: 'closeApp' }, takes } });
+    expect(own.play(showIly(CLOSE_HOLD_MS - 300)).done).toEqual([]);
+    expect(own.play((p) => p.hold(500)).done).toEqual(['close']);
+  });
+
+  it('chuột phải bằng thế tự đặt rơi đúng chỗ đang ngắm, dù đổi thế làm đầu ngón trỏ xê dịch', () => {
+    const { signs, jobs } = boundTo({ middle: { action: { preset: 'rightClick' }, takes } });
+    for (const ms of [100, 200, 300]) {
+      const own = new Desk(signs, false, jobs).play((p) => p.to('point').hold(900));
+      const aimed = own.state.cursor.position!;
+      expect(own.play((p) => p.to('ily', ms).hold(700)).done, `${ms} ms`).toEqual(RIGHT);
+      expect(distance(own.state.cursor.position!, aimed), `${ms} ms`).toBeLessThan(12);
+    }
+  });
+
+  it('vạch chờ dài đúng quãng phải giữ, việc ra nhanh thì không có vạch', () => {
+    expect(waitMs(withGestures({}), 'victory')).toBe(1600);
+    expect(waitMs(withGestures({ victory: { action: { preset: 'copy' }, takes: null } }), 'victory')).toBe(VICTORY_HOLD.raised - 400);
+    expect(waitMs(withGestures({ victory: { action: { preset: 'closeApp' }, takes } }), 'victory')).toBe(CLOSE_HOLD_MS);
+    expect(waitMs(withGestures({ burst: { action: { preset: 'chooseApp' }, takes } }), 'burst')).toBeNull();
+    expect(waitMs(withGestures({}), null)).toBeNull();
   });
 });

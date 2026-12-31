@@ -4,6 +4,6 @@ export type Cue = (typeof CUES)[number];
 
 /** Việc đang làm cùng người dùng mà không điều khiển chuột: ghi mẫu một cử chỉ, hoặc ra đề. */
 export type Lesson =
-  | { type: 'sample'; take: number; of: number; problem: 'everyday' | 'taken' | 'different' | null; isHolding: boolean }
+  | { type: 'sample'; take: number; of: number; problem: 'everyday' | 'builtin' | 'taken' | 'different' | null; isHolding: boolean }
   /** `n` là 0 trong lúc chờ bắt đầu, khi đó `cue` là việc đầu tiên. */
   | { type: 'drill'; cue: Cue; n: number; of: number; ms: number };

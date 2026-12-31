@@ -50,6 +50,9 @@ function hasClosed(finger: Finger, palms: number, trail: readonly HandTrace[], s
 /** Ba đầu ngón đang ở cạnh nhau trên hình, dù là chụm thật hay chỉ thẳng hàng. */
 const isTogether = ({ gaps, reaches, spread }: HandFeatures) => gaps[1] <= ON.gap && gaps[0] <= BOTH.index && spread <= BOTH.spread && Math.min(...reaches) >= BOTH.reach;
 
+/** Thế tay mà ngón cái tựa sẵn lên ngón trỏ, hoặc lên ngón giữa đang duỗi: đang chỉ mà đổi sang thế này thì ra cú bấm. */
+export const isOnFinger = ({ gaps, reaches }: Pick<HandFeatures, 'gaps' | 'reaches'>): boolean => gaps[0] <= ON.gap || (gaps[1] <= ON.gap && reaches[1] >= ON.reach);
+
 /** Những ngón vừa chạm tới. Ngón chưa từng tách ra kể từ `since` thì không tính. */
 export function touching(hand: HandFeatures, trail: readonly HandTrace[], since: number): Finger[] {
   const { t } = trail.at(-1)!;

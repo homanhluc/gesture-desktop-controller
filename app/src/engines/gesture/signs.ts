@@ -1,7 +1,9 @@
 import { palmsBetween, type Point } from '../../shared/geometry';
 import everyday from './everyday.json';
 import type { GestureFrame } from './gesture';
+import type { HandFeatures } from './landmarks';
 import { averageShape, shapeGap, turnBetween, type HandShape } from './shape';
+import { isOnFinger } from './touch';
 
 /** Thế tay người dùng tự đặt, giơ yên một nhịp là ra một phím tắt. */
 export interface Sign {
@@ -10,6 +12,8 @@ export interface Sign {
   takes: readonly HandShape[];
   /** Giữ tiếp thì làm lại đều đều, như giữ phím âm lượng. */
   repeats: boolean;
+  /** Phải giơ yên bao lâu. Không có thì là SIGN_HOLD_MS. */
+  holdMs?: number;
 }
 
 /** Ngưỡng đo bằng `node tooling/research/signs/measure.mjs`; số liệu ở knowledge/gesture.md. */
@@ -24,6 +28,8 @@ const STILL_PALMS = 0.15;
 /** Con trỏ đứng lại từ lúc này, để không trôi trong lúc chờ. */
 const FREEZE_MS = 150;
 const EVERYDAY: readonly HandShape[] = Object.values(everyday);
+/** Trong đó, thế nào là một thao tác có sẵn mà người dùng đổi được việc. */
+const BUILT_IN: readonly HandShape[] = [everyday.victory, everyday.touchMiddle];
 
 const nearest = (shapes: readonly HandShape[], shape: HandShape) => Math.min(...shapes.map((s) => shapeGap(s, shape)));
 
@@ -46,9 +52,9 @@ const NOTHING: SignFrame = { state: initialSigns(), fired: null, held: null, isF
 const isBusy = ({ state: { tracking, contact, victory, thumbing, splayed, hand } }: GestureFrame) =>
   tracking !== 'ready' || !hand?.isRaised || contact !== null || victory.isOn || thumbing.isOn || splayed.isOn;
 
-function dueAt({ since, firedAt }: NonNullable<SignState['held']>, repeats: boolean): number {
-  if (firedAt === null) return since + SIGN_HOLD_MS;
-  return repeats ? Math.max(since + SIGN_HOLD_MS + REPEAT.afterMs, firedAt + REPEAT.everyMs) : Infinity;
+function dueAt({ since, firedAt }: NonNullable<SignState['held']>, { repeats, holdMs = SIGN_HOLD_MS }: Sign): number {
+  if (firedAt === null) return since + holdMs;
+  return repeats ? Math.max(since + holdMs + REPEAT.afterMs, firedAt + REPEAT.everyMs) : Infinity;
 }
 
 /** Xét một khung hình. `shape` là null khi khung hình này không thấy tay. */
@@ -61,7 +67,7 @@ export function stepSigns({ held }: SignState, frame: GestureFrame, shape: HandS
   // Đã ra lệnh rồi thì tay trôi đi đâu cũng vẫn là lần giơ đó, không bấm thêm lần nữa.
   const isSame = held?.id === id && (held.firedAt !== null || palmsBetween(held.origin, hand.center, hand.palm) <= STILL_PALMS);
   const now = isSame ? { ...held, seenAt: t } : { id, since: t, seenAt: t, origin: hand.center, firedAt: null };
-  const isDue = t >= dueAt(now, signs.some((s) => s.id === id && s.repeats));
+  const isDue = t >= dueAt(now, signs.find((s) => s.id === id)!);
   return { state: { held: isDue ? { ...now, firedAt: t } : now }, fired: isDue ? id : null, held: id, isFrozen: t - now.since >= FREEZE_MS };
 }
 
@@ -74,8 +80,8 @@ const RELEASED_MS = 150;
 /** Gần một thế thường ngày tới mức này thì lúc dùng sẽ lẫn. */
 const EVERYDAY_GAP = 0.2;
 
-/** Vì sao lần giơ vừa rồi không dùng được: giống một thế thường ngày, trùng một cử chỉ đã có, hay khác những lần giơ trước. */
-export type SamplingProblem = 'everyday' | 'taken' | 'different';
+/** Vì sao lần giơ vừa rồi không dùng được: giống một thế thường ngày, là một thao tác có sẵn, trùng một cử chỉ đã có, hay khác những lần giơ trước. */
+export type SamplingProblem = 'everyday' | 'builtin' | 'taken' | 'different';
 export interface Sampling {
   takes: readonly HandShape[];
   problem: SamplingProblem | null;
@@ -84,16 +90,19 @@ export interface Sampling {
   /** Thế vừa ghi hoặc vừa bị từ chối: phải thả ra rồi mới tính lần sau. */
   last: { shape: HandShape; seenAt: number } | null;
 }
+type SampledHand = Pick<HandFeatures, 'center' | 'palm' | 'gaps' | 'reaches'> & { shape: HandShape };
 export const startSampling = (): Sampling => ({ takes: [], problem: null, hold: null, last: null });
 
-function problemOf(shape: HandShape, takes: readonly HandShape[], signs: readonly Sign[]): SamplingProblem | null {
-  if (nearest(EVERYDAY, shape) < EVERYDAY_GAP) return 'everyday';
+function problemOf(shape: HandShape, hand: SampledHand, takes: readonly HandShape[], signs: readonly Sign[]): SamplingProblem | null {
+  const gap = nearest(EVERYDAY, shape);
+  if (gap < EVERYDAY_GAP) return gap === nearest(BUILT_IN, shape) ? 'builtin' : 'everyday';
+  if (isOnFinger(hand)) return 'everyday';
   if (signAt(signs, shape)) return 'taken';
   return takes[0] && (shapeGap(takes[0], shape) > MATCH.gap || turnBetween(takes[0], shape) > MATCH.turn) ? 'different' : null;
 }
 
 /** `hand` là null khi không thấy tay. `signs` là những cử chỉ đã có. */
-export function stepSampling(state: Sampling, hand: { shape: HandShape; center: Point; palm: Point } | null, signs: readonly Sign[], t: number): Sampling {
+export function stepSampling(state: Sampling, hand: SampledHand | null, signs: readonly Sign[], t: number): Sampling {
   if (!hand) return { ...state, hold: null, last: null };
   const { shape, center, palm } = hand;
   if (state.last) {
@@ -106,6 +115,6 @@ export function stepSampling(state: Sampling, hand: { shape: HandShape; center: 
   const shapes = [...hold.shapes, shape];
   if (t - hold.since < SAMPLE_HOLD_MS) return { ...state, last: null, hold: { ...hold, shapes } };
   const taken = averageShape(shapes);
-  const problem = problemOf(taken, state.takes, signs);
+  const problem = problemOf(taken, hand, state.takes, signs);
   return { takes: problem ? state.takes : [...state.takes, taken], problem, hold: null, last: { shape: taken, seenAt: t } };
 }

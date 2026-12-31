@@ -28,12 +28,13 @@ const describe = (r, i) => {
   return { label, score, hand: side, landmarks, world };
 };
 
-export async function run({ out }, { save, log }) {
+/** `names` không rỗng thì chỉ quay những thế đó, và không tải ảnh. */
+export async function run({ out, names }, { save, log }) {
   const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
   const hand = await createHand(canvas);
   const recognizer = await createRecognizer();
   const cases = [
-    ...['palm', 'point', 'victory', 'fist', 'ily', 'pinch', 'pinchOpen', 'burst'].flatMap((name) => VIEWS.map((view) => ({ name, pose: POSES[name], view }))),
+    ...['palm', 'point', 'victory', 'poised', 'fist', 'ily', 'pinch', 'pinchOpen', 'burst'].flatMap((name) => VIEWS.map((view) => ({ name, pose: POSES[name], view }))),
     ...VIEWS.map((view) => ({ name: 'thumbUp', pose: POSES.thumb, view: { x: 0.35, y: 0.5, ...view, roll: 90 + (view.roll ?? 0) } })),
     ...VIEWS.map((view) => ({ name: 'thumbDown', pose: POSES.thumb, view: { x: 0.65, y: 0.5, ...view, roll: -90 + (view.roll ?? 0) } })),
     ...[0.25, 0.5, 0.75].flatMap((k) => VIEWS.slice(0, 7).map((view) => ({ name: `closing${k * 100}`, pose: mixPose(POSES.point, POSES.pinch, k), view }))),
@@ -43,7 +44,7 @@ export async function run({ out }, { save, log }) {
   const samples = [];
   let missed = 0;
   let now = 0;
-  for (const { name, pose, view } of cases) {
+  for (const { name, pose, view } of cases.filter((c) => names.length === 0 || names.includes(c.name))) {
     hand.place(view);
     // Đi từ bàn tay mở tới thế cần đo như người thật, để model bám liên tục thay vì phát hiện lại từ đầu.
     let r;
@@ -56,7 +57,7 @@ export async function run({ out }, { save, log }) {
     samples.push({ name, view, aspect: 16 / 9, ...describe(r, 0) });
   }
   await recognizer.setOptions({ runningMode: 'IMAGE', numHands: 2 });
-  for (const [name, url] of PHOTOS) {
+  for (const [name, url] of names.length === 0 ? PHOTOS : []) {
     const image = await createImageBitmap(await (await fetch(url)).blob());
     const r = recognizer.recognize(image);
     if (!r.landmarks.length) log(`không thấy tay: ${url}`);

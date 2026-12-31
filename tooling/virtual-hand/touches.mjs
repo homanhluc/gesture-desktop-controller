@@ -45,11 +45,13 @@ const FROM_SWORD = {
 /** Cẳng tay dựng, nắm tay, ngón cái chìa chéo ra ngoài như ảnh người dùng chụp; chờ hơn một giây, lắc cổ tay `degrees` độ cho ngón đi lên (dương) hay xuống, rồi đưa về. Người ta để ngón ở đầu kia rồi mới lắc, nên lúc chờ cổ tay lệch sẵn một nửa. */
 const thumb = (degrees) => [{ pose: 'thumb', roll: -degrees, ms: 300 }, { ms: 1400 }, { roll: degrees, ms: 600 }, { ms: 200 }, { roll: -degrees, ms: 400 }, { ms: 500 }];
 const SWIPES = { thumbScrollUp: 20, thumbScrollDown: -20 };
-/** Chữ V giữ yên thì đóng ứng dụng; đưa qua đưa lại lâu cũng như vậy thì không. */
+/** Chữ V giữ yên thì đóng ứng dụng; đưa qua đưa lại lâu cũng như vậy thì không. Chờ sẵn thật lâu rồi mới bấm chuột phải thì chỉ ra chuột phải. */
 const VICTORY = {
   victory: () => [{ pose: 'victory', ms: 200 }, { ms: 2600 }, { pose: SWORD, ms: 200 }, { ms: 500 }],
   victoryMove: ({ x }) => [{ pose: 'victory', ms: 200 }, ...Array.from({ length: 4 }, () => [{ x: x + 0.05, ms: 400 }, { x: x - 0.05, ms: 400 }]).flat(), { pose: SWORD, ms: 200 }, { ms: 500 }],
 };
+const POISED_MS = 2800;
+const POISED = { poised: () => [{ pose: 'poised', ms: 200 }, { ms: POISED_MS - 200 }, ...act('swordTouchMiddle', SWORD)] };
 const thumbViews = () => Array.from({ length: VIEWS }, () => ({ yaw: around(0, 18), pitch: around(0, 12), roll: around(0, 8), z: around(0, 0.06), x: around(0.42, 0.06), y: around(0.62, 0.05) }));
 const swipeOf = (touch, view, place) => ({ touch, view, fps: 30, place, steps: [{ pose: 'palm', x: place.x, y: place.y, ms: 300 }, ...thumb(SWIPES[touch])] });
 const runOf = (touch, view, place, steps, rest = REST) => ({ touch, view, fps: 30, place, steps: [...enter(place, rest), ...steps] });
@@ -61,6 +63,7 @@ const runs = [
   ...each(FROM_SWORD, SWORD),
   ...thumbViews().flatMap((place, view) => Object.keys(SWIPES).map((touch) => swipeOf(touch, view, place))),
   ...each(VICTORY, SWORD),
+  ...each(POISED, SWORD),
 ];
 
 /** Cùng dạng bàn tay như trong recordings, để đọc bằng unpackHand của app. */
@@ -72,7 +75,8 @@ function pack({ side, label, score, landmarks, world }) {
 function trim({ touch, view, frames }) {
   const kept = frames.filter((f) => f.step !== 'palm' && f.hands.length > 0);
   const start = kept[0].t;
-  return { touch, view, startsAt: startsAt - start, actsAt: startsAt + ACTING_MS - start, frames: kept.map(({ t, hands }) => ({ t: t - start, hand: pack(hands[0]) })) };
+  const waits = touch in POISED ? POISED_MS : 0;
+  return { touch, view, startsAt: startsAt - start, actsAt: startsAt + waits + ACTING_MS - start, frames: kept.map(({ t, hands }) => ({ t: t - start, hand: pack(hands[0]) })) };
 }
 
 mkdirSync(dirname(OUT), { recursive: true });

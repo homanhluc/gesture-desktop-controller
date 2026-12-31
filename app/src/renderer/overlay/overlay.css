@@ -8,13 +8,13 @@ body { user-select: none; cursor: default; color: var(--on-night); }
 .hud span:empty { display: none; }
 .hud svg { width: 20px; height: 17.5px; fill: var(--on-night); overflow: visible; }
 .hud circle { transform-box: fill-box; transform-origin: center; transition: translate var(--quick) var(--linger), scale var(--quick) var(--linger), fill var(--quick) var(--linger), opacity var(--quick) var(--linger); }
-.hud.active:is(.index, .middle, .both, .scrolling, .closing) { --linger: 0s; }
+.hud.active:is(.index, .middle, .both, .scrolling, .closing, .holding) { --linger: 0s; }
 .hud .arrows { display: none; width: 9px; fill: none; stroke: var(--live); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
 .hud.active.scrolling .arrows { display: block; }
 .hud.to-up .down, .hud.to-down .up { opacity: 0.25; }
-/* Giơ chữ V: vòng quanh ba chấm đầy dần trong đúng quãng phải giữ. Đang kéo: vòng đầy sẵn, còn tới khi thả. */
+/* Đang giơ một thế tay phải chờ: vòng quanh ba chấm đầy dần trong đúng quãng phải giữ. Đang kéo: vòng đầy sẵn, còn tới khi thả. */
 .hud .hold { display: none; fill: none; stroke: var(--live); stroke-width: 4; stroke-dasharray: 1; rotate: -90deg; transform-box: view-box; transform-origin: 15.5px 13.5px; animation: hold linear both; }
-.hud.active.closing .hold, .hud.active.dragging .hold { display: block; }
+.hud.active:is(.holding, .dragging) .hold { display: block; }
 .hud.active.dragging .hold { animation: none; }
 @keyframes hold { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .hud:not(.active) circle { fill: none; stroke: var(--on-night-soft); stroke-width: 2.5; }

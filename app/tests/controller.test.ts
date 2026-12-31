@@ -12,7 +12,7 @@ import { layout, LAYOUTS } from './displays';
 import { shape } from './player';
 import { CLOSE_HOLD_MS } from '../src/shared/gestures';
 import type { Cue } from '../src/shared/lesson';
-import { bindSigns } from '../src/main/signs';
+import { bind } from '../src/main/signs';
 
 const REAL = LAYOUTS['bố cục máy thật']!;
 const ASPECT = 16 / 9;
@@ -22,7 +22,7 @@ const PALM = 0.15;
 
 /** open: xoè, không ngón nào chạm. sword: trỏ và giữa duỗi thẳng cạnh nhau, dẫn được con trỏ. index, middle, both: đầu ngón cái tới chạm. fist: nắm lại nghỉ. victory: chữ V. */
 type Pose = 'open' | 'sword' | 'victory' | 'index' | 'middle' | 'both' | 'fist';
-const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0.8], victory: [-0.1, -0.8], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
+const THUMB: Record<Pose, [number, number]> = { open: [-1, -0.8], sword: [-1, -0.8], victory: [0.1, -1.1], index: [-0.35, -1.9], middle: [0, -1.9], both: [-0.1, -1.9], fist: [-1, -0.8] };
 
 /**
  * Bàn tay dựng theo đúng những gì engine đo: toạ độ tính bằng lòng bàn tay, gốc ở cổ tay, x sang phải của người dùng, y xuống dưới.
@@ -75,7 +75,7 @@ class Rig {
     };
     this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {});
     this.controller = new Controller({
-      input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (next) => this.apply(next), displays: () => this.displays, signs: () => bindSigns(this.config.signs, 'linux'), pointer: () => null, now: () => Date.now(),
+      input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (next) => this.apply(next), displays: () => this.displays, bound: () => bind(this.config, 'linux'), pointer: () => null, now: () => Date.now(),
       out: {
         engine: (c) => { this.engine.push(c); }, stateChanged: () => {}, live: () => {}, frame: () => {},
         calibration: (v) => { this.calibration = v; }, cue: (call, t) => { this.cues.push([call.cue, t]); }, log: () => {},
@@ -452,6 +452,24 @@ describe('[F3] ghi mẫu cử chỉ', () => {
     rig.change({ signs: Array.from({ length: 6 }, (_, n) => ({ ...rig.config.signs[0]!, id: String(n) })) });
     rig.controller.recordSign(COPY, null);
     expect(rig.controller.mode).toBe('on');
+  });
+
+  it('đổi thế tay của thao tác có sẵn: đủ ba lần mới đổi, không tốn chỗ của cử chỉ riêng, giữa chừng thôi thì như cũ', async () => {
+    const rig = await new Rig().on();
+    rig.change({ signs: Array.from({ length: 6 }, (_, n) => ({ id: String(n), action: COPY, takes: [Array.from({ length: 63 }, () => n)] })) });
+    const before = rig.config;
+    rig.controller.recordSign({ preset: 'chooseApp' }, 'burst');
+    rig.raw(shape('ily'), 1600).lose(500);
+    rig.controller.cancelLesson();
+    expect(rig.config).toBe(before);
+
+    rig.controller.recordSign({ preset: 'chooseApp' }, 'burst');
+    show3(rig);
+    expect(rig.config).toMatchObject({ signs: before.signs, gestures: { burst: { action: { preset: 'chooseApp' } }, middle: before.gestures.middle } });
+    expect(rig.config.gestures.burst.takes).toHaveLength(3);
+    rig.sent.length = 0;
+    rig.show('open', 800).raw(shape('ily'), 900);
+    expect(rig.sent.filter((sent) => sent !== 'move')).toEqual(['apps']);
   });
 
   it('đang tắt mà ghi mẫu thì chỉ mở camera; huỷ thì tắt lại và không lưu gì', () => {

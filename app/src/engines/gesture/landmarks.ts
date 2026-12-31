@@ -47,8 +47,11 @@ export interface HandFeatures {
    * so với phương đứng, `apart` là đầu ngón cách nắm tay bao xa theo lòng bàn tay, `others` là độ duỗi của ngón dài đang duỗi nhất.
    */
   thumb: { height: number; straight: number; lean: number; apart: number; others: number };
-  /** Chữ V: `straight` là độ thẳng của ngón cong hơn trong hai ngón trỏ và giữa, `others` là độ duỗi của ngón duỗi hơn trong hai ngón áp út và út. */
-  victory: { straight: number; others: number };
+  /**
+   * Chữ V: `straight` là độ thẳng của ngón cong hơn trong hai ngón trỏ và giữa, `others` là độ duỗi của ngón duỗi hơn trong hai ngón áp út và út,
+   * `thumb` là đầu ngón cái cách ngón gần nó hơn trong hai ngón gập đó bao xa, theo lòng bàn tay.
+   */
+  victory: { straight: number; others: number; thumb: number };
   /** Bề ngang lòng bàn tay chia bề dài trên hình: 0,5–0,9 khi giơ tay, trên 1 là tay đặt nằm hoặc chúc về phía camera. */
   flatness: number;
   /** Hướng của lòng bàn tay trong không gian: dọc từ cổ tay lên, và ngang từ gốc ngón út sang gốc ngón trỏ. Cả hai dài bằng 1. */
@@ -67,6 +70,8 @@ const [INDEX_TIP, PINKY_TIP] = [8, 20];
 /** Gốc của bốn ngón dài; ba điểm kế tiếp là khớp giữa, khớp cuối và đầu ngón. */
 const LONG_FINGERS = [BASE.index, BASE.middle, BASE.ring, BASE.pinky];
 const THUMB_BASE = 1;
+/** Đầu dưới của từng đốt ngón áp út và ngón út. */
+const FOLDED_BONES = [BASE.ring, BASE.pinky].flatMap((base) => [base, base + 1, base + 2]);
 /** Cổ tay và bốn gốc ngón: phần không nhúc nhích khi chỉ các ngón cử động. */
 const RIGID = [WRIST, ...LONG_FINGERS];
 /** Lòng bàn tay dài gấp khoảng 1,4 lần rộng; lấy số lớn hơn để nghiêng tay không làm đổi thước đo. */
@@ -124,7 +129,10 @@ export function extractFeatures({ side, landmarks, world }: HandSample, aspect: 
       height: thumbTip.y, straight: straightOf(THUMB_BASE), lean: degreesBetween(subtract(thumbTip, at(THUMB_BASE + 1)), { x: 0, y: -1, z: 0 }),
       apart: Math.min(...[BASE.index, FINGERS[0].pip, FINGERS[0].dip].map((i) => distance(thumbTip, at(i)))) / palm, others: Math.max(...LONG_FINGERS.map(reachOf)),
     },
-    victory: { straight: Math.min(straightOf(BASE.index), straightOf(BASE.middle)), others: Math.max(reachOf(BASE.ring), reachOf(BASE.pinky)) },
+    victory: {
+      straight: Math.min(straightOf(BASE.index), straightOf(BASE.middle)), others: Math.max(reachOf(BASE.ring), reachOf(BASE.pinky)),
+      thumb: Math.min(...FOLDED_BONES.map((i) => toSegment(world[THUMB_TIP]!, world[i]!, world[i + 1]!))) / hollow,
+    },
     flatness: distance(at(BASE.index), at(BASE.pinky)) / Math.max(distance(at(WRIST), at(BASE.middle)), 1e-6),
     axis: unit(subtract(world[BASE.middle]!, world[WRIST]!)), across: unit(subtract(world[BASE.index]!, world[BASE.pinky]!)),
     isRaised: tilt < HANGING_DEG && center.x >= 0 && center.x <= 1 && center.y >= 0 && center.y <= 1,

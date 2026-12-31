@@ -5,6 +5,7 @@ import { initialGesture, stepGesture, type GestureFrame } from '../src/engines/g
 import type { HandSample } from '../src/engines/gesture/landmarks';
 import type { Config } from '../src/shared/config';
 import { distance, type Point, type Vec3 } from '../src/shared/geometry';
+import { CLOSE_HOLD, type Hold } from '../src/shared/gestures';
 import { unpackHand, type PackedHand } from '../src/shared/recording';
 import hands from './fixtures/hands.json';
 import { random } from './random';
@@ -94,6 +95,8 @@ export class Player {
   readonly steps: Step[] = [];
   t = 1000;
   isPaused = false;
+  /** Chữ V phải giơ bao lâu, tuỳ việc đang gán cho nó. */
+  victoryHold: Hold | null = CLOSE_HOLD;
   private gesture = initialGesture();
   private interaction = initialInteraction();
   private current: HandSample | null = null;
@@ -164,7 +167,7 @@ export class Player {
     this.t += FRAME_MS + (this.next() - 0.5) * 2 * this.options.jitterMs;
     const noisy = hands.map((h) => ({ ...h, landmarks: h.landmarks.map((p) => ({ x: p.x + this.noise(), y: p.y + this.noise(), z: p.z })) }));
     const frame = stepGesture(this.gesture, noisy, this.t, ASPECT, this.options.side);
-    const result = stepInteraction(this.interaction, frame, frame.state.hand?.center ?? null, this.isPaused);
+    const result = stepInteraction(this.interaction, frame, frame.state.hand?.center ?? null, this.isPaused, this.victoryHold);
     [this.gesture, this.interaction] = [frame.state, result.state];
     this.steps.push({ t: this.t, frame, result });
   }

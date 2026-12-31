@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { actionSchema } from './actions';
+import { actionSchema, holdFor, isCloseApp, type Action } from './actions';
 import type { Point } from './geometry';
+import { CLOSE_HOLD_MS, HOLD_HIDDEN_MS, isSwappable, type Swappable } from './gestures';
 
 /** Tăng khi hình dạng file cài đặt đổi; file cũ hơn được nâng cấp lúc mở app. */
 export const CONFIG_VERSION = 6;
@@ -43,8 +44,15 @@ export type Range = z.infer<typeof range>;
 export const SHAPE_LENGTH = 66;
 /** Nhiều hơn thì các thế dễ lẫn nhau, và danh sách không còn vừa một màn. */
 export const MAX_SIGNS = 6;
+/** Vài lần giơ mẫu của một thế tay. */
+const takes = z.array(z.array(z.number().min(-10).max(10)).length(SHAPE_LENGTH)).min(1).max(5);
 /** Cử chỉ người dùng tự đặt: vài lần giơ mẫu và việc phải làm. */
-const signSchema = z.object({ id: z.string().min(1).max(60), action: actionSchema, takes: z.array(z.array(z.number().min(-10).max(10)).length(SHAPE_LENGTH)).min(1).max(5) });
+const signSchema = z.object({ id: z.string().min(1).max(60), action: actionSchema, takes });
+
+/** Việc của ba thao tác đổi được, khi người dùng chưa đổi gì. */
+export const USUAL: Readonly<Record<Swappable, Action>> = { middle: { preset: 'rightClick' }, burst: { preset: 'chooseApp' }, victory: { preset: 'closeApp' } };
+/** `action` null là không làm gì. `takes` là thế tay người dùng tự đặt để thay thế có sẵn, null là vẫn dùng thế có sẵn. */
+const swappable = (usual: Action) => z.object({ action: actionSchema.nullable().default(usual), takes: takes.nullable().default(null) }).prefault({});
 
 /** Chỉ giữ những gì mỗi người mỗi khác. Thứ gì đo được một mức hợp cho mọi người thì là hằng số trong engine, không thành cài đặt. */
 export const configSchema = z.object({
@@ -62,7 +70,20 @@ export const configSchema = z.object({
   /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
   range: range.nullable().default(null),
   signs: z.array(signSchema).max(MAX_SIGNS).default([]),
+  gestures: z.object({ middle: swappable(USUAL.middle), burst: swappable(USUAL.burst), victory: swappable(USUAL.victory) }).prefault({}),
 });
 export type Config = z.infer<typeof configSchema>;
+
+type Jobs = Pick<Config, 'gestures' | 'signs'>;
+/** Việc đang gán cho một thao tác đổi được, hoặc cho một cử chỉ riêng. null là không làm gì. */
+export const jobOf = ({ gestures, signs }: Jobs, id: string | null): Action | null => (isSwappable(id) ? gestures[id].action : (signs.find((s) => s.id === id)?.action ?? null));
+
+/** Đang giơ `id` thì vạch chờ chạy bao lâu, tính từ lúc nó hiện ra. null là việc ra gần như ngay nên không cần vạch. */
+export function waitMs(config: Jobs, id: string | null): number | null {
+  const action = jobOf(config, id);
+  if (!action) return null;
+  if (id === 'victory' && !config.gestures.victory.takes) return holdFor(action).raised - HOLD_HIDDEN_MS;
+  return isCloseApp(action) ? CLOSE_HOLD_MS : null;
+}
 
 export const defaultConfig = (): Config => configSchema.parse({ version: CONFIG_VERSION });

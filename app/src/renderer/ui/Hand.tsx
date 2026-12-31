@@ -1,6 +1,6 @@
 import { jointsOf, type HandShape } from '../../engines/gesture';
 import type { Point } from '../../shared/geometry';
-import type { Touch } from '../../shared/gestures';
+import { isSwappable, type Touch } from '../../shared/gestures';
 import type { Cue } from '../../shared/lesson';
 import { useApp } from './store';
 
@@ -139,4 +139,11 @@ export function OwnHand({ take }: { take: HandShape }) {
       {CHAINS.toSorted((a, b) => depth(b) - depth(a)).map((chain) => <g key={chain[0]}><path className="halo" d={line(chain.slice(1))} /><path d={line(chain)} /></g>)}
     </svg>
   );
+}
+
+/** Thế tay đang dùng cho một việc: thế có sẵn, hoặc thế người dùng đã tự đặt để thay nó. */
+export function CurrentHand({ pose }: { pose: Pose }) {
+  const { state: { config: { gestures } } } = useApp();
+  const take = isSwappable(pose) ? gestures[pose].takes?.[0] : undefined;
+  return take ? <OwnHand take={take} /> : <Hand pose={pose} />;
 }

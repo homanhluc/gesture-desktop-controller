@@ -1,12 +1,13 @@
 import { z } from 'zod';
+import { CLOSE_HOLD, VICTORY_HOLD, type Hold } from './gestures';
 import { translate, type Language } from './i18n';
 import { chordSchema, printChord, type Key } from './keys';
 
 type Os = 'win32' | 'darwin' | 'linux';
 interface Preset {
   group: 'media' | 'window' | 'web' | 'edit' | 'press';
-  /** Tổ hợp của từng hệ điều hành. Không có là máy đó không làm được bằng phím. */
-  keys: Partial<Record<Os, readonly Key[]>>;
+  /** Tổ hợp của từng hệ điều hành. Không có là máy đó không làm được bằng phím. `native` thì engine device tự biết cách, máy nào cũng làm được. */
+  keys: Partial<Record<Os, readonly Key[]>> | 'native';
   /** Giữ thế tay thì làm lại đều đều. */
   repeats?: true;
 }
@@ -23,6 +24,8 @@ export const PRESETS = {
   playPause: { group: 'media', keys: media('PlayPause') },
   nextTrack: { group: 'media', keys: media('NextTrack') },
   previousTrack: { group: 'media', keys: media('PreviousTrack') },
+  chooseApp: { group: 'window', keys: 'native' },
+  closeApp: { group: 'window', keys: 'native' },
   switchApp: { group: 'window', keys: { win32: ['Alt', 'Tab'], linux: ['Alt', 'Tab'], darwin: ['Meta', 'Tab'] } },
   showDesktop: { group: 'window', keys: { win32: ['Meta', 'D'], linux: ['Meta', 'D'], darwin: ['F11'] } },
   screenshot: { group: 'window', keys: { win32: ['Shift', 'Meta', 'S'], linux: ['PrintScreen'], darwin: ['Shift', 'Meta', '5'] } },
@@ -39,11 +42,13 @@ export const PRESETS = {
   redo: { group: 'edit', keys: { win32: ['Ctrl', 'Y'], linux: ['Ctrl', 'Shift', 'Z'], darwin: ['Shift', 'Meta', 'Z'] } },
   selectAll: { group: 'edit', keys: command('A') },
   save: { group: 'edit', keys: command('S') },
+  rightClick: { group: 'press', keys: 'native' },
   enter: { group: 'press', keys: same('Enter') },
   escape: { group: 'press', keys: same('Escape') },
   space: { group: 'press', keys: same('Space') },
 } as const satisfies Record<string, Preset>;
 export type PresetId = keyof typeof PRESETS;
+export type NativeId = { [Id in PresetId]: (typeof PRESETS)[Id]['keys'] extends 'native' ? Id : never }[PresetId];
 export const GROUPS = ['media', 'window', 'web', 'edit', 'press'] as const satisfies readonly Preset['group'][];
 const table: Record<PresetId, Preset> = PRESETS;
 export const PRESET_IDS = Object.keys(PRESETS) as PresetId[];
@@ -53,8 +58,16 @@ export const actionSchema = z.union([z.object({ preset: z.enum(PRESET_IDS as [Pr
 export type Action = z.infer<typeof actionSchema>;
 
 /** Các việc máy này làm được trong một nhóm. */
-export const presetsIn = (group: Preset['group'], os: string): PresetId[] => PRESET_IDS.filter((id) => table[id].group === group && table[id].keys[os as Os]);
+export const presetsIn = (group: Preset['group'], os: string): PresetId[] => PRESET_IDS.filter((id) => table[id].group === group && keysOf({ preset: id }, os));
 /** null khi hệ điều hành này không làm được, ví dụ file cài đặt chép từ máy khác sang. */
-export const keysOf = (action: Action, os: string): readonly Key[] | null => ('keys' in action ? action.keys : (table[action.preset].keys[os as Os] ?? null));
+export function keysOf(action: Action, os: string): readonly Key[] | 'native' | null {
+  if ('keys' in action) return action.keys;
+  const { keys } = table[action.preset];
+  return keys === 'native' ? keys : (keys[os as Os] ?? null);
+}
+/** Việc duy nhất mà nhầm là mất thứ đang làm, nên bằng thế tay nào cũng phải giữ lâu mới ra. */
+export const isCloseApp = (action: Action): boolean => 'preset' in action && action.preset === 'closeApp';
+/** Giơ chữ V bao lâu thì ra việc này. */
+export const holdFor = (action: Action): Hold => (isCloseApp(action) ? CLOSE_HOLD : VICTORY_HOLD);
 export const isRepeating = (action: Action): boolean => 'preset' in action && table[action.preset].repeats === true;
 export const actionName = (action: Action, language: Language, os: string): string => ('keys' in action ? printChord(action.keys, os) : translate(language, `do.${action.preset}`));

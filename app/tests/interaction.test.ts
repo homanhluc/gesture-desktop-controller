@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { CLOSE_HOLD_MS } from '../src/shared/gestures';
+import { CLOSE_HOLD_MS, VICTORY_HOLD, type Hold } from '../src/shared/gestures';
 import { Player, type Shape } from './player';
 
 const pointing = () => new Player().to('point').hold(500).reset();
 const relaxed = () => new Player().to('ready').hold(500).reset();
-const types = (p: Player) => p.intents.map((i) => i.type);
+/** Thao tác đổi được việc thì gọi bằng tên thao tác. */
+const types = (p: Player) => p.intents.map((i) => (i.type === 'job' ? i.gesture : i.type));
 const LEFT_CLICK = { type: 'click', button: 'left' };
-const RIGHT_CLICK = { type: 'click', button: 'right' };
+const MIDDLE_TAP = { type: 'job', gesture: 'middle' };
 
 describe('[B2] click', () => {
-  it('chạm nhanh ngón trỏ là một click trái, ngón giữa là một click phải', () => {
+  it('chạm nhanh ngón trỏ là một click trái, ngón giữa là việc gán cho nó, đúng một lần', () => {
     expect(pointing().to('pinch').hold(66).to('point').hold(300).intents).toEqual([LEFT_CLICK]);
-    expect(relaxed().to('touchMiddle').hold(200).to('ready').hold(300).intents).toEqual([RIGHT_CLICK]);
+    expect(relaxed().to('touchMiddle').hold(200).to('ready').hold(300).intents).toEqual([MIDDLE_TAP]);
   });
 
   it('giữ ngón trỏ là đè; tay rung nhẹ không thành kéo và con trỏ đứng yên', () => {
@@ -127,17 +128,17 @@ describe('giơ chữ V để đóng ứng dụng', () => {
 
   it('giữ yên hai giây thì đóng đúng một lần, giữ thêm bao lâu cũng vậy', () => {
     expect(victory().hold(CLOSE_HOLD_MS - 400).intents).toEqual([]);
-    expect(types(victory().hold(CLOSE_HOLD_MS * 3))).toEqual(['close']);
+    expect(types(victory().hold(CLOSE_HOLD_MS * 3))).toEqual(['victory']);
   });
 
   it('hạ xuống giơ lại thì đóng được tiếp', () => {
-    expect(types(victory().hold(CLOSE_HOLD_MS).to('point').hold(300).to('victory').hold(CLOSE_HOLD_MS + 300))).toEqual(['close', 'close']);
+    expect(types(victory().hold(CLOSE_HOLD_MS).to('point').hold(300).to('victory').hold(CLOSE_HOLD_MS + 300))).toEqual(['victory', 'victory']);
   });
 
   it('tay đi thì đếm lại từ đầu', () => {
     const moved = victory().hold(1200).move({ x: 0.6, y: 0.5 }, 300);
     expect(moved.hold(CLOSE_HOLD_MS - 400).intents).toEqual([]);
-    expect(types(moved.hold(600))).toEqual(['close']);
+    expect(types(moved.hold(600))).toEqual(['victory']);
   });
 
   it('vạch chờ chỉ hiện khi tay đã đứng yên một nhịp, và tắt khi đóng xong', () => {
@@ -147,11 +148,39 @@ describe('giơ chữ V để đóng ứng dụng', () => {
   });
 
   it('đóng xong rồi mở cả bàn tay ra thì không mở chỗ chọn ứng dụng', () => {
-    expect(types(victory().hold(CLOSE_HOLD_MS + 300).to('palm').hold(600))).toEqual(['close']);
+    expect(types(victory().hold(CLOSE_HOLD_MS + 300).to('palm').hold(600))).toEqual(['victory']);
   });
 
   it.each(['point', 'palm', 'fist', 'ily', 'thumbUp', 'ready', 'pinch'] as Shape[])('thế %s giữ lâu thì không đóng', (name) => {
-    expect(types(new Player().to(name).hold(CLOSE_HOLD_MS * 2))).not.toContain('close');
+    expect(types(new Player().to(name).hold(CLOSE_HOLD_MS * 2))).not.toContain('victory');
+  });
+});
+
+describe('chữ V làm việc khác', () => {
+  const having = (victoryHold: Hold | null) => Object.assign(new Player(), { victoryHold });
+  const flick = (p: Player) => p.to('fist').hold(500).to('victory');
+
+  it('đang nắm tay mà bật hai ngón ra thì ra việc ngay, giữ tiếp cũng chỉ một lần', () => {
+    expect(types(flick(having(VICTORY_HOLD)).hold(100))).toEqual(['victory']);
+    expect(types(flick(having(VICTORY_HOLD)).hold(3000).to('palm').hold(600))).toEqual(['victory']);
+  });
+
+  it('giơ lên từ lúc đang dẫn con trỏ thì phải yên một giây', () => {
+    const raised = having(VICTORY_HOLD).to('point').hold(500).to('victory').hold(VICTORY_HOLD.raised - 200);
+    expect(types(raised)).toEqual([]);
+    expect(types(raised.hold(400))).toEqual(['victory']);
+  });
+
+  it('đóng ứng dụng thì bật ra từ nắm tay cũng phải giữ đủ hai giây', () => {
+    const closing = flick(new Player()).hold(CLOSE_HOLD_MS - 300);
+    expect(types(closing)).toEqual([]);
+    expect(types(closing.hold(500))).toEqual(['victory']);
+  });
+
+  it('không gán việc nào thì giơ bao lâu cũng không chờ, không ra gì', () => {
+    const idle = flick(having(null)).hold(CLOSE_HOLD_MS * 2);
+    expect(types(idle)).toEqual([]);
+    expect(idle.steps.map((s) => s.result.state.phase)).not.toContain('closing');
   });
 });
 
@@ -159,7 +188,7 @@ describe('bung tay chọn ứng dụng xong', () => {
   const opened = () => new Player().to('fist').hold(500).to('burst').hold(400);
 
   it('tay khép lại mà ngón quệt nhau thì không bấm, kể cả giữ lâu', () => {
-    expect(types(opened())).toEqual(['apps']);
+    expect(types(opened())).toEqual(['burst']);
     expect(opened().reset().to('pinch', 100).hold(66).to('ready').hold(300).intents).toEqual([]);
     expect(opened().reset().to('pinch', 100).hold(1000).to('ready').hold(300).intents).toEqual([]);
   });

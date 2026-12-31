@@ -1,14 +1,16 @@
 import type { InputController } from '../engines/device';
 import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../engines/gesture';
 import { calibrationStep, initialCursor, initialLean, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
-import { initialSession, stepSession, type BoundSign, type Command, type SessionResult, type SessionState } from '../engines/session';
+import { initialSession, stepSession, type Command, type SessionResult, type SessionState } from '../engines/session';
 import type { Action } from '../shared/actions';
 import { MAX_SIGNS, type Config, type Range } from '../shared/config';
 import type { Point, Rect } from '../shared/geometry';
+import { isSwappable } from '../shared/gestures';
 import type { AppStatus, CalibrationView, CameraState, ControlMode, EngineCommand, EngineFrame, EngineMessage, Live } from '../shared/ipc';
 import type { Cue, Lesson } from '../shared/lesson';
 import { cueAt, makeRound, type CueCall } from './drill';
 import { MetricsWindow } from './metrics';
+import type { Bound } from './signs';
 
 /** Không có khung hình mới lâu hơn mức này thì tự phát khung trống để phiên nhả mọi thao tác. */
 export const STALL_MS = 250;
@@ -31,7 +33,8 @@ export interface ControllerDeps {
   config: () => Config;
   saveConfig: (config: Config) => void;
   displays: () => readonly Display[];
-  signs: () => readonly BoundSign[];
+  /** Thế tay tự đặt và việc của từng thao tác, đã đổi ra lệnh của máy này. */
+  bound: () => Bound;
   /** Vị trí con trỏ lúc bắt đầu, khi nền tảng không cho đọc liên tục. */
   pointer: () => Point | null;
   now: () => number;
@@ -121,10 +124,10 @@ export class Controller {
     await this.deps.input.stop();
   }
 
-  /** Ghi mẫu cho một cử chỉ mới, hoặc ghi lại cử chỉ `id`. */
+  /** Ghi mẫu cho một cử chỉ mới, ghi lại cử chỉ `id`, hoặc đặt thế tay khác cho thao tác có sẵn `id`. */
   recordSign(action: Action, id: string | null): void {
     const { signs } = this.deps.config();
-    if (!signs.some((s) => s.id === id) && signs.length >= MAX_SIGNS) return;
+    if (!isSwappable(id) && !signs.some((s) => s.id === id) && signs.length >= MAX_SIGNS) return;
     this.begin({ type: 'sample', action, id, state: startSampling(), returnTo: this.modeToReturn });
   }
 
@@ -260,7 +263,7 @@ export class Controller {
 
   private step(hands: readonly HandSample[], t: number, aspect: number, head?: Rect | null): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
     const { now } = this.deps;
-    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
+    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', ...this.deps.bound(), head, now });
     const statusBefore = this.status;
     this.session = result.state;
     this.view = result.view;
@@ -283,8 +286,8 @@ export class Controller {
     const { hand, tracking, lastSeen } = this.session.gesture;
     const sample = hand && tracking === 'ready' && lastSeen === t ? hands.find((h) => h.side === hand.side) : undefined;
     const config = this.deps.config();
-    const others = this.deps.signs().filter((s) => s.id !== task.id);
-    const state = stepSampling(task.state, sample && hand ? { shape: shapeOf(sample, config.hand), center: hand.center, palm: hand.palm } : null, others, t);
+    const others = this.deps.bound().signs.filter((s) => s.id !== task.id);
+    const state = stepSampling(task.state, sample && hand ? { ...hand, shape: shapeOf(sample, config.hand) } : null, others, t);
     const before = JSON.stringify(this.lesson);
     this.task = { ...task, state };
     if (state.takes.length >= SAMPLE_TAKES) return this.saveSign(task, state);
@@ -293,11 +296,13 @@ export class Controller {
 
   private saveSign({ id, action }: Extract<Task, { type: 'sample' }>, { takes }: Sampling): void {
     const config = this.deps.config();
-    const sign = { id: id ?? crypto.randomUUID(), action, takes: takes.map((take) => take.map((v) => Math.round(v * 1e3) / 1e3)) };
+    const sign = { action, takes: takes.map((take) => take.map((v) => Math.round(v * 1e3) / 1e3)) };
     const isKnown = config.signs.some((s) => s.id === id);
     this.closeTask();
-    this.deps.saveConfig({ ...config, signs: isKnown ? config.signs.map((s) => (s.id === id ? sign : s)) : [...config.signs, sign] });
-    this.deps.out.log(`đã ghi cử chỉ riêng: ${JSON.stringify(action)}`);
+    this.deps.saveConfig(isSwappable(id)
+      ? { ...config, gestures: { ...config.gestures, [id]: sign } }
+      : { ...config, signs: isKnown ? config.signs.map((s) => (s.id === id ? { ...sign, id: s.id } : s)) : [...config.signs, { ...sign, id: crypto.randomUUID() }] });
+    this.deps.out.log(`đã ghi thế tay cho ${isSwappable(id) ? id : 'cử chỉ riêng'}: ${JSON.stringify(action)}`);
   }
 
   /** Đếm giờ từ khung hình đầu tiên, vì mở camera mất vài giây. */

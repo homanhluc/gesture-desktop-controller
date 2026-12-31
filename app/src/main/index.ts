@@ -5,7 +5,7 @@ import { app, powerMonitor, screen, shell, systemPreferences } from 'electron';
 import { createInput, FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
 import { layoutSignature, targetOf, type Display } from '../engines/pointer';
 import { actionName } from '../shared/actions';
-import type { Config, ShortcutName } from '../shared/config';
+import { jobOf, waitMs, type Config, type ShortcutName } from '../shared/config';
 import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode } from '../shared/ipc';
 import { packHand } from '../shared/recording';
 import { parseConfig, serveApi, serveEngine, serveOverlay, type Handlers } from './api';
@@ -17,7 +17,7 @@ import { MetricsWindow } from './metrics';
 import { readPlatform } from './platform';
 import { openRecorder, RECORD_FLAG } from './recorder';
 import { FLAGS, Shortcuts } from './shortcuts';
-import { bindSigns } from './signs';
+import { bind } from './signs';
 import { loadConfig, saveConfig } from './store';
 import { createTray } from './tray';
 import { EngineWindow, Overlays, UiWindow } from './windows';
@@ -48,7 +48,7 @@ function main(): void {
   const heldCameraFile = join(data, 'camera-held');
   const loaded = loadConfig(configFile);
   let config = loaded.config;
-  let signs = bindSigns(config.signs, platform.os);
+  let bound = bind(config, platform.os);
   let displays: readonly Display[] = [];
   let notices: readonly Notice[] = [];
   let noticeId = 0;
@@ -88,8 +88,12 @@ function main(): void {
   const target = () => targetOf(displays, config.displayId);
   const updateHud = () => {
     const isHidden = !config.showHud || (controller.mode !== 'on' && controller.mode !== 'paused');
-    const sign = config.signs.find((s) => s.id === lastLive?.sign);
-    overlays.showHud(isHidden ? null : { type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null, scroll: lastLive?.scroll ?? 0, sign: sign ? actionName(sign.action, config.language, platform.os) : null });
+    const posing = lastLive?.phase === 'closing' ? 'victory' : (lastLive?.sign ?? null);
+    const action = jobOf(config, posing);
+    overlays.showHud(isHidden ? null : {
+      type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null, scroll: lastLive?.scroll ?? 0,
+      job: action && actionName(action, config.language, platform.os), holdMs: waitMs(config, posing),
+    });
   };
 
   const input: InputController = createInput({
@@ -104,7 +108,7 @@ function main(): void {
   });
 
   const controller: Controller = new Controller({
-    input, metrics, config: () => config, saveConfig: (next) => applyConfig(next), displays: () => displays, signs: () => signs, now: () => performance.now(),
+    input, metrics, config: () => config, saveConfig: (next) => applyConfig(next), displays: () => displays, bound: () => bound, now: () => performance.now(),
     pointer: () => (process.platform === 'linux' ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : null),
     out: {
       engine: (command) => engine.send(command),
@@ -130,7 +134,7 @@ function main(): void {
   function applyConfig(next: Config): void {
     const before = config;
     config = next;
-    signs = bindSigns(config.signs, platform.os);
+    bound = bind(config, platform.os);
     recorder?.write({ type: 'config', config });
     saveConfig(configFile, next);
     controller.configChanged(before, next);

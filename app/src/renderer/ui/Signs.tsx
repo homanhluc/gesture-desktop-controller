@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SAMPLE_HOLD_MS } from '../../engines/gesture';
-import { actionName, GROUPS, keysOf, presetsIn, type Action } from '../../shared/actions';
+import { actionName, GROUPS, isCloseApp, keysOf, presetsIn, type Action } from '../../shared/actions';
 import { MAX_SIGNS } from '../../shared/config';
 import { chordOf, printChord, type Key } from '../../shared/keys';
 import type { Lesson } from '../../shared/lesson';
@@ -36,16 +36,25 @@ function KeyPicker({ onPick }: { onPick: (action: Action) => void }) {
   );
 }
 
-function Picker({ onPick, onBack }: { onPick: (action: Action) => void; onBack: () => void }) {
+interface PickerProps {
+  title: string;
+  /** Thế tay này ra việc ngay lúc làm, không có quãng giữ nào để kịp dừng lại: không cho nó đóng ứng dụng. */
+  isInstant?: boolean;
+  onPick: (action: Action) => void;
+  onBack: () => void;
+}
+
+export function Picker({ title, isInstant = false, onPick, onBack }: PickerProps) {
   const { state: { platform }, t } = useApp();
   const groups = GROUPS.filter((group) => presetsIn(group, platform.os).length > 0);
   const [group, setGroup] = useState(groups[0]!);
+  const presets = presetsIn(group, platform.os).filter((preset) => !isInstant || !isCloseApp({ preset }));
   return (
     <div className="signs">
-      <h2>{t('signs.pick')}</h2>
-      <Segmented label={t('signs.pick')} value={group} options={groups.map((g) => [g, t(`group.${g}`)] as const)} onChange={setGroup} />
+      <h2>{title}</h2>
+      <Segmented label={title} value={group} options={groups.map((g) => [g, t(`group.${g}`)] as const)} onChange={setGroup} />
       <div className="choices">
-        {presetsIn(group, platform.os).map((preset) => <button key={preset} type="button" onClick={() => onPick({ preset })}>{t(`do.${preset}`)}</button>)}
+        {presets.map((preset) => <button key={preset} type="button" onClick={() => onPick({ preset })}>{t(`do.${preset}`)}</button>)}
         {group === 'press' && <KeyPicker onPick={onPick} />}
       </div>
       <div className="foot"><button type="button" onClick={onBack}>{t('action.back')}</button></div>
@@ -53,7 +62,7 @@ function Picker({ onPick, onBack }: { onPick: (action: Action) => void; onBack: 
   );
 }
 
-function Sampling({ take, of, problem, isHolding }: Extract<Lesson, { type: 'sample' }>) {
+export function Sampling({ take, of, problem, isHolding }: Extract<Lesson, { type: 'sample' }>) {
   const { t } = useApp();
   return (
     <div className="signs">
@@ -105,12 +114,12 @@ function List({ onAdd }: { onAdd: () => void }) {
 
 /** Cử chỉ người dùng tự đặt: chọn việc trước, rồi giơ mẫu ba lần. */
 export function Signs() {
-  const { state: { lesson } } = useApp();
+  const { state: { lesson }, t } = useApp();
   const [isPicking, setPicking] = useState(false);
   if (lesson?.type === 'sample') return <Sampling {...lesson} />;
   const pick = (action: Action) => {
     setPicking(false);
     void window.app.recordSign(action, null);
   };
-  return isPicking ? <Picker onPick={pick} onBack={() => setPicking(false)} /> : <List onAdd={() => setPicking(true)} />;
+  return isPicking ? <Picker title={t('signs.pick')} onPick={pick} onBack={() => setPicking(false)} /> : <List onAdd={() => setPicking(true)} />;
 }

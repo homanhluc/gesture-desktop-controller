@@ -7,8 +7,8 @@ import { loadModule, readRecordings } from '../../score/replay.mjs';
 const TOOLING = join(import.meta.dirname, '../..');
 const APP = join(TOOLING, '../app');
 const load = (path) => loadModule(join(APP, 'src'), path);
-const [{ initialGesture, stepGesture }, { shapeOf }, { initialSigns, signAt, startSampling, stepSampling, stepSigns }, { unpackHand }] = await Promise.all(
-  ['engines/gesture/gesture.ts', 'engines/gesture/shape.ts', 'engines/gesture/signs.ts', 'shared/recording.ts'].map(load));
+const [{ initialGesture, stepGesture }, { shapeOf }, { initialSigns, signAt, startSampling, stepSampling, stepSigns }, { unpackHand }, { extractFeatures }] = await Promise.all(
+  ['engines/gesture/gesture.ts', 'engines/gesture/shape.ts', 'engines/gesture/signs.ts', 'shared/recording.ts', 'engines/gesture/landmarks.ts'].map(load));
 
 /** Bản ghi từ lúc này dùng cách điều khiển gần với bây giờ. */
 const SINCE = '2026-12-30T13-38';
@@ -28,11 +28,13 @@ const splice = (parts, view) => {
 const viewsOf = (name) => (SPLICED[name] ? filmed('fist').map((_, view) => splice(SPLICED[name], view)) : filmed(name));
 const filmed = (name) => fixtures.filter((h) => h.name === name).map((h) => shapeOf({ world: h.world.map(([x, y, z]) => ({ x, y, z })) }, 'right'));
 
-/** Giơ yên một thế hơn một giây qua đúng phần ghi mẫu của app, để biết app có nhận thế đó không. */
-function verdict(shape) {
-  const at = { x: 0.5, y: 0.5 };
+const points = (rows) => rows.map(([x, y, z]) => ({ x, y, z }));
+/** Giơ yên một thế hơn một giây qua đúng phần ghi mẫu của app, để biết app có nhận thế đó không. Thế ghép thì không có hình, coi như ngón cái không tựa lên ngón nào. */
+function verdict(name, shape) {
+  const seen = fixtures.find((h) => h.name === name);
+  const hand = seen ? extractFeatures({ side: 'Right', landmarks: points(seen.landmarks), world: points(seen.world) }, 16 / 9) : { center: { x: 0.5, y: 0.5 }, palm: { x: 0.1, y: 0.15 }, gaps: [1, 1], reaches: [1, 1] };
   let state = startSampling();
-  for (let t = 0; t <= 1200; t += 33) state = stepSampling(state, { shape, center: at, palm: { x: 0.1, y: 0.15 } }, [], t);
+  for (let t = 0; t <= 1200; t += 33) state = stepSampling(state, { ...hand, shape }, [], t);
   return state.problem ?? 'nhận';
 }
 
@@ -56,5 +58,5 @@ for (const name of POSES) {
   const views = viewsOf(name);
   const sign = { id: name, takes: views.slice(0, TAKES), repeats: false };
   const rest = views.slice(TAKES);
-  console.log(`${name.padEnd(12)}${verdict(views[0]).padEnd(14)}${rest.filter((s) => signAt([sign], s) === name).length}/${rest.length}`.padEnd(45), replay(sign));
+  console.log(`${name.padEnd(12)}${verdict(name, views[0]).padEnd(14)}${rest.filter((s) => signAt([sign], s) === name).length}/${rest.length}`.padEnd(45), replay(sign));
 }

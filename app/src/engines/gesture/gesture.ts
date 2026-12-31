@@ -49,6 +49,8 @@ export interface GestureFrame {
   isNew: boolean;
   /** Đúng khung hình nhận ra bàn tay vừa bung: từ co lại mà xoè hết các ngón ra. */
   isBurst: boolean;
+  /** Mới đây tay còn nắm nghỉ: thế vừa hiện ra là do bật ngón từ nắm tay, không phải tình cờ gặp lúc đang làm việc khác. */
+  isFromRest: boolean;
   /** Ngón trỏ đã chạm nhưng ngón giữa cũng ở sát đó: còn chờ mới biết là một ngón hay cả hai. */
   isUnsure: boolean;
   /** Các ngón ở cạnh nhau vì tay đang nắm lại, buông xuống, đặt nằm hay lật cổ tay, không phải vì muốn làm gì. */
@@ -88,8 +90,10 @@ const THUMB_MS = { start: 80, stop: 120 };
 /**
  * Chữ V. `spread` là hai đầu ngón cách nhau bao xa theo lòng bàn tay: giơ thật từ 0,53, còn dẫn con trỏ bằng cả hai ngón mà đứng yên thì tới 0,5.
  * Nhầm ở đây là đóng mất ứng dụng, nên thà bắt người dùng xoè rõ hai ngón.
+ * `thumb`: người ta giơ chữ V thì gập ngón cái lên ngón áp út (cách 0,03 tới 0,19). Sắp bấm chuột phải thì trỏ và giữa cũng thẳng và tách như thế,
+ * nhưng ngón cái chờ ở ngoài (0,35 tới 0,44); thiếu điều kiện này thì ngắm lâu một chút là mất cửa sổ đang dùng.
  */
-const VICTORY = { start: { straight: 0.9, others: 0.95, spread: 0.55 }, stay: { straight: 0.85, others: 1.05, spread: 0.47 } };
+const VICTORY = { start: { straight: 0.9, others: 0.95, spread: 0.55, thumb: 0.24 }, stay: { straight: 0.85, others: 1.05, spread: 0.47, thumb: 0.3 } };
 const VICTORY_MS = { start: 100, stop: 120 };
 /** Ngón trỏ và ngón giữa cùng cuộn sâu hơn mức này là đang nắm tay lại để nghỉ. */
 const FIST = { on: 0.78, off: 0.86 };
@@ -134,7 +138,7 @@ function isThumbUp({ thumb }: HandFeatures, isOn: boolean): boolean {
 
 function isVictory({ victory, spread }: HandFeatures, isOn: boolean): boolean {
   const limit = VICTORY[isOn ? 'stay' : 'start'];
-  return victory.straight >= limit.straight && victory.others <= limit.others && spread >= limit.spread;
+  return victory.straight >= limit.straight && victory.others <= limit.others && spread >= limit.spread && victory.thumb <= limit.thumb;
 }
 
 /** Đang bám tay nào thì giữ tay đó, kể cả khi nhãn trái/phải chập chờn; chỉ dùng nhãn lúc bắt đầu. */
@@ -166,7 +170,7 @@ function stepContact({ contact, openSince, candidates }: GestureState, hand: Han
 /** Bước của máy trạng thái cử chỉ cho một khung hình. Hàm thuần: cùng đầu vào cho cùng đầu ra. */
 export function stepGesture(state: GestureState, hands: readonly HandSample[], t: number, aspect: number, side: Config['hand']): GestureFrame {
   const hand = chooseHand(hands.map((h) => extractFeatures(h, aspect)), state.tracking === 'none' ? null : state.hand, side);
-  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isBurst: false, isUnsure: false, isAccidental: false, isRushing: false, starting: 0 };
+  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isBurst: false, isFromRest: false, isUnsure: false, isAccidental: false, isRushing: false, starting: 0 };
   if (!hand) {
     const isLost = state.tracking !== 'none' && t - state.lastSeen >= LOST_MS;
     return isLost ? { ...quiet, state: { ...initialGesture(), indexLength: state.indexLength, t }, isLost, touch: null } : { ...quiet, state: { ...state, t } };
@@ -185,13 +189,14 @@ export function stepGesture(state: GestureState, hands: readonly HandSample[], t
   const splayed = stance(state.splayed, isSplayed(hand), t, SPLAY_MS);
   const thumbing = stance(state.thumbing, isReady && hand.isRaised && contact === null && isThumbUp(hand, state.thumbing.isOn), t, THUMB_MS);
   const victory = stance(state.victory, isReady && hand.isRaised && contact === null && !isSplayed(hand) && isVictory(hand, state.victory.isOn), t, VICTORY_MS);
-  const isBurst = isReady && splayed.isOn && !state.splayed.isOn && hand.isRaised && contact === null && t - state.closedAt <= BURST_MS;
+  const isFromRest = t - state.closedAt <= BURST_MS;
+  const isBurst = isReady && splayed.isOn && !state.splayed.isOn && hand.isRaised && contact === null && isFromRest;
   const closedAt = isBurst ? -Infinity : isReady && resting.isOn ? t : state.closedAt;
   return {
     state: {
       tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, thumbing, victory, closedAt, resting,
     },
-    isLost: false, touch: contact?.touch ?? null, isNew, isBurst,
+    isLost: false, touch: contact?.touch ?? null, isNew, isBurst, isFromRest,
     isUnsure: contact?.touch === 'index' && isMiddleNear(hand),
     isAccidental: resting.isOn || isLyingFlat(hand) || (isForming && (isRolling(hand, trail) || (contact.touch === 'both' && isCurled(hand)))),
     isRushing: isRushing(hand, trail),
