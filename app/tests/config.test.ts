@@ -6,7 +6,7 @@ const parse = (change: object) => configSchema.safeParse({ ...defaultConfig(), .
 
 describe('[D1] cấu hình bản 6', () => {
   it('mặc định: tiếng Việt, tay phải, tốc độ 1, màn chính, camera mặc định, hiện ba chấm, chưa đo tầm tay', () => {
-    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, quality: 'low', showHud: true, range: null });
+    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, quality: 'low', showHud: true, range: null, signs: [] });
     expect(configSchema.parse({ version: CONFIG_VERSION })).toEqual(defaultConfig());
   });
 

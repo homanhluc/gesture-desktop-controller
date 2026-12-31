@@ -29,8 +29,8 @@ Log của app có dòng "nhịp camera" cho biết nó giữ được hay đã t
 
 ## Độ nét camera
 
-Cài đặt Độ nét (`quality`) chọn cỡ hình xin từ camera, `WANTED` trong `engines/vision/camera.ts`: Thấp 1280×720, Vừa 1920×1080, Cao 1920×1080 ở 60 hình mỗi giây.
-Webcam của người dùng chỉ có 30 hình ở mọi cỡ, nên trên máy đó Cao bằng Vừa. Mặc định là Thấp. Số thật đang chạy hiện dưới nhãn trong Cài đặt.
+Cài đặt Hình camera (`quality`) chọn cỡ hình xin từ camera, `WANTED` trong `engines/vision/camera.ts`: Thường 1280×720, Mượt 1280×720 ở 60 hình mỗi giây, Nét 1920×1080, Nét và mượt 1920×1080 ở 60.
+Webcam của người dùng chỉ có 30 hình ở mọi cỡ, nên trên máy đó hai mức Mượt không thêm gì. Mặc định là Thường. Cỡ và nhịp mà camera báo hiện dưới nhãn trong Cài đặt.
 
 | Tay ảo, `node tooling/virtual-hand/quality.mjs` | 640×360 | 1280×720 | 1920×1080 |
 |---|---|---|---|
@@ -40,6 +40,11 @@ Webcam của người dùng chỉ có 30 hình ở mọi cỡ, nên trên máy �
 | nhận diện, p50 | 21 ms | 23 ms | 19–25 ms |
 
 Phép đo coi nhiễu trên mỗi điểm ảnh là như nhau ở mọi cỡ, còn cảm biến thật thì có thể nhiễu hơn ở 1080p.
+
+## Dò khuôn mặt
+
+`createHeadFinder` chạy sau khi khung hình đã gửi đi, trên ảnh thu còn 320 px, bằng CPU (p50 9 ms). `shouldFindHead` trong `pace.ts` giữ nhịp thưa. Kết quả đi kèm khung hình kế tiếp ở `head`: có khung, null là dò mà không thấy, không có là khung đó không dò.
+Nạp hay chạy hỏng thì chỉ mất phần nhận ra tay chống cằm, camera vẫn chạy. Dùng nó làm gì: `gesture.md`.
 
 ## Nhãn thế tay của MediaPipe không đủ tin
 

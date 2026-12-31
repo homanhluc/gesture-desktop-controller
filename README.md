@@ -32,6 +32,10 @@
 | <img src="docs/hand-burst.svg" width="84" alt="Open hand with all fingers spread"> | From a pinch or curled fingers, spread your whole hand | Choose an app, same as the Win key (Mission Control on macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Loosely closed hand"> | Curl your index finger, make a fist or lower your hand | Nothing. The pointer stays put |
 
+**Resting your chin on your hand or scratching your head does nothing.** The app sees that the hand is on your head and leaves the mouse alone.
+
+**Your own gestures.** Open **My gestures**, pick an action (volume, copy, switch tab, screenshot…) or a key combination, then show the hand shape three times. From then on, holding it still for half a second does that action. You can have six.
+
 **Emergency stop:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd>. **Turn on or pause:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd>.
 On GNOME Wayland these work after you press **Add shortcuts** in the app once.
 
@@ -100,12 +104,12 @@ It pulls the new code, then installs and builds it. If you changed a file that t
 - **Light your hand from the front.** In a dark room most webcams slow down and the pointer gets choppy. Avoid a bright window behind you.
 - **Keep your palm facing the camera** and out of the way of your face.
 - **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds, and your hand then stays inside a small area.
-- **Hand far away or pointer shaky?** Settings → Detail → Medium asks the camera for a sharper 1920×1080 image. High also asks for 60 frames per second, which helps only if your webcam can do it.
+- **Hand far away or pointer shaky?** Settings → Camera picture → Sharp asks for a 1920×1080 image. Smooth asks for 60 frames per second, which helps only if your webcam can do it.
 - **Watch the badge next to the pointer.** It shrinks to one small dot while you move, lights up the fingers that click, and shows an arrow while you scroll. You can hide it in Settings.
 
 ## What it costs your computer
 
-Measured on a 12-thread Intel Core laptop with Iris Xe graphics, Ubuntu 24.04, camera at 1280×720 and 30 frames per second (Low sharpness, the default):
+Measured on a 12-thread Intel Core laptop with Iris Xe graphics, Ubuntu 24.04, camera at 1280×720 and 30 frames per second (Standard picture, the default), before the app had face detection:
 
 | When | CPU, % of **one** core | RAM |
 |---|---|---|

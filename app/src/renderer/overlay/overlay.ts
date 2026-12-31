@@ -1,5 +1,6 @@
-import '@fontsource/be-vietnam-pro/400.css';
-import '@fontsource/be-vietnam-pro/600.css';
+import '@fontsource/alegreya-sans/400.css';
+import '@fontsource/alegreya-sans/700.css';
+import '@fontsource/alegreya-sans/800.css';
 import '../ui/tokens.css';
 import './overlay.css';
 import { CALIBRATION_STEPS, type CalibrationStep } from '../../engines/pointer';
@@ -18,18 +19,17 @@ const root = document.getElementById('root')!;
 const HUD = `<div class="hud"><svg viewBox="0 0 32 28" aria-hidden="true"><circle class="hold" cx="15.5" cy="13.5" r="17" pathLength="1"/><circle class="thumb" cx="6" cy="20" r="5"/><circle class="index" cx="14" cy="7" r="5"/><circle class="middle" cx="27" cy="6" r="5"/></svg><svg class="arrows" viewBox="0 0 14 28" aria-hidden="true"><path class="up" d="M2 10L7 5L12 10"/><path class="down" d="M2 18L7 23L12 18"/></svg><span></span></div>`;
 
 /** Giữ nguyên phần tử cũ để ba chấm trôi êm tới chỗ mới. */
-function renderHud({ language, status, camera, phase, touch, scroll }: Extract<OverlayView, { type: 'hud' }>): void {
+function renderHud({ language, status, camera, phase, touch, scroll, sign }: Extract<OverlayView, { type: 'hud' }>): void {
   if (!root.querySelector('.hud')) {
     root.innerHTML = HUD;
     root.querySelector<SVGElement>('.hold')!.style.animationDuration = `${CLOSE_SHOWN_MS}ms`;
   }
   const isActive = status === 'active';
   root.querySelector('.hud')!.className = `hud ${status} ${touch ?? ''} ${phase} ${scroll > 0 ? 'to-down' : scroll < 0 ? 'to-up' : ''}`;
-  // Ba chấm tự nói đã thấy tay chưa và ngón nào đang làm việc. Chữ chỉ hiện khi sắp đóng ứng dụng hoặc có chuyện người dùng phải xử lý.
-  const word = phase === 'closing' ? 'act.close' : null;
+  // Ba chấm tự nói đã thấy tay chưa và ngón nào đang làm việc. Chữ chỉ hiện khi sắp đóng ứng dụng, đang giơ cử chỉ riêng, hoặc có chuyện người dùng phải xử lý.
   const isQuiet = status === 'noHand' || status === 'paused';
-  const key = isActive ? word : camera === 'starting' ? 'title.starting' : isQuiet ? null : `status.${status}`;
-  setText(root.querySelector('span')!, key ? translate(language, key) : '');
+  const key = isActive ? (phase === 'closing' ? 'act.close' : null) : camera === 'starting' ? 'title.starting' : isQuiet ? null : `status.${status}`;
+  setText(root.querySelector('span')!, key ? translate(language, key) : ((isActive && sign) || ''));
 }
 
 /** Một lòng bàn tay vẽ dài chừng này, theo cạnh ngắn của màn hình. Tay đi xa hơn khung vẽ thì hình tự thu nhỏ lại. */

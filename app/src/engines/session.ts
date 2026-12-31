@@ -1,8 +1,12 @@
 import type { Button, Config } from '../shared/config';
-import { clampToRect, distance, type Point } from '../shared/geometry';
+import { clampToRect, distance, type Point, type Rect } from '../shared/geometry';
 import type { Touch } from '../shared/gestures';
+import type { Key } from '../shared/keys';
 import { initialInteraction, releaseHeld, stepInteraction, type Intent, type InteractionState, type Phase } from './action';
-import { initialGesture, stepGesture, type GestureFrame, type GestureState, type HandSample } from './gesture';
+import {
+  initialGesture, initialPresence, initialSigns, shapeOf, stepGesture, stepPresence, stepSigns,
+  type GestureFrame, type GestureState, type HandSample, type PresenceState, type Sign, type SignState,
+} from './gesture';
 import {
   DEFAULT_RANGE, handZone, initialCursor, isClosing, layoutSignature, pixelsPerPalm, settle, stepCursor, targetOf, TRAIL_MS,
   type CursorContext, type CursorState, type Display, type Shift, type Trail,
@@ -17,21 +21,31 @@ export type Command =
   /** Mở chỗ chọn ứng dụng, như bấm phím Win. */
   | { type: 'apps' }
   /** Đóng ứng dụng đang dùng, như bấm Alt+F4. */
-  | { type: 'close' };
+  | { type: 'close' }
+  /** Bấm một tổ hợp phím mà người dùng gán cho cử chỉ của họ. */
+  | { type: 'keys'; keys: readonly Key[] };
 /** Việc của chuột mà người dùng vừa làm được, để giao diện báo lại. */
-export type Act = 'left' | 'double' | 'right' | 'apps' | 'close' | 'scroll';
+export type Act = 'left' | 'double' | 'right' | 'apps' | 'close' | 'scroll' | 'sign';
+
+/** Cử chỉ người dùng tự đặt, kèm phím phải bấm trên máy này. */
+export interface BoundSign extends Sign { keys: readonly Key[] }
 
 export interface SessionContext {
   config: Pick<Config, 'hand' | 'speed' | 'displayId' | 'range'>;
   displays: readonly Display[];
   aspect: number;
   isPaused: boolean;
+  signs?: readonly BoundSign[];
+  /** Khung mặt vừa dò được, theo ảnh gốc. null là dò mà không thấy, không có là khung hình này không dò. */
+  head?: Rect | null;
   /** Đồng hồ để đo từng engine. Không có thì không đo. */
   now?: () => number;
 }
 
 export interface SessionState {
+  presence: PresenceState;
   gesture: GestureState;
+  signs: SignState;
   interaction: InteractionState;
   cursor: CursorState;
   /** Bố cục các màn và màn đang điều khiển: đổi là mọi toạ độ cũ hết đúng. */
@@ -45,6 +59,10 @@ export interface SessionView {
   phase: Phase;
   touch: Touch | null;
   act: Act | null;
+  /** Cử chỉ riêng đang giơ. */
+  sign: string | null;
+  /** Tay đang ở trên đầu, trên mặt: làm việc khác, không phải ra lệnh. */
+  isAway: boolean;
   /** Trang đang cuộn chiều nào, cùng dấu với số nấc gửi đi. 0 là chưa cuộn hoặc đang chờ cú vuốt mới. */
   scroll: 0 | 1 | -1;
   side: 'Left' | 'Right' | null;
@@ -62,9 +80,12 @@ export interface SessionResult {
   times: Record<'gesture' | 'pointer' | 'action', number>;
 }
 
-export const initialSession = (): SessionState => ({ gesture: initialGesture(), interaction: initialInteraction(), cursor: initialCursor(), layout: '', trail: [], lastPress: null });
+export const initialSession = (): SessionState => ({ presence: initialPresence(), gesture: initialGesture(), signs: initialSigns(), interaction: initialInteraction(), cursor: initialCursor(), layout: '', trail: [], lastPress: null });
 
 const fingerOf = (touch: Touch | null): 0 | 1 => (touch === 'middle' ? 1 : 0);
+
+/** Mở tay ra ngay sau một cử chỉ riêng là để nghỉ, chưa phải bung để chọn ứng dụng. */
+const AFTER_SIGN_MS = 500;
 
 /** Việc đổi thế ngón vừa nhận ra ở khung hình này, nếu có. */
 function shiftOf({ touch, isNew, state: { aiming } }: GestureFrame, { interaction: { contact, phase }, cursor }: SessionState, intents: readonly Intent[], isFrozen: boolean): Shift | null {
@@ -105,13 +126,20 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const isMoved = layout !== state.layout;
   // Bố cục hoặc màn đang điều khiển đổi: nhả nút đang giữ và bỏ mọi thứ tính theo toạ độ cũ.
   const dropped = isMoved ? toCommands(releaseHeld(state.interaction)) : [];
-  const base: SessionState = isMoved ? { ...initialSession(), gesture: state.gesture, cursor: initialCursor(state.cursor.position), layout } : state;
+  const base: SessionState = isMoved ? { ...initialSession(), presence: state.presence, gesture: state.gesture, cursor: initialCursor(state.cursor.position), layout } : state;
 
   const marks = [now()];
-  const frame = stepGesture(base.gesture, hands, t, ctx.aspect, config.hand);
+  const presence = stepPresence(base.presence, hands, ctx.head, ctx.aspect, t, base.interaction.phase === 'dragging');
+  const frame = stepGesture(base.gesture, presence.isAway ? [] : hands, t, ctx.aspect, config.hand);
   const { hand } = frame.state;
+  const known = ctx.isPaused ? [] : (ctx.signs ?? []);
+  const sample = known.length > 0 && hand && frame.state.lastSeen === t ? hands.find((h) => h.side === hand.side) : undefined;
+  const signed = stepSigns(base.signs, frame, sample ? shapeOf(sample, config.hand) : null, known, t);
+  const fired = known.find((s) => s.id === signed.fired);
   marks.push(now());
-  const { state: interaction, intents, isFrozen, follow } = stepInteraction(base.interaction, frame, hand?.center ?? null, ctx.isPaused || !target);
+  const { state: stepped, intents, isFrozen: isHeldStill, follow } = stepInteraction(base.interaction, frame, hand?.center ?? null, ctx.isPaused || !target);
+  const interaction = signed.held ? { ...stepped, burstFrom: Math.max(stepped.burstFrom, t + AFTER_SIGN_MS) } : stepped;
+  const isFrozen = isHeldStill || signed.isFrozen;
   marks.push(now());
 
   const cursorCtx: CursorContext | null = target ? { screen: target.pixels, range: config.range ?? DEFAULT_RANGE, speed: config.speed } : null;
@@ -137,9 +165,12 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const zone = cursorCtx && handZone(next, cursorCtx);
   marks.push(now());
   return {
-    state: { gesture: frame.state, interaction, cursor: next, layout, trail, lastPress: press ? position : base.lastPress },
-    commands: [...dropped, ...(hasMoved ? [{ type: 'move', at: position } as const] : []), ...toCommands(intents)],
-    view: { phase: interaction.phase, touch: frame.touch, act: actOf(intents, !base.interaction.swipe?.direction), scroll: interaction.swipe?.last ?? 0, side: hand?.side ?? null, control: hand && (cursor.steady ?? hand.center), zone },
+    state: { presence, gesture: frame.state, signs: signed.state, interaction, cursor: next, layout, trail, lastPress: press ? position : base.lastPress },
+    commands: [...dropped, ...(hasMoved ? [{ type: 'move', at: position } as const] : []), ...toCommands(intents), ...(fired ? [{ type: 'keys', keys: fired.keys } as const] : [])],
+    view: {
+      phase: presence.isAway && !ctx.isPaused ? 'tracking' : interaction.phase, touch: frame.touch, act: fired ? 'sign' : actOf(intents, !base.interaction.swipe?.direction), sign: signed.held, isAway: presence.isAway,
+      scroll: interaction.swipe?.last ?? 0, side: hand?.side ?? (presence.isAway ? hands[0]!.side : null), control: hand && (cursor.steady ?? hand.center), zone,
+    },
     times: { gesture: marks[1]! - marks[0]!, action: marks[2]! - marks[1]!, pointer: marks[3]! - marks[2]! },
   };
 }

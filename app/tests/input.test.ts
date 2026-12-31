@@ -76,6 +76,7 @@ function createRig(backend: InputAdapter['backend'] = 'x11') {
     scroll: (notches) => { sent.push(`cuộn ${notches}`); },
     openApps: () => { refuse('apps'); sent.push('apps'); },
     closeApp: () => { sent.push('đóng ứng dụng'); },
+    keys: (keys) => { sent.push(keys.join('+')); },
   };
   const guard = { hold: (held: readonly Button[]) => { sent.push(`canh chừng: ${held.join() || 'trống'}`); }, stop: () => { sent.push('canh chừng: dừng'); } };
   const input = new InputController(adapter, guard, () => {}, (m) => { messages.push(m); });
@@ -491,5 +492,52 @@ describe('[E5] cuộn dọc: số dương là cuộn xuống, phần lẻ không
     adapter.scroll(-0.25);
     await settle();
     expect(portal.sent).toEqual([`${session} NotifyPointerAxis 0,-2.5`]);
+  });
+});
+
+describe('[F1] phím tắt tự gán: trọn một tổ hợp trên từng nền tảng', () => {
+  beforeEach(() => {
+    native.calls.length = 0;
+    native.impl = {};
+  });
+  const callsOf = (name: string) => native.calls.filter(([n]) => n === name);
+  const REDO = ['Ctrl', 'Shift', 'Z'];
+
+  it('X11: nhấn theo thứ tự, nhả ngược lại; bàn phím không có phím đó thì không bấm một nửa', async () => {
+    native.impl.XOpenDisplay = () => 'màn';
+    native.impl.XKeysymToKeycode = (_display, keysym) => ({ 0xffe3: 37, 0xffe1: 50, 0x7a: 52 })[keysym as number] ?? 0;
+    const adapter = createX11Adapter();
+    await adapter.start([]);
+    const keys = () => callsOf('XTestFakeKeyEvent').map(([, , code, isDown]) => `${code} ${isDown}`);
+    adapter.keys(['Ctrl', 'F9']);
+    expect(keys()).toEqual([]);
+    adapter.keys(REDO);
+    expect(keys()).toEqual(['37 1', '50 1', '52 1', '52 0', '50 0', '37 0']);
+  });
+
+  it('Windows: trong một lời gọi, phím mũi tên và phím nhạc mang cờ mở rộng', () => {
+    native.impl.SendInput = (count) => count;
+    const sent = () => callsOf('SendInput').map(([, , inputs]) => (inputs as { u: { ki: { wVk: number; dwFlags: number } } }[]).map(({ u: { ki } }) => [ki.wVk, ki.dwFlags]));
+    createWin32Adapter().keys(['Alt', 'Left']);
+    createWin32Adapter().keys(['VolumeUp']);
+    expect(sent()).toEqual([[[0x12, 0], [0x25, 1], [0x25, 3], [0x12, 2]], [[0xaf, 1], [0xaf, 3]]]);
+  });
+
+  it('macOS: cờ cộng dồn theo phím đang giữ; phím nhạc không gửi được thì không gửi gì', () => {
+    native.impl.CGEventCreateKeyboardEvent = (_source, code, isDown) => ({ code, isDown });
+    createDarwinAdapter().keys(['Shift', 'Meta', 'Z']);
+    expect(callsOf('CGEventPost').map(([, , event]) => (event as { code: number }).code)).toEqual([56, 55, 6, 6, 55, 56]);
+    expect(callsOf('CGEventSetFlags').map(([, , flags]) => flags)).toEqual([0x20000, 0x120000, 0x120000, 0x120000, 0x20000, 0]);
+    native.calls.length = 0;
+    createDarwinAdapter().keys(['VolumeUp']);
+    expect(native.calls).toEqual([]);
+  });
+
+  it('Wayland: đi qua hàng đợi như mọi lệnh khác', async () => {
+    const { adapter, session } = await openPortal();
+    adapter.keys(['Ctrl', 'C']);
+    for (let i = 0; i < 4; i++) { await settle(); portal.replies[i]?.(); }
+    await settle();
+    expect(portal.sent).toEqual([[0xffe3, 1], [0x63, 1], [0x63, 0], [0xffe3, 0]].map((args) => `${session} NotifyKeyboardKeysym ${args}`));
   });
 });

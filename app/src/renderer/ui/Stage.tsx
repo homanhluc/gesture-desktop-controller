@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../../shared/geometry';
 import type { Live } from '../../shared/ipc';
+import type { Lesson } from '../../shared/lesson';
 import { CLOSE_HOLD_MS, CLOSE_SHOWN_MS, type Touch } from '../../shared/gestures';
-import { Hand, type Pose } from './Hand';
+import { actionName } from '../../shared/actions';
+import { Brush } from './Brush';
+import { CueHand, Hand, type Pose } from './Hand';
 import { useApp, useLive } from './store';
 
 /** Độ sáng ngoài khoảng này thì model hay mất tay. */
 const LIGHT = { dark: 0.2, bright: 0.82 };
 /** Cú bấm chỉ dài một khung hình, nên giữ tên nó lại đủ lâu để đọc. */
 const ACT_SHOWN_MS = 900;
-const [INK, BONE, FAINT, SUN] = ['#0c333d', '#f2f8f8', 'rgb(242 248 248 / 35%)', '#ffcf40'];
+const [INK, BONE, FAINT, LIVE] = ['#1b1b1a', '#fff', 'rgb(255 255 255 / 45%)', '#ff5a3c'];
 /** Đang giơ chữ V: giữ tiếp là đóng ứng dụng. */
 const HOLDING = 'phase.closing';
 /** Thấy tay mà con trỏ đứng yên: chưa vào thế dẫn con trỏ, hoặc đang nghỉ. */
 const RESTING = 'phase.tracking';
+/** Tay đang chống cằm, gãi đầu. */
+const AWAY = 'phase.away';
 /** Các đốt xương nối 21 điểm của MediaPipe. */
 const REST_OF_HAND = [[13, 14, 15, 16], [17, 18, 19, 20], [0, 5, 9, 13, 17, 0]];
 const WORKING_FINGERS = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]];
@@ -23,8 +28,9 @@ const [THUMB, INDEX, MIDDLE] = [4, 8, 12];
 const TOUCHING: Record<Touch, readonly number[]> = { index: [THUMB, INDEX], middle: [THUMB, MIDDLE], both: [THUMB, INDEX, MIDDLE] };
 
 /** Việc tay đang làm ở khung hình này. Chụm cả ba ngón thì không có việc gì để báo. */
-function doingIn({ phase, touch }: Live): string | null {
+function doingIn({ phase, touch, isAway }: Live): string | null {
   if (phase === 'paused') return null;
+  if (isAway) return AWAY;
   if (phase === 'dragging') return 'act.drag';
   if (phase === 'scrolling') return 'act.scroll';
   if (phase === 'closing') return HOLDING;
@@ -67,7 +73,7 @@ function draw(canvas: HTMLCanvasElement, { hand, touch, phase }: Live): void {
   dots([THUMB, INDEX, MIDDLE].filter((tip) => !touching.includes(tip)), INK, 11);
   dots([THUMB, INDEX, MIDDLE].filter((tip) => !touching.includes(tip)), BONE, 8);
   dots(touching, INK, 18);
-  dots(touching, SUN, 14);
+  dots(touching, LIVE, 14);
 }
 
 /** Cửa sổ này tự mở luồng hình riêng từ cùng camera. Hình không đi qua đâu khác. */
@@ -93,13 +99,15 @@ function Preview() {
 
 /** Tên việc vừa làm hoặc đang làm, ngay trên hình tay. */
 function Doing() {
-  const { t } = useApp();
+  const { state: { config, platform }, t } = useApp();
+  const own = useLive((live) => live.sign, null);
   const [act, setAct] = useState<{ name: string; n: number } | null>(null);
   const holding = useLive(doingIn, null);
   useEffect(() => {
     let timer: number | undefined;
     const stop = window.app.onLive((live) => {
       if (!live.act) return;
+      if (live.act === 'sign') return;
       const name = `act.${live.act}`;
       setAct((last) => ({ name, n: (last?.n ?? 0) + 1 }));
       window.clearTimeout(timer);
@@ -109,9 +117,11 @@ function Doing() {
   }, []);
   // Vạch chờ phải chạy một mạch, nên nó không nhường chỗ cho tên cú bấm ngay trước đó.
   if (holding === HOLDING) return <p className="doing"><i className="hold" style={{ animationDuration: `${CLOSE_SHOWN_MS}ms` }} /><span>{t(HOLDING)}</span></p>;
+  const sign = config.signs.find((s) => s.id === own);
+  if (sign) return <p className="doing">{actionName(sign.action, config.language, platform.os)}</p>;
   const name = holding?.startsWith('act.') ? holding : (act?.name ?? holding);
   // Bấm liền hai lần thì `n` đổi, nên nhãn nảy lại và thấy được là có cú mới.
-  return name && <p key={act?.n} className={`doing ${name === RESTING ? 'resting' : ''}`}>{t(name)}</p>;
+  return name && <p key={act?.n} className={`doing ${name === RESTING || name === AWAY ? 'resting' : ''}`}>{t(name)}</p>;
 }
 
 function View() {
@@ -144,12 +154,23 @@ function Notice() {
   );
 }
 
+/** Đề đang ra. Vạch thời gian là animation CSS dài đúng quãng của đề; đổi đề thì phần tử được dựng lại nên nó chạy lại từ đầu. */
+function CueCard({ cue, n, ms }: Extract<Lesson, { type: 'drill' }>) {
+  return (
+    <div className="cue">
+      <CueHand cue={cue} />
+      <div key={n} className="time"><i className="hold" style={{ animationDuration: `${ms}ms` }} /></div>
+    </div>
+  );
+}
+
 /** Đang chạy thì là hình camera; không thì là hình thế tay, đổi theo việc đang trỏ tới trong phần hướng dẫn. */
 export function Stage({ pose }: { pose: Pose }) {
-  const { state: { camera } } = useApp();
+  const { state: { camera, lesson } } = useApp();
+  const isRunning = camera.status === 'running';
   return (
     <div className="stage">
-      {camera.status === 'running' ? <View /> : <Hand pose={pose} />}
+      {isRunning && lesson?.type === 'drill' ? <CueCard {...lesson} /> : isRunning ? <View /> : <div className="poster"><Brush /><Hand pose={pose} /></div>}
       <Notice />
     </div>
   );

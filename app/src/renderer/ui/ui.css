@@ -1,131 +1,182 @@
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
-body { background: var(--pale); color: var(--ink); overflow: hidden; user-select: none; cursor: default; }
-h1, h2, p, ul { margin: 0; padding: 0; }
-h1 { font-size: var(--title); font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
-h2 { font-size: var(--lead); font-weight: 600; line-height: 1.3; }
+body { background: var(--sheet); color: var(--ink); overflow: hidden; user-select: none; cursor: default; }
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1 { font-size: var(--title); font-weight: 800; line-height: 1.1; }
+h2 { font-size: var(--lead); font-weight: 700; line-height: 1.2; }
 
 /* Tay không cuộn trang được, nên cả cửa sổ luôn vừa một màn: hình co lại, chữ và nút thì không. */
 main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(396px, 38vw, 480px); height: 100%; }
-.desk { display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 24px; background: var(--deep); color: var(--on-deep); --around: var(--deep); }
-.panel { display: flex; flex-direction: column; min-height: 0; padding: 12px 20px 16px; --around: var(--pale); }
+.desk { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 24px; --around: var(--sheet); }
+.panel { display: flex; flex-direction: column; min-height: 0; padding: 12px 24px 16px; background: var(--paper); border-left: 1px solid var(--rule); --around: var(--paper); }
 
-button, select { min-height: var(--tap); padding: 0 18px; border: 2px solid transparent; border-radius: var(--radius); background: none; color: inherit; font: inherit; font-weight: 600; line-height: 1.2; cursor: pointer; transition: background-color var(--quick), border-color var(--quick), scale var(--quick); }
-button:active:not(:disabled) { scale: 0.97; }
+button, select { min-height: var(--tap); padding: 0 18px; border: 2px solid transparent; border-radius: var(--radius); background: none; color: inherit; font: inherit; font-weight: 700; line-height: 1.15; cursor: pointer; transition: background-color var(--quick), border-color var(--quick), translate var(--quick); }
+button:active:not(:disabled) { translate: 0 2px; }
 button:disabled { opacity: 0.4; cursor: default; }
 :focus-visible, .segmented :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
-.desk :focus-visible { outline-color: var(--on-deep); }
 
 /* Hình: khung camera khi đang chạy, hình thế tay khi không. */
 .stage { position: relative; flex: 1; min-height: 0; display: grid; justify-items: center; align-items: start; container-type: size; }
-.stage > .hand { height: 100%; max-height: 460px; }
-.view { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); border-radius: var(--radius); overflow: hidden; background: var(--deep-lift); }
+.view { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); border-radius: var(--radius); overflow: hidden; background: var(--night-lift); }
 .view video, .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.view video { scale: -1 1; object-fit: cover; }
-/* Phủ màu nền lên hình, để bàn tay vẽ nổi hơn mặt và phòng phía sau. */
-.view canvas { background: rgb(15 67 80 / 22%); }
-.view p { position: absolute; left: 14px; padding: 8px 16px; border-radius: var(--radius); font-weight: 600; }
-.doing { top: 14px; background: var(--sun); color: var(--ink); font-size: var(--lead); animation: pop var(--quick); }
+/* Ảnh đen trắng cho ngón màu son nổi lên, và để người dùng nhìn tay chứ không nhìn căn phòng. */
+.view video { scale: -1 1; object-fit: cover; filter: grayscale(1) contrast(0.9); }
+.view canvas { background: rgb(27 27 26 / 18%); }
+.view p { position: absolute; left: 0; padding: 8px 18px; font-weight: 700; }
+.doing { top: 0; border-bottom-right-radius: var(--radius); background: var(--ink); color: var(--on-night); font-size: var(--lead); animation: pop var(--quick); }
 /* Chờ như dòng Nghỉ bên phải, để nhãn này không nháy sau mỗi cú bấm. */
-.doing.resting { background: var(--pale); animation: pop var(--quick) 0.3s backwards; }
-/* Vàng chảy đầy nhãn trong đúng quãng phải giữ. */
-.doing:has(.hold) { max-width: calc(100% - 28px); background: var(--pale); overflow: hidden; }
+.doing.resting { background: var(--paper); color: var(--ink); animation: pop var(--quick) 0.3s backwards; }
+/* Son chảy đầy nhãn trong đúng quãng phải giữ. */
+.doing:has(.hold) { max-width: 100%; overflow: hidden; }
 .doing span { position: relative; }
-.hold { position: absolute; inset: 0; background: var(--sun); transform-origin: left; animation: fill linear both; }
+.hold { position: absolute; inset: 0; background: var(--seal); transform-origin: left; animation: fill linear both; }
 @keyframes fill { from { scale: 0 1; } }
-.advice { bottom: 14px; right: 14px; width: fit-content; background: var(--pale); color: var(--ink); }
-@keyframes pop { from { opacity: 0; scale: 0.9; } }
-.notice { position: absolute; inset: auto 0 0; display: grid; gap: 12px; justify-items: start; padding: 16px 20px; line-height: 1.4; border-radius: var(--radius); background: var(--pale); color: var(--ink); animation: pop var(--quick); overflow-wrap: anywhere; }
-.stage:has(> .hand + .notice) { grid-template-rows: minmax(0, 1fr) auto; gap: 18px; }
-.hand + .notice { position: static; width: 100%; }
+.advice { bottom: 0; width: 100%; background: var(--paper); color: var(--ink); }
+@keyframes pop { from { opacity: 0; } }
+.notice { position: absolute; inset: auto 0 0; display: grid; gap: 12px; justify-items: start; padding: 16px 20px; line-height: 1.35; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); animation: pop var(--quick); overflow-wrap: anywhere; }
+.stage:has(> .poster + .notice) { grid-template-rows: minmax(0, 1fr) auto; gap: 16px; }
+.poster + .notice { position: static; width: 100%; }
+.poster:has(+ .notice) { width: auto; min-height: 0; }
 @container (height < 360px) {
-  .hand:has(+ .notice) { display: none; }
+  .poster:has(+ .notice) { display: none; }
 }
-.wait .stage circle { animation: wait 1.6s ease-in-out infinite alternate; }
-@keyframes wait { to { opacity: 0.3; } }
 
-.now { display: grid; gap: 6px; }
-.now p { max-width: 62ch; color: var(--on-deep-soft); text-wrap: pretty; }
-.active h1 { color: var(--sun); }
-.alert h1, .restart h1 { color: var(--alert); }
-:is(.alert, .restart) .now p { color: var(--on-deep); }
+/* Lúc chưa có hình camera: bàn tay mực trong vòng bút lông của logo. */
+.poster { position: relative; display: grid; place-items: center; width: min(100cqw, 100cqh); aspect-ratio: 1; }
+.poster .brush { position: absolute; inset: 0; width: 100%; height: 100%; }
+.poster .hand { width: 56%; }
+.wait .poster .hand { animation: wait 1.6s ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: 0.35; } }
 
-nav { display: flex; gap: 14px; }
-.command { display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 200px; min-height: 72px; background: var(--on-deep); color: var(--ink); font-size: var(--lead); }
-.command:hover { background: var(--paper); }
-.command.main { background: var(--sun); }
-.command.main:hover { background: var(--sun-lift); }
-.command.quiet, .strip button { background: none; border-color: var(--deep-line); color: var(--on-deep); }
-.command.quiet:hover, .strip button:hover { background: var(--deep-lift); border-color: var(--on-deep-soft); }
+.now { display: grid; gap: 4px; }
+.now h1 { text-wrap: balance; }
+.now p { max-width: 62ch; color: var(--ink-soft); text-wrap: pretty; }
+/* Con dấu son: đang điều khiển chuột thật. */
+.active h1::before { content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.32em; border-radius: 3px; background: var(--seal); vertical-align: 0.1em; }
+:is(.alert, .restart) h1 { justify-self: start; padding: 2px 14px 6px; border-radius: var(--radius); background: var(--ink); color: var(--paper); }
+:is(.alert, .restart) .now p { color: var(--ink); }
+
+nav { display: flex; gap: 12px; }
+.command { display: flex; align-items: baseline; align-content: center; flex-wrap: wrap; justify-content: center; column-gap: 12px; min-width: 200px; min-height: 64px; padding-block: 8px; border-color: var(--ink); font-size: var(--lead); }
+.command:hover { background: var(--wash); }
+.command.main { background: var(--seal); border-color: var(--seal); color: var(--paper); }
+.command.main:hover { background: var(--seal-lift); border-color: var(--seal-lift); }
+.command.quiet { border-color: var(--line); }
 kbd { font: inherit; font-size: var(--text); font-weight: 400; }
-.strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--on-deep-soft); line-height: 1.35; }
-.strip button { flex: none; }
+.strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--ink-soft); line-height: 1.25; }
+.strip p { flex: 1; }
+.strip button { flex: none; border-color: var(--line); color: var(--ink); }
+.strip button:hover { background: var(--wash); }
 
 /* Hình bàn tay: phần nền quanh nó lấy từ --around, nên đặt trên nền nào cũng tách ngón rõ. */
 .hand { display: block; aspect-ratio: 50 / 48; fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
 .hand.left { scale: -1 1; }
 .hand .halo { stroke: var(--around); stroke-width: 9.4; }
 .hand .crease { stroke: var(--around); stroke-width: 3; }
-.hand .idle { stroke: color-mix(in srgb, var(--ink) 38%, var(--around)); }
+.hand .idle { stroke: color-mix(in srgb, var(--ink) 34%, var(--around)); }
 .hand .sign { stroke-width: 3.4; }
 .hand .sign.for-scroll { stroke-width: 3; }
 .hand .sign.for-victory { stroke-width: 2.6; }
 .hand .palm { fill: var(--ink); stroke: none; }
-.hand circle { fill: var(--sun); stroke: none; }
-.hand .meet circle { stroke: var(--around); stroke-width: 1.6; }
-.stage .hand { --ink: var(--on-deep); }
+.hand circle { fill: var(--around); stroke: none; }
+.hand .tip { fill: var(--seal); stroke: var(--around); stroke-width: 1.2; }
+.own { stroke-width: 5; }
+.own .halo { stroke-width: 7; }
+.hand .arm { stroke-width: 6; }
+/* Ở đây bàn tay không ra lệnh gì, nên không đầu ngón nào được đóng dấu son. */
+.hand .at-rest circle { display: none; }
+.hand .at-rest .idle { stroke: var(--ink); }
+.hand .person { fill: color-mix(in srgb, var(--ink) 34%, var(--around)); stroke: none; }
 
-.tabs { display: flex; gap: 8px; margin-bottom: 8px; }
-.tabs button { padding: 0 12px; border-radius: 0; font-size: var(--lead); color: var(--ink-soft); }
+.tabs { display: flex; gap: 24px; margin-bottom: 4px; border-bottom: 2px solid var(--ink); }
+.tabs button { padding: 0; border: 0; border-radius: 0; font-size: var(--lead); color: var(--ink-soft); white-space: nowrap; }
 .tabs button:hover { color: var(--ink); }
-.tabs button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -4px var(--sun); }
+.tabs button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -6px var(--ink); }
 
-.guide { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; list-style: none; }
-.guide li { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 14px; padding: 1px 12px; border-radius: var(--radius); transition: background-color var(--quick); }
+.guide { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; margin: 0 -12px; }
+.guide li { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 14px; padding: 1px 12px; border-bottom: 1px solid var(--rule); }
+.guide li:last-child { border-bottom: 0; }
 .guide .hand { width: 58px; }
-.guide p { color: var(--ink-soft); line-height: 1.35; text-wrap: pretty; }
-.guide .lit { background: var(--sun); --around: var(--sun); }
-.guide .lit p { color: var(--ink); }
-.guide .lit circle { fill: var(--paper); }
+.guide p { color: var(--ink-soft); line-height: 1.2; text-wrap: pretty; }
+/* Dòng đang làm: đảo thành giấy trên mực. */
+.lit { --around: var(--ink); background: var(--ink); color: var(--paper); }
+.lit p { color: var(--on-night-soft); }
+.lit .hand { --ink: var(--paper); --seal: var(--live); }
 /* Bấm xong ngón còn đang mở ra thì tay thoáng như đang nghỉ: chờ một chút mới sáng, để dòng này không nháy sau mỗi cú bấm. */
-.guide .rest.lit { transition-delay: 0.3s; }
+.guide .rest.lit { animation: settle 0.3s step-end; }
+@keyframes settle { from { background: none; color: var(--ink); --around: var(--paper); } }
 
-.settings { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; padding: 4px 12px 0; }
-.row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 16px; min-height: 48px; }
+.settings { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; padding-top: 4px; }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 16px; min-height: 48px; }
 .row > p, .slider { grid-column: 1 / -1; }
+.row > p { color: var(--ink-soft); line-height: 1.25; }
 /* Camera xin một đằng có khi chạy một nẻo, nên ghi số thật ngay dưới nhãn. */
-.row small { display: block; font-size: 16px; line-height: 1.1; font-weight: 400; color: var(--ink-soft); }
-.row > p { color: var(--ink-soft); line-height: 1.35; }
-.row output { font-weight: 600; font-size: var(--lead); font-variant-numeric: tabular-nums; }
-.settings button, .notice button, select { background: var(--paper); border-color: var(--line); }
-.settings button:hover:not(:disabled), .notice button:hover, select:hover { border-color: var(--ink); }
+.row small { display: block; font-size: 17px; line-height: 1.1; font-weight: 400; color: var(--ink-soft); }
+.row output { font-weight: 700; font-size: var(--lead); font-variant-numeric: tabular-nums; }
+.settings button, .notice button, .signs button, select { background: var(--paper); border-color: var(--line); }
+:is(.settings, .notice, .signs) button:hover:not(:disabled), select:hover { border-color: var(--ink); background: var(--sheet); }
 .slider { display: flex; align-items: center; gap: 12px; }
 .slider button { flex: none; width: 56px; padding: 0; font-size: 32px; }
 input[type=range] { appearance: none; flex: 1; min-width: 0; height: var(--tap); margin: 0; background: none; cursor: pointer; border-radius: var(--radius); }
-input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(var(--ink) 0 0) 0 / calc(14px + (100% - 28px) * var(--fill)) no-repeat color-mix(in srgb, var(--ink) 22%, var(--pale)); }
-input[type=range]::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -9px; border-radius: 50%; background: var(--ink); }
-.segmented { display: flex; border: 2px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(var(--ink) 0 0) 0 / calc(8px + (100% - 16px) * var(--fill)) no-repeat var(--rule); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 32px; margin-top: -14px; border-radius: 3px; background: var(--ink); }
+.segmented { display: flex; border: 2px solid var(--line); border-radius: var(--radius); }
 .segmented input { position: absolute; opacity: 0; }
-.segmented span { display: grid; place-items: center; min-width: 72px; min-height: 44px; padding: 0 14px; border-radius: 11px; font-weight: 600; cursor: pointer; transition: background-color var(--quick); }
-.segmented label:hover span { background: var(--pale); }
+.segmented span { display: grid; place-items: center; min-width: 72px; min-height: 44px; padding: 0 14px; font-weight: 700; cursor: pointer; transition: background-color var(--quick); }
+.segmented label:hover span { background: var(--wash); }
 .segmented :checked + span, .segmented label:hover :checked + span { background: var(--ink); color: var(--paper); }
 
 /* Danh sách tự vẽ, vì danh sách của hệ thống có hàng quá thấp để bấm bằng tay. */
 select, ::picker(select) { appearance: base-select; }
-select { gap: 8px; padding-block: 2px; text-align: left; display: flex; align-items: center; justify-content: space-between; width: 220px; }
+select { gap: 8px; padding-block: 2px; text-align: left; display: flex; align-items: center; justify-content: space-between; width: 200px; }
+selectedcontent { flex: 1; min-width: 0; }
 selectedcontent, select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 select::picker-icon { flex: none; transition: rotate var(--quick); }
 select:open::picker-icon { rotate: 180deg; }
-::picker(select) { margin: 6px 0; padding: 6px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
-option { min-height: var(--tap); padding: 0 12px; border-radius: 9px; align-items: center; font-weight: 600; }
-option:hover, option:focus-visible { background: var(--pale); outline: none; }
+::picker(select) { margin: 6px 0; padding: 0; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
+option { min-height: var(--tap); padding: 0 14px; align-items: center; font-weight: 700; }
+option:hover, option:focus-visible { background: var(--wash); outline: none; }
 option:checked { background: var(--ink); color: var(--paper); }
+
+/* Cử chỉ riêng: danh sách, rồi chọn việc, rồi ghi mẫu. */
+.signs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.signs > p { color: var(--ink-soft); line-height: 1.25; text-wrap: pretty; }
+.signs li { display: grid; grid-template-columns: 52px 1fr auto auto; align-items: center; gap: 8px; min-height: 60px; padding: 4px 0; border-bottom: 1px solid var(--rule); }
+.signs li.lit { box-shadow: -12px 0 var(--ink), 12px 0 var(--ink); }
+.signs li .hand { width: 52px; }
+.signs li h2 { overflow-wrap: anywhere; }
+.signs li button { padding: 0 12px; color: var(--ink); }
+.signs .sure { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.signs li.lit .sure { background: var(--live); color: var(--ink); }
+.signs .add { align-self: flex-start; min-height: 56px; border-color: var(--ink); font-size: var(--lead); }
+.signs .segmented { justify-content: space-between; }
+.signs .segmented label { flex: 1; }
+.signs .segmented span { min-width: 0; padding: 0 4px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choices button { min-height: 60px; padding: 4px 10px; }
+.keys { grid-column: 1 / -1; }
+.foot { display: flex; gap: 10px; margin-top: auto; }
+.takes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.takes li { position: relative; display: grid; place-items: center; grid-template-columns: none; min-height: 88px; aspect-ratio: 1.2; padding: 0; border: 2px solid var(--rule); border-radius: var(--radius); overflow: hidden; font-size: var(--title); font-weight: 800; color: var(--ink-soft); }
+.takes .past { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.takes .now { border-color: var(--ink); color: var(--ink); }
+.takes span { position: relative; }
+.takes .hold { background: color-mix(in srgb, var(--seal) 45%, var(--paper)); }
+.signs .problem { padding: 10px 14px; border-left: 6px solid var(--ink); background: var(--sheet); color: var(--ink); }
+
+/* Ra đề: hình to, chữ to, vạch thời gian. Không vẽ khung xương, để người dùng làm tự nhiên chứ không chỉnh tay theo app. */
+.cue { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.cue .hand { flex: 1; min-height: 0; max-width: 100%; }
+.cue .time { position: relative; flex: none; width: 100%; height: 8px; background: var(--wash); overflow: hidden; }
 
 @media (min-height: 680px) {
   .guide li { grid-template-columns: 74px 1fr; }
   .guide .hand { width: 74px; }
   .settings { gap: 14px; padding-top: 12px; }
   .row { min-height: 56px; }
-  select { width: 240px; }
+  select { width: 220px; }
+  .signs { gap: 16px; padding-top: 16px; }
+  .signs li { min-height: 72px; }
 }
 @media (prefers-reduced-motion: reduce) { :not(.hold), ::before { animation: none !important; transition: none !important; } }

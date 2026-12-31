@@ -34,6 +34,12 @@ Bung cả bàn tay là chọn ứng dụng: `isBurst` từ engine `gesture`. Gi�
 Bung xong thì ngón chạm nhau trong `CLOSING_HAND_MS` kể từ lúc tay thôi xoè bị bỏ, vì lúc khép tay lại ngón hay quệt nhau; con trỏ vẫn đi.
 Phím nào thì engine `device` chọn, xem `device.md`.
 
+## Phím tắt người dùng tự gán
+
+Không đi qua `Intent`: `session.ts` phát thẳng lệnh `keys` khi `signs.ts` nhận ra mẫu. Việc có sẵn nằm ở `PRESETS` trong `shared/actions.ts`, mỗi việc một tổ hợp cho từng hệ điều hành; thiếu hệ nào thì hệ đó không hiện.
+Tên phím ở `shared/keys.ts`, mã của từng hệ điều hành ở `engines/device/keycodes.ts`. Chỉ âm lượng làm lại khi giữ (`repeats`).
+Ra phím xong thì trong 0,5 giây mở tay không tính là bung để chọn ứng dụng.
+
 ## Thêm một việc cho cử chỉ
 
 Thêm loại vào `Intent` trong `interaction.ts` rồi typecheck dẫn qua `session.ts` tới `engines/device/controller.ts` và từng hệ điều hành. Chỗ typecheck **không** báo:

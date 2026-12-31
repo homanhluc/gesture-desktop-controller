@@ -1,26 +1,31 @@
-/* Chung cho cửa sổ chính và lớp phủ. Vàng chỉ dành cho việc chính, thứ đang chọn và ngón đang chạm. */
+/* Chung cho cửa sổ chính và lớp phủ. Lấy từ logo: mực đen trên giấy trắng. Màu son như con dấu, chỉ đóng vào việc chính và ngón đang làm việc. */
 :root {
-  --deep: #0f4350;
-  --deep-lift: #1c5866;
-  --deep-line: #6f9aa4;
-  --on-deep: #f2f8f8;
-  --on-deep-soft: #b9d3d8;
-  --pale: #e6eff0;
   --paper: #fff;
-  --ink: #0c333d;
-  --ink-soft: #41616a;
-  --line: #6d8c94;
-  --sun: #ffcf40;
-  --sun-lift: #ffdd77;
-  --alert: #ffb8a8;
+  --sheet: #f4f4f1;
+  --wash: #e4e4df;
+  --rule: #cdcdc7;
+  --line: #83837d;
+  --ink: #1b1b1a;
+  --ink-soft: #55554f;
+  --seal: #c22a18;
+  --seal-lift: #a32010;
+
+  /* Trên nền mực: lớp phủ và hình camera. Son ở đây sáng hơn để vẫn nổi. */
+  --night: #1b1b1a;
+  --night-lift: #32322f;
+  --night-line: #8d8d86;
+  --on-night: #f6f6f2;
+  --on-night-soft: #c3c3bc;
+  --live: #ff5a3c;
+  --alert: #ffc46b;
 
   /* Đọc được từ cách một mét: không chữ nào nhỏ hơn 17 px. */
-  --text: 17px;
-  --lead: 20px;
-  --title: 36px;
+  --text: 18px;
+  --lead: 22px;
+  --title: 38px;
   --tap: 48px;
-  --radius: 14px;
+  --radius: 4px;
   --quick: 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
-  font: 400 var(--text) / 1.45 'Be Vietnam Pro', system-ui, sans-serif;
+  font: 400 var(--text) / 1.4 'Alegreya Sans', system-ui, sans-serif;
 }
-@media (min-height: 680px) { :root { --text: 18px; --lead: 22px; --title: 44px; } }
+@media (min-height: 680px) { :root { --text: 20px; --lead: 24px; --title: 48px; } }

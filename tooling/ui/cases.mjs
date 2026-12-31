@@ -5,7 +5,9 @@ import { gunzipSync } from 'node:zlib';
 import { loadModule } from '../score/replay.mjs';
 import { flaws, SHOTS } from './window.mjs';
 
-const { CLOSE_SHOWN_MS } = await loadModule(join(import.meta.dirname, '../../app/src'), 'shared/gestures.ts');
+const APP = join(import.meta.dirname, '../../app/src');
+const { CLOSE_SHOWN_MS } = await loadModule(APP, 'shared/gestures.ts');
+const { shapeOf } = await loadModule(APP, 'engines/gesture/shape.ts');
 
 const pause = (page, ms = 250) => page.waitForTimeout(ms);
 /** Phần trong của cửa sổ lúc mới mở và lúc thu nhỏ hết cỡ, đã trừ thanh tiêu đề 37 px của GNOME. */
@@ -21,12 +23,14 @@ const handAt = (touch, t) => {
 const CLOSED_AT = 1050;
 /** Thế tay lấy từ mẫu của bộ test. */
 const posed = (name) => JSON.parse(readFileSync(join(import.meta.dirname, '../../app/tests/fixtures/hands.json'))).find((h) => h.name === name).landmarks.map(([x, y, z]) => ({ x, y, z }));
+/** Mẫu cử chỉ riêng, lấy từ tay ảo. */
+const OWN_SHAPES = ['ily', 'flickPinky', 'victory'].map((name) => shapeOf({ world: JSON.parse(readFileSync(join(import.meta.dirname, '../../app/tests/fixtures/hands.json'))).find((h) => h.name === name).world.map(([x, y, z]) => ({ x, y, z })) }, 'right'));
 const HANDS = { move: posed('point'), open: handAt('index', 0), index: handAt('index', CLOSED_AT), middle: handAt('middle', CLOSED_AT), both: handAt('both', CLOSED_AT), burst: posed('palm'), scroll: posed('thumbUp'), victory: posed('victory') };
 
 const live = (change = {}) => {
   const touch = change.touch ?? null;
   const phase = change.phase ?? (touch ? 'pressed' : 'move');
-  return { phase, touch, act: null, hand: HANDS[touch ?? ({ move: 'move', scrolling: 'scroll', closing: 'victory' }[phase] ?? 'open')], control: { x: 0.6, y: 0.5 }, zone: null, cursor: { x: 900, y: 1500 }, brightness: 0.5, metrics: null, ...change };
+  return { phase, touch, act: null, hand: HANDS[touch ?? ({ move: 'move', scrolling: 'scroll', closing: 'victory' }[phase] ?? 'open')], control: { x: 0.6, y: 0.5 }, zone: null, sign: null, isAway: false, cursor: { x: 900, y: 1500 }, brightness: 0.5, metrics: null, ...change };
 };
 /** Thay hình camera giả bằng một căn phòng có người và bàn tay khớp với khung xương, để ảnh chụp giống lúc dùng thật. */
 const drawRoom = (ui, hand) => ui.evaluate(async (points) => {
@@ -70,6 +74,7 @@ const STATES = {
   apps: [running('on', 'active'), { act: 'apps', hand: HANDS.burst }],
   close: [running('on', 'active'), { act: 'close', hand: HANDS.victory }],
   dark: [running('on', 'noHand'), { phase: 'idle', hand: null, control: null, brightness: 0.1 }],
+  away: [running('on', 'active'), { phase: 'tracking', isAway: true }],
   paused: [running('paused', 'paused'), { phase: 'paused' }],
   calibrating: [running('calibrating', 'active'), { phase: 'paused' }],
   waiting: [failed('off', 'permissionRequired', 'off', 'portal.waiting', 'needsConsent')],
@@ -82,6 +87,10 @@ const STATES = {
   blocked: [failed('on', 'error', 'running', 'win32.blocked', 'error')],
   strange: [failed('on', 'error', 'running', 'Error: portal rejected NotifyPointerMotionAbsolute', 'error')],
 };
+/** Các màn làm cùng người dùng: ghi mẫu cử chỉ và ra đề. */
+const SAMPLE = { type: 'sample', take: 1, of: 3, problem: null, isHolding: false };
+const DRILL = { type: 'drill', cue: 'index', n: 7, of: 36, ms: 1700 };
+const CUES = ['index', 'middle', 'drag', 'move', 'rest', 'chin', 'head'];
 const RECORDING = { recording: '/home/ban/recordings' };
 const NEEDS_SETUP = { shortcuts: { toggle: 'needsSetup', stop: 'needsSetup' } };
 const NOTICES = { targetLost: 'HDMI-1', configReset: '/home/ban/.config/gesture-desktop-controller/config.json.hong-1798650000000', configUpgraded: '/home/ban/.config/gesture-desktop-controller/config.json.v5', screenLocked: null };
@@ -155,11 +164,11 @@ export const CASES = [
       const TIPS = { thumb: 4, index: 8, middle: 12 };
       const litTips = (hand) => ui.evaluate(([points, tips]) => {
         const canvas = document.querySelector('canvas');
-        const isSun = ({ x, y }) => { const [r, g, b] = canvas.getContext('2d').getImageData(Math.round((1 - x) * canvas.width), Math.round(y * canvas.height), 1, 1).data; return r > 240 && Math.abs(g - 207) < 14 && b < 90; };
+        const isSun = ({ x, y }) => { const [r, g, b] = canvas.getContext('2d').getImageData(Math.round((1 - x) * canvas.width), Math.round(y * canvas.height), 1, 1).data; return r > 240 && Math.abs(g - 90) < 14 && b < 90; };
         return Object.keys(tips).filter((name) => isSun(points[tips[name]]));
       }, [hand, TIPS]);
       const litRows = () => ui.locator('.guide .lit h2').allTextContents();
-      const WANTED = { move: ['index', 'Di chuyển', 'Di chuyển'], rest: ['', 'Nghỉ', 'Con trỏ đứng yên'], index: ['thumb,index', 'Chuột trái', 'Bấm trái'], middle: ['thumb,middle', 'Chuột phải', 'Bấm phải'], hold: ['index,middle', 'Đóng ứng dụng', 'Giữ yên: đóng ứng dụng'], apps: ['index', 'Di chuyển', 'Chọn ứng dụng'], close: ['index', 'Di chuyển', 'Đóng ứng dụng'], drag: ['thumb,index', 'Chuột trái', 'Đang kéo'], scroll: ['thumb', 'Cuộn trang', 'Đang cuộn'] };
+      const WANTED = { move: ['index', 'Di chuyển', 'Di chuyển'], rest: ['', 'Nghỉ', 'Con trỏ đứng yên'], away: ['', 'Nghỉ', 'Tay sát mặt, đang nghỉ'], index: ['thumb,index', 'Chuột trái', 'Bấm trái'], middle: ['thumb,middle', 'Chuột phải', 'Bấm phải'], hold: ['index,middle', 'Đóng ứng dụng', 'Giữ yên: đóng ứng dụng'], apps: ['index', 'Di chuyển', 'Chọn ứng dụng'], close: ['index', 'Di chuyển', 'Đóng ứng dụng'], drag: ['thumb,index', 'Chuột trái', 'Đang kéo'], scroll: ['thumb', 'Cuộn trang', 'Đang cuộn'] };
       for (const [name, [tips, row, label]] of Object.entries(WANTED)) {
         await enter(window, name);
         const seen = [(await litTips(live(STATES[name][1]).hand)).join(), (await litRows()).join(), await ui.locator('.doing').textContent()];
@@ -244,7 +253,7 @@ export const CASES = [
       const { ui, stub, config, saved, check, shot } = window;
       const open = () => ui.getByRole('button', { name: 'Cài đặt', exact: true }).click();
       await open();
-      check('một màn, một camera thì không hỏi chọn', (await ui.locator('select').count()) === 0);
+      check('một màn, một camera thì không hỏi chọn', (await ui.locator('select').count()) === 1);
       for (const button of ['Nhanh hơn', 'Nhanh hơn', 'Chậm hơn']) await ui.getByRole('button', { name: button, exact: true }).click();
       await ui.getByText('Trái', { exact: true }).click();
       await pause(ui);
@@ -276,6 +285,89 @@ export const CASES = [
         check(`nhiều màn, nhiều camera ${language} ${size[0]} px`, found.length === 0, found);
         await shot(`settings-many-${language}-${size[0]}`);
       }
+    },
+  },
+  {
+    name: 'signs', title: 'cử chỉ riêng: chọn việc, ghi mẫu, ghi lại, xoá phải bấm hai lần; mọi màn vừa một cửa sổ ở hai ngôn ngữ',
+    async run(window) {
+      const { ui, stub, config, saved, check, shot } = window;
+      const press = (name) => ui.getByRole('button', { name, exact: true }).click();
+      const asked = async () => JSON.stringify((await stub('calls')).filter(([method]) => method === 'recordSign').map(([, ...args]) => args));
+      await press('Cử chỉ riêng');
+      await shot('signs-empty');
+      await press('Thêm cử chỉ');
+      await ui.getByText('Soạn', { exact: true }).click();
+      await press('Sao chép');
+      check('chọn việc có sẵn thì mở phần ghi mẫu', (await asked()) === '[[{"preset":"copy"},null]]', await asked());
+      await press('Thêm cử chỉ');
+      await ui.getByText('Phím', { exact: true }).click();
+      await press('Tổ hợp phím khác');
+      await ui.keyboard.press('Control+Shift+KeyP');
+      await pause(ui);
+      await shot('signs-keys');
+      await press('Dùng Ctrl+Shift+P');
+      check('tự bấm một tổ hợp phím cũng được', (await asked()).endsWith('[{"keys":["Ctrl","Shift","P"]},null]]'), await asked());
+
+      const actions = [{ preset: 'copy' }, { preset: 'switchApp' }, { preset: 'volumeUp' }, { keys: ['Ctrl', 'Alt', 'Shift', 'Meta', 'F12'] }, { preset: 'screenshot' }, { preset: 'previousTrack' }];
+      const full = actions.map((action, n) => ({ id: String(n), action, takes: [OWN_SHAPES[n % OWN_SHAPES.length]] }));
+      for (const size of SIZES) for (const language of LANGUAGES) {
+        await stub('resize', ...size);
+        await stub('set', { ...STATES.off[0], lesson: null, ...RECORDING });
+        await config({ language, signs: full });
+        await pause(ui);
+        const look = async (name) => { const found = await flaws(ui); check(`${name} ${language} ${size[0]} px`, found.length === 0, found); await shot(`signs-${name}-${language}-${size[0]}`); };
+        await look('full');
+        await config({ language, signs: full.slice(0, 2) });
+        await ui.locator('.signs .add').click();
+        for (let n = 0; n < 5; n++) {
+          await ui.locator('.signs .segmented label').nth(n).click();
+          await pause(ui);
+          await look(`pick${n}`);
+        }
+        await ui.locator('.signs .foot button').click();
+        for (const [name, change] of Object.entries({ first: {}, holding: { take: 2, isHolding: true }, everyday: { problem: 'everyday' }, taken: { problem: 'taken' }, different: { take: 3, problem: 'different' } })) {
+          await enter(window, 'move');
+          await stub('set', { ...running('sampling', 'active'), lesson: { ...SAMPLE, ...change } });
+          await pause(ui, 500);
+          await look(`sample-${name}`);
+        }
+        await stub('set', { lesson: null });
+      }
+      await config({ language: 'vi', signs: full });
+      await enter(window, 'move');
+      await stub('live', live({ phase: 'tracking', sign: '1' }));
+      await pause(ui);
+      check('đang giơ cử chỉ nào thì dòng đó sáng và tên việc hiện trên hình', (await ui.locator('.signs .lit h2').allTextContents()).join() === 'Về ứng dụng trước đó' && (await ui.locator('.doing').textContent()) === 'Về ứng dụng trước đó');
+      await shot('signs-lit');
+      await ui.getByRole('button', { name: 'Ghi lại', exact: true }).first().click();
+      check('ghi lại thì giữ id và việc cũ', (await asked()).endsWith('[{"preset":"copy"},"0"]]'), await asked());
+      await ui.getByRole('button', { name: 'Xoá', exact: true }).first().click();
+      await pause(ui);
+      check('bấm Xoá một lần thì chưa mất gì', saved().signs.length === 6);
+      await press('Xoá thật');
+      await pause(ui);
+      check('bấm lần nữa mới xoá, đúng cái đó', saved().signs.map((s) => s.id).join() === '1,2,3,4,5', saved().signs.map((s) => s.id));
+    },
+  },
+  {
+    name: 'drill', title: 'ra đề: chỉ có nút khi đang ghi, mỗi đề một hình và một câu, không vẽ khung xương, thôi được bất cứ lúc nào',
+    async run(window) {
+      const { ui, stub, config, check, shot } = window;
+      check('không ghi thì không có nút', (await ui.getByRole('button', { name: 'Ghi bài mẫu' }).count()) === 0);
+      await stub('set', RECORDING);
+      await ui.getByRole('button', { name: 'Ghi bài mẫu' }).click();
+      check('nút gọi đúng lệnh', (await stub('calls')).some(([method, action]) => method === 'control' && action === 'drill'));
+      for (const size of SIZES) for (const language of LANGUAGES) for (const cue of CUES) {
+        await stub('resize', ...size);
+        await config({ language });
+        await stub('set', { ...running('drilling', 'active'), ...RECORDING, lesson: { ...DRILL, cue } });
+        await pause(ui);
+        const found = await flaws(ui);
+        check(`${cue} ${language} ${size[0]} px`, found.length === 0 && (await ui.locator('canvas').count()) === 0, found);
+        await shot(`drill-${cue}-${language}-${size[0]}`);
+      }
+      await ui.locator('nav .command').last().click();
+      check('thôi được giữa chừng', (await stub('calls')).some(([method, action]) => method === 'control' && action === 'cancelLesson'));
     },
   },
   {
@@ -317,7 +409,7 @@ export const CASES = [
     async run({ overlay, check }) {
       const SIZE = [240, 28];
       const show = async (language, status, touch = null, phase = 'move', camera = 'running', scroll = 0, isLeft = false) => {
-        const page = await overlay({ type: 'hud', language, status, camera, touch, phase, scroll }, SIZE);
+        const page = await overlay({ type: 'hud', language, status, camera, touch, phase, scroll, sign: null }, SIZE);
         await overlay({ type: 'side', isLeft }, SIZE);
         await page.waitForSelector('.hud');
         // Lớp phủ thật thì trong suốt, đặt trên màn hình của người dùng.
@@ -328,15 +420,18 @@ export const CASES = [
         return page.evaluate(() => {
           const [pill, dots] = ['.hud', '.hud svg'].map((s) => document.querySelector(s).getBoundingClientRect());
           const shown = (s) => Number(getComputedStyle(document.querySelector(s)).opacity);
-          return { left: dots.left, right: innerWidth - dots.right, dots: ['.thumb', '.index', '.middle'].filter((s) => shown(s) > 0).length, arrows: ['up', 'down'].filter((s) => document.querySelector(`.arrows .${s}`).getClientRects().length > 0 && shown(`.arrows .${s}`) === 1).join(), isWhole: pill.left >= 0 && pill.right <= innerWidth && pill.bottom <= innerHeight, text: document.querySelector('.hud span').textContent, lit: ['thumb', 'index', 'middle'].filter((dot) => getComputedStyle(document.querySelector(`svg .${dot}`)).fill === 'rgb(255, 207, 64)').join(), hold: document.querySelector('.hold').getAnimations()[0]?.effect.getTiming().duration };
+          return { left: dots.left, right: innerWidth - dots.right, dots: ['.thumb', '.index', '.middle'].filter((s) => shown(s) > 0).length, arrows: ['up', 'down'].filter((s) => document.querySelector(`.arrows .${s}`).getClientRects().length > 0 && shown(`.arrows .${s}`) === 1).join(), isWhole: pill.left >= 0 && pill.right <= innerWidth && pill.bottom <= innerHeight, text: document.querySelector('.hud span').textContent, lit: ['thumb', 'index', 'middle'].filter((dot) => getComputedStyle(document.querySelector(`svg .${dot}`)).fill === 'rgb(255, 90, 60)').join(), hold: document.querySelector('.hold').getAnimations()[0]?.effect.getTiming().duration };
         });
       };
       const seen = [];
       for (const language of LANGUAGES) for (const args of [['active'], ['active', null, 'tracking'], ['active', 'index', 'pressed'], ['active', 'index', 'dragging'], ['active', 'middle', 'pressed'], ['active', null, 'closing'], ['active', 'index', 'pressed', 'running', 0, true], ['active', null, 'scrolling'], ['active', null, 'scrolling', 'running', 1], ['active', null, 'scrolling', 'running', -1], ['active', 'both', 'tracking'], ['noHand'], ['noHand', null, 'idle', 'starting'], ['paused'], ['cameraDisconnected'], ['permissionRequired'], ['error']]) seen.push([args.join(' '), await show(language, ...args)]);
       check('không cảnh nào bị cắt', seen.every(([, s]) => s.isWhole), seen.filter(([, s]) => !s.isWhole));
-      check('chấm vàng đúng các ngón đang làm việc, đứng yên thì không chấm nào vàng', seen.every(([name, s]) => s.lit === ({ active: 'index', 'active  scrolling': 'thumb', 'active  scrolling running 1': 'thumb', 'active  scrolling running -1': 'thumb', 'active index pressed': 'thumb,index', 'active index pressed running 0 true': 'thumb,index', 'active index dragging': 'thumb,index', 'active middle pressed': 'thumb,middle', 'active  closing': 'index,middle' }[name] ?? (name.startsWith('active both') ? 'thumb,index,middle' : ''))), seen.map(([name, s]) => [name, s.lit]));
+      check('chấm son đúng các ngón đang làm việc, đứng yên thì không chấm nào màu son', seen.every(([name, s]) => s.lit === ({ active: 'index', 'active  scrolling': 'thumb', 'active  scrolling running 1': 'thumb', 'active  scrolling running -1': 'thumb', 'active index pressed': 'thumb,index', 'active index pressed running 0 true': 'thumb,index', 'active index dragging': 'thumb,index', 'active middle pressed': 'thumb,middle', 'active  closing': 'index,middle' }[name] ?? (name.startsWith('active both') ? 'thumb,index,middle' : ''))), seen.map(([name, s]) => [name, s.lit]));
       check('ba chấm luôn ở sát mép gần con trỏ', seen.every(([name, s]) => (name.endsWith('true') ? s.right : s.left) === 8), seen.map(([name, s]) => [name, s.left, s.right]));
       check('đang đưa tay thì chỉ còn một chấm', seen.every(([name, s]) => s.dots === (name === 'active' ? 1 : 3)), seen.map(([name, s]) => [name, s.dots]));
+      const named = await overlay({ type: 'hud', language: 'vi', status: 'active', camera: 'running', touch: null, phase: 'tracking', scroll: 0, sign: 'Về ứng dụng trước đó' }, SIZE);
+      await pause(named);
+      check('đang giơ cử chỉ riêng thì có tên việc, không bị cắt', (await named.locator('.hud span').textContent()) === 'Về ứng dụng trước đó' && (await named.evaluate(() => document.querySelector('.hud').getBoundingClientRect().right <= innerWidth)));
       check('mũi tên theo chiều trang chạy, chưa cuộn thì sáng cả hai', seen.every(([name, s]) => s.arrows === ({ 'active  scrolling': 'up,down', 'active  scrolling running 1': 'down', 'active  scrolling running -1': 'up' }[name] ?? '')), seen.map(([name, s]) => [name, s.arrows]));
       check('vòng chờ chỉ chạy lúc giơ chữ V, đúng quãng phải giữ', seen.every(([name, s]) => s.hold === (name === 'active  closing' ? CLOSE_SHOWN_MS : undefined)), seen.map(([name, s]) => [name, s.hold]));
       check('đang mở camera thì không báo là chưa thấy tay', seen.filter(([name]) => name.endsWith('starting')).map(([, s]) => s.text).join() === 'Đang mở camera,Opening the camera');

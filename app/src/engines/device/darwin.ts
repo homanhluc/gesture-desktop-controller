@@ -1,6 +1,8 @@
 import koffi from 'koffi';
 import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
+import type { Key } from '../../shared/keys';
+import { codesOf } from './keycodes';
 import { InputError, type InputAdapter } from './types';
 
 const HID_TAP = 0;
@@ -10,10 +12,15 @@ const BUTTONS: Record<Button, number> = { left: 0, right: 1 };
 /** kCGScrollEventUnitPixel: cuộn theo điểm ảnh thì mượt, không nhảy từng dòng. */
 const SCROLL_PIXELS = 0;
 const PIXELS_PER_NOTCH = 40;
-/** Ctrl + mũi tên lên là phím tắt mặc định của Mission Control. Phím mũi tên thật luôn kèm cờ Fn, thiếu nó macOS không nhận phím tắt. */
-const MISSION_CONTROL = { modifier: { code: 0x3b, flag: 0x40000 }, key: { code: 0x7e, flag: 0x800000 } };
-/** Cmd+Q: thoát hẳn ứng dụng, vì trên macOS đóng cửa sổ thì ứng dụng vẫn chạy. */
-const QUIT = { modifier: { code: 0x37, flag: 0x100000 }, key: { code: 0x0c, flag: 0 } };
+/** Cờ của phím bổ trợ. macOS đọc cờ kèm theo từng sự kiện chứ không tự nhớ phím nào đang giữ. */
+const FLAGS: Readonly<Record<Key, number>> = { Shift: 0x20000, Ctrl: 0x40000, Alt: 0x80000, Meta: 0x100000 };
+/** Phím mũi tên và phím F thật luôn kèm cờ Fn, thiếu nó macOS không nhận phím tắt. */
+const FN = 0x800000;
+const WITH_FN = /^(F\d+|Left|Up|Right|Down|Home|End|PageUp|PageDown|Delete)$/;
+/** Phím tắt mặc định của Mission Control. */
+const MISSION_CONTROL: readonly Key[] = ['Ctrl', 'Up'];
+/** Thoát hẳn ứng dụng, vì trên macOS đóng cửa sổ thì ứng dụng vẫn chạy. */
+const QUIT: readonly Key[] = ['Meta', 'Q'];
 
 function load() {
   const services = koffi.load('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices');
@@ -54,16 +61,23 @@ export function createDarwinAdapter(): InputAdapter {
     post(event);
   };
 
-  const shortcut = ({ modifier, key: { code, flag } }: typeof QUIT) => {
-    try {
-      key(modifier.code, true, modifier.flag);
-      key(code, true, modifier.flag | flag);
-    } finally {
+  /** Nhấn lần lượt rồi nhả ngược lại; lỗi ở cú nào thì mọi phím vẫn được nhả. */
+  const chord = (keys: readonly Key[]) => {
+    const codes = codesOf(keys, ({ mac }) => mac);
+    /** Cờ khi `n` phím đầu đang giữ, kèm cờ riêng của phím thứ `at`. */
+    const flagsOf = (n: number, at: number) => keys.slice(0, n).reduce((sum, k) => sum | (FLAGS[k] ?? 0), WITH_FN.test(keys[at]!) ? FN : 0);
+    const release = (n: number): void => {
+      if (n < 0) return;
       try {
-        key(code, false, modifier.flag | flag);
+        key(codes[n]!, false, flagsOf(n, n));
       } finally {
-        key(modifier.code, false, 0);
+        release(n - 1);
       }
+    };
+    try {
+      codes.forEach((code, n) => key(code, true, flagsOf(n + 1, n)));
+    } finally {
+      release(codes.length - 1);
     }
   };
 
@@ -93,7 +107,8 @@ export function createDarwinAdapter(): InputAdapter {
       remainder = pixels - whole;
       if (whole !== 0) post(lib().wheel(null, SCROLL_PIXELS, 1, whole, 0, 0));
     },
-    openApps: () => shortcut(MISSION_CONTROL),
-    closeApp: () => shortcut(QUIT),
+    openApps: () => chord(MISSION_CONTROL),
+    closeApp: () => chord(QUIT),
+    keys: chord,
   };
 }

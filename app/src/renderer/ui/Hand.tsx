@@ -1,5 +1,7 @@
+import { jointsOf, type HandShape } from '../../engines/gesture';
 import type { Point } from '../../shared/geometry';
 import type { Touch } from '../../shared/gestures';
+import type { Cue } from '../../shared/lesson';
 import { useApp } from './store';
 
 /** Thế tay của từng việc: ngón trỏ thẳng để dẫn con trỏ, hai kiểu chạm, giơ ngón cái để cuộn, bung cả bàn tay để chọn ứng dụng, giơ chữ V để đóng ứng dụng, và nắm hờ để nghỉ. */
@@ -59,7 +61,7 @@ const ThumbOut = () => (
     {FOLDED.map((d, i) => <g key={d}><path className="halo" d={d} /><path className={i < 2 ? 'idle' : undefined} d={d} /></g>)}
     <path className="crease" d="M10.6 23.2C14.6 26.6 18.6 28.6 23 30.6C26.8 32.4 28.8 34.6 29.8 37.8" />
     <path className="palm" d="M3.6 27.6C1.4 23.8 6.4 19.6 9.8 22.4C13.6 26 17.8 28.4 22.4 30.4C26.4 32.2 28.2 34.6 29.2 37.8L21.6 42.2C13.8 39.4 7.6 34 3.6 27.6Z" />
-    <circle cx="6.8" cy="25" r="2" />
+    <circle className="tip" cx="6.8" cy="25" r="2.4" />
   </>
 );
 
@@ -67,7 +69,7 @@ function Fingers({ pose }: { pose: Exclude<Pose, 'scroll'> }) {
   const { hand, meet, free } = POSES[pose];
   // Áp út và út chỉ có việc khi bung cả bàn tay.
   const side = pose === 'burst' ? undefined : 'idle';
-  const dot = (place: string, r: number) => <circle key={place} cx={at(place).x} cy={at(place).y} r={r} />;
+  const dot = (place: string, r: number) => <circle key={place} className="tip" cx={at(place).x} cy={at(place).y} r={r} />;
   return (
     <>
       <FingerShape joints={hand.pinky} className={side} />
@@ -76,8 +78,8 @@ function Fingers({ pose }: { pose: Exclude<Pose, 'scroll'> }) {
       <FingerShape joints={hand.middle} />
       <path className="palm" d={PALM} />
       <FingerShape joints={hand.thumb} />
-      {free.map((finger) => dot(hand[finger][3], 1.9))}
-      {meet && <g className="meet">{dot(meet, 4)}</g>}
+      {free.map((finger) => dot(hand[finger][3], 2.4))}
+      {meet && dot(meet, 4)}
     </>
   );
 }
@@ -89,6 +91,50 @@ export function Hand({ pose }: { pose: Pose }) {
     <svg className={`hand ${config.hand}`} viewBox="0 0 50 48" aria-hidden="true">
       {sign && <path className={`sign for-${pose}`} d={sign.path} />}
       <g transform={sign?.place || undefined}>{pose === 'scroll' ? <ThumbOut /> : <Fingers pose={pose} />}</g>
+    </svg>
+  );
+}
+
+/** Chống cằm và gãi đầu: người bán thân mờ, cẳng tay đậm, và bàn tay lấy từ hình có sẵn thu nhỏ đặt vào chỗ chạm. */
+const PERSON = 'M29 7C35.6 7 39.4 12 39 18.4C38.6 25 34.8 30.4 29.6 30.4C24.2 30.4 20.2 25 19.8 18.4C19.4 12 22.6 7 29 7ZM14 48C15 39.4 20.4 36 29.4 36C38.6 36 44 39.4 46 48Z';
+const ON_HEAD = {
+  chin: { arm: 'M11 48L18.6 38', pose: 'rest', place: 'translate(13.6 23.4) rotate(18 10 10) scale(0.38)' },
+  head: { arm: 'M4 47L5.6 24.5', pose: 'burst', place: 'translate(1 5.4) rotate(24 10 10) scale(0.42)' },
+} as const;
+const DRAG_ARROW = 'M20 44.5H46M40.5 39.5L46 44.5L40.5 49.5';
+
+/** Hình của một đề: phần lớn là thế tay đã có trong hướng dẫn. */
+export function CueHand({ cue }: { cue: Cue }) {
+  const { state: { config } } = useApp();
+  if (cue !== 'chin' && cue !== 'head' && cue !== 'drag') return <Hand pose={cue} />;
+  return (
+    <svg className={`hand ${config.hand}`} viewBox={cue === 'drag' ? '0 0 50 52' : '0 0 50 48'} aria-hidden="true">
+      {cue === 'drag'
+        ? <><Fingers pose="index" /><path className="halo" d={DRAG_ARROW} /><path className="sign" d={DRAG_ARROW} /></>
+        : <><path className="person" d={PERSON} /><path className="halo" d={ON_HEAD[cue].arm} /><path className="arm" d={ON_HEAD[cue].arm} /><g className="at-rest" transform={ON_HEAD[cue].place}><Fingers pose={ON_HEAD[cue].pose} /></g></>}
+    </svg>
+  );
+}
+
+const CHAINS = [[17, 18, 19, 20], [13, 14, 15, 16], [9, 10, 11, 12], [5, 6, 7, 8], [1, 2, 3, 4]];
+const PALM_RING = [0, 1, 5, 9, 13, 17];
+/** Bàn tay chiếm chừng này của khung 50 × 48, chừa chỗ cho bề dày ngón. */
+const ROOM = { width: 41, height: 39 };
+
+/** Vẽ lại đúng thế tay người dùng đã giơ lúc ghi mẫu. Ngón xa camera vẽ trước. */
+export function OwnHand({ take }: { take: HandShape }) {
+  const { state: { config } } = useApp();
+  const joints = jointsOf(take).map((p) => ({ ...p, x: -p.x }));
+  const [xs, ys] = [joints.map((p) => p.x), joints.map((p) => p.y)];
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const size = Math.min(ROOM.width / (right - left), ROOM.height / (bottom - top));
+  const line = (chain: readonly number[]) => `M${chain.map((i) => `${(25 + (joints[i]!.x - (left + right) / 2) * size).toFixed(1)} ${(24 + (joints[i]!.y - (top + bottom) / 2) * size).toFixed(1)}`).join('L')}`;
+  const depth = (chain: readonly number[]) => chain.reduce((sum, i) => sum + joints[i]!.z, 0);
+  return (
+    <svg className={`hand own ${config.hand}`} viewBox="0 0 50 48" aria-hidden="true">
+      <path className="palm" d={`${line(PALM_RING)}Z`} />
+      <path className="knuckles" d={`${line(PALM_RING)}Z`} />
+      {CHAINS.toSorted((a, b) => depth(b) - depth(a)).map((chain) => <g key={chain[0]}><path className="halo" d={line(chain.slice(1))} /><path d={line(chain)} /></g>)}
     </svg>
   );
 }

@@ -87,7 +87,7 @@ describe('[E1] mở camera', () => {
     const asked: MediaTrackConstraints[] = [];
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async ({ video }: { video: MediaTrackConstraints }) => { asked.push(video); return { getVideoTracks: () => ['hình'] }; } } });
     for (const quality of QUALITIES) await openCamera(null, quality);
-    expect(asked.map(({ width, frameRate }) => [width, frameRate])).toEqual([[{ ideal: 1280 }, { ideal: 30 }], [{ ideal: 1920 }, { ideal: 30 }], [{ ideal: 1920 }, { ideal: 60 }]]);
+    expect(asked.map(({ width, frameRate }) => [width, frameRate])).toEqual([[{ ideal: 1280 }, { ideal: 30 }], [{ ideal: 1280 }, { ideal: 60 }], [{ ideal: 1920 }, { ideal: 30 }], [{ ideal: 1920 }, { ideal: 60 }]]);
   });
 
   it('camera đã chọn bị rút thì dùng tạm camera mặc định; bận thì báo bận chứ không đổi camera', async () => {

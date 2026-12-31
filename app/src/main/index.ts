@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { app, powerMonitor, screen, systemPreferences } from 'electron';
 import { createInput, FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
 import { layoutSignature, targetOf, type Display } from '../engines/pointer';
+import { actionName } from '../shared/actions';
 import type { Config, ShortcutName } from '../shared/config';
 import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode } from '../shared/ipc';
 import { packHand } from '../shared/recording';
@@ -16,6 +17,7 @@ import { MetricsWindow } from './metrics';
 import { readPlatform } from './platform';
 import { openRecorder, RECORD_FLAG } from './recorder';
 import { FLAGS, Shortcuts } from './shortcuts';
+import { bindSigns } from './signs';
 import { loadConfig, saveConfig } from './store';
 import { createTray } from './tray';
 import { EngineWindow, Overlays, UiWindow } from './windows';
@@ -44,6 +46,7 @@ function main(): void {
   const heldCameraFile = join(data, 'camera-held');
   const loaded = loadConfig(configFile);
   let config = loaded.config;
+  let signs = bindSigns(config.signs, platform.os);
   let displays: readonly Display[] = [];
   let notices: readonly Notice[] = [];
   let noticeId = 0;
@@ -58,11 +61,12 @@ function main(): void {
   let recordedMode: ControlMode = 'off';
   // Wayland không cho đọc con trỏ thật, nên ở đó dùng chỗ app vừa đưa nó tới.
   const overlays = new Overlays(() => (platform.session === 'wayland' && input.lastSent ? screen.screenToDipPoint(input.lastSent) : screen.getCursorScreenPoint()));
-  const ui = new UiWindow();
+  // Đóng cửa sổ giữa chừng thì không còn ai đọc lời hướng dẫn: thôi ghi mẫu và thôi ra đề.
+  const ui = new UiWindow(() => controller.cancelLesson());
 
   const buildState = (): AppState => ({
     config, mode: controller.mode, status: controller.status, camera: controller.camera, input: input.state, displays: [...displays],
-    targetId: target()?.id ?? null, shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null,
+    targetId: target()?.id ?? null, shortcuts: shortcuts.status, platform, notices: [...notices], recording: recorder?.folder ?? null, lesson: controller.lesson,
   });
   const refresh = () => {
     const state = buildState();
@@ -81,8 +85,9 @@ function main(): void {
 
   const target = () => targetOf(displays, config.displayId);
   const updateHud = () => {
-    const isHidden = !config.showHud || controller.mode === 'off' || controller.mode === 'calibrating';
-    overlays.showHud(isHidden ? null : { type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null, scroll: lastLive?.scroll ?? 0 });
+    const isHidden = !config.showHud || (controller.mode !== 'on' && controller.mode !== 'paused');
+    const sign = config.signs.find((s) => s.id === lastLive?.sign);
+    overlays.showHud(isHidden ? null : { type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null, scroll: lastLive?.scroll ?? 0, sign: sign ? actionName(sign.action, config.language, platform.os) : null });
   };
 
   const input: InputController = createInput({
@@ -97,7 +102,7 @@ function main(): void {
   });
 
   const controller: Controller = new Controller({
-    input, metrics, config: () => config, saveConfig: (next) => applyConfig(next), displays: () => displays, now: () => performance.now(),
+    input, metrics, config: () => config, saveConfig: (next) => applyConfig(next), displays: () => displays, signs: () => signs, now: () => performance.now(),
     pointer: () => (process.platform === 'linux' ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : null),
     out: {
       engine: (command) => engine.send(command),
@@ -109,9 +114,10 @@ function main(): void {
       },
       frame: (frame, live, commands, latencyMs) => recorder?.write({
         type: 'frame', t: Math.round(frame.t * 10) / 10, aspect: frame.aspect, inferenceMs: Math.round(frame.inferenceMs * 10) / 10, latencyMs, brightness: frame.brightness,
-        hands: frame.hands.map(packHand), phase: live.phase, touch: live.touch, cursor: live.cursor, commands,
+        hands: frame.hands.map(packHand), ...(frame.head !== undefined && { head: frame.head }), phase: live.phase, touch: live.touch, cursor: live.cursor, commands,
       }),
       calibration: (view) => overlays.showCalibration(view && { type: 'calibration', language: config.language, ...view }, target()),
+      cue: ({ cue, ms }, t) => recorder?.write({ type: 'cue', cue, t: Math.round(t * 10) / 10, ms }),
       log: (message) => log.write('info', message),
     },
   });
@@ -122,6 +128,7 @@ function main(): void {
   function applyConfig(next: Config): void {
     const before = config;
     config = next;
+    signs = bindSigns(config.signs, platform.os);
     recorder?.write({ type: 'config', config });
     saveConfig(configFile, next);
     controller.configChanged(before, next);
@@ -141,14 +148,24 @@ function main(): void {
     if (isTargetLost) notify('targetLost', config.displayId);
   };
 
+  /** macOS chỉ mở camera sau khi người dùng cho phép. */
+  const mayUseCamera = async () => {
+    if (platform.os !== 'darwin' || (await systemPreferences.askForMediaAccess('camera'))) return true;
+    controller.onEngine({ type: 'camera', status: 'denied', label: null, width: 0, height: 0, fps: 0, detail: null });
+    return false;
+  };
+
   const handlers: Handlers = {
     getState: async () => buildState(),
     control: async (action) => {
       switch (action) {
         case 'start':
         case 'calibrate':
-          if (platform.os === 'darwin' && !(await systemPreferences.askForMediaAccess('camera'))) return controller.onEngine({ type: 'camera', status: 'denied', label: null, width: 0, height: 0, fps: 0, detail: null });
+        case 'drill':
+          if (!(await mayUseCamera())) return;
           if (action === 'calibrate') return controller.calibrate();
+          // Đề ra mà không ghi lại thì chỉ mất công người dùng.
+          if (action === 'drill') return recorder ? controller.drill() : undefined;
           // Chưa có quyền Accessibility thì macOS tự mở hộp thoại dẫn tới đúng chỗ cấp quyền.
           if (platform.os === 'darwin') systemPreferences.isTrustedAccessibilityClient(true);
           return controller.start();
@@ -156,6 +173,7 @@ function main(): void {
         case 'pause': return controller.pause();
         case 'resume': return controller.resume();
         case 'cancelCalibration': return controller.cancelCalibration();
+        case 'cancelLesson': return controller.cancelLesson();
       }
     },
     saveConfig: async (raw) => {
@@ -176,6 +194,7 @@ function main(): void {
     },
     dismissNotice: async (id) => { notices = notices.filter((n) => n.id !== id); refresh(); },
     markProblem: async () => { recorder?.write({ type: 'mark' }); },
+    recordSign: async (action, id) => { if (await mayUseCamera()) controller.recordSign(action, id); },
   };
 
   recorder?.write({ type: 'start', version: platform.version, platform, config, displays: readDisplays(platform.os) });

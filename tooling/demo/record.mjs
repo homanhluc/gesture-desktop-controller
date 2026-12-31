@@ -41,8 +41,10 @@ const TO_GIF = `
 import glob, sys
 from PIL import Image
 frames = [Image.open(f).convert('RGB').resize((900, 563), Image.LANCZOS) for f in sorted(glob.glob(sys.argv[1] + '/*.png'))]
-palette = Image.new('RGB', (900, 563 * 6))
+palette = Image.new('RGB', (900, 563 * 6 + 200))
 for i in range(6): palette.paste(frames[i * (len(frames) - 1) // 5], (0, 563 * i))
+# Son chỉ có ở vài chấm nhỏ nên bảng màu tự chọn sẽ bỏ mất: thêm hẳn hai dải màu của tokens.css.
+for i, red in enumerate(['#c22a18', '#ff5a3c']): palette.paste(red, (0, 563 * 6 + 100 * i, 900, 563 * 6 + 100 * (i + 1)))
 palette = palette.quantize(255, method=Image.Quantize.MEDIANCUT)
 frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
 frames[0].save(sys.argv[2], save_all=True, append_images=frames[1:], duration=80, loop=0, optimize=False)

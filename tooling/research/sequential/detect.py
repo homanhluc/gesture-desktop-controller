@@ -1,12 +1,13 @@
 """So luật chạm hiện tại với các cách ra quyết định theo xác suất, trên bản ghi tay thật: từng khung hình, hai khung hình liền, CUSUM, và HMM hai trạng thái.
 Nhãn suy từ hình học, nhìn cả trước lẫn sau, không nhìn engine. Chấm chéo: hệ số và ngưỡng chỉ chọn trên bản ghi khác với bản đang chấm."""
-import json, math, os
+import json, math, os, sys
 import numpy as np
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../.cache/sequential/frames.json')
 T, S, G0, G1, R0, R1, SPREAD, FLAT, CX, CY, READY, NEW, ON, BAD, BEND, PX, PY = range(17)
 FOLDS, BREAK_MS, CAP = 5, 200, 8.0
 NEAR_BEFORE, NEAR_AFTER = 150, 100  # báo trong khoảng này quanh cú chạm thì tính là của cú chạm đó
+WORTH = 5                           # hơn luật ít nhất chừng này điểm phần trăm mới đáng đổi
 EARLY_MS = 100                      # nhả sớm hơn lúc ngón thật sự mở chừng này là làm rơi thứ đang giữ
 
 
@@ -119,12 +120,12 @@ def pick(levels, cost, target):
     return min(ok) if ok else max(levels)
 
 
-def load():
+def load(path=CACHE):
     segs = []
-    for d in json.load(open(CACHE)):
+    for d in json.load(open(path)):
         x = np.array(d['rows'], float)
         for part in np.split(x, np.flatnonzero((np.diff(x[:, T]) > BREAK_MS) | (np.diff(x[:, T]) <= 0)) + 1):
-            if len(part) > 8: segs.append({'name': d['name'], 'x': part, 't': part[:, T], 'c': contacts(part), 'f': features(part)})
+            if len(part) > 8: segs.append({'name': d['name'], 'x': part, 't': part[:, T], 'c': contacts(part), 'f': features(part), 'cues': d['cues']})
     return segs
 
 
@@ -196,4 +197,40 @@ def main():
         both = ~np.isnan(base) & ~np.isnan(d); boot('trễ, ms trung bình', base[both], d[both], groups[both], np.mean)
 
 
-if __name__ == '__main__': main()
+def on_cues():
+    """Luật và hồi quy hai khung hình liền, chấm trên đề app đã ra. Học và chọn ngưỡng chỉ trên bản ghi dùng thường, nên đề là dữ liệu chưa từng thấy."""
+    train, test = load(), load(os.path.join(os.path.dirname(CACHE), 'cues.json'))
+    if not any(s['cues'] for s in test): return print('Chưa có bài mẫu nào trong bản ghi.')
+    for s in train:
+        s['y'] = np.zeros(len(s['t']))
+        for a, b, sure in s['c']: s['y'][a:b + 1] = 1 if sure else np.nan
+    X, y = np.vstack([s['f'] for s in train]), np.concatenate([s['y'] for s in train]); ok = ~np.isnan(y); llr = fit(X[ok], y[ok])
+    def by_model(s, level): l = llr(s['f']); return fires(evidence('hai khung', l, level), l, level)
+    by_rule = lambda s: np.flatnonzero(s['x'][:, NEW])
+    wrong = lambda run: sum(judge(list(run(s)), s)[2] for s in train)
+    level = pick(np.linspace(-1, 7.9, 24), lambda l: wrong(lambda s: by_model(s, l)), wrong(by_rule))
+    # Mỗi đề: trong khoảng của nó có mấy cú chạm. Đề chạm thì đúng một là bắt được, đề nghỉ thì có cú nào là nhầm.
+    def tally(run):
+        hits, false = [], 0
+        for d in cues_by_drill(test):
+            for c in d['cues']:
+                n = sum(int(((s['t'][run(s)] >= c['from']) & (s['t'][run(s)] <= c['to'])).sum()) for s in d['segs'])
+                if c['isTouch']: hits.append(n == 1); false += max(0, n - 1)
+                else: false += n
+        return np.array(hits, float), false
+    (rule, rule_false), (model, model_false) = tally(by_rule), tally(lambda s: by_model(s, level))
+    gain = 100 * (model.mean() - rule.mean())
+    print(f'{len(rule)} đề chạm. Luật: đúng {100 * rule.mean():.1f}%, {rule_false} cú thừa hoặc nhầm. Hồi quy: đúng {100 * model.mean():.1f}%, {model_false} cú thừa hoặc nhầm.')
+    diffs = [100 * (model[i].mean() - rule[i].mean()) for i in np.random.default_rng(0).integers(0, len(rule), (2000, len(rule)))]
+    print(f'Hơn {gain:+.1f} điểm, khoảng 95% {np.percentile(diffs, 2.5):+.1f} tới {np.percentile(diffs, 97.5):+.1f}.')
+    print('Đáng đổi sang hồi quy.' if gain >= WORTH and model_false <= rule_false and np.percentile(diffs, 2.5) > 0 else f'Giữ luật: chưa hơn rõ {WORTH} điểm mà không nhầm thêm.')
+
+
+def cues_by_drill(segs):
+    """Một lượt ra đề có thể bị cắt thành nhiều đoạn do mất tay; các đoạn đó dùng chung một danh sách đề."""
+    out = {}
+    for s in segs: out.setdefault(id(s['cues']), {'cues': s['cues'], 'segs': []})['segs'].append(s)
+    return out.values()
+
+
+if __name__ == '__main__': on_cues() if '--cues' in sys.argv else main()

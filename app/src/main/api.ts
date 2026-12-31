@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
+import { actionSchema } from '../shared/actions';
 import { configSchema } from '../shared/config';
 import { CONTROL_ACTIONS, type API_METHODS, type AppApi, type EngineMessage } from '../shared/ipc';
 
@@ -13,6 +14,7 @@ const ARGUMENTS: Record<Method, z.ZodType<unknown[]>> = {
   // Cấu hình sai không phải lỗi gọi hàm: saveConfig tự kiểm tra và trả về từng chỗ sai.
   saveConfig: z.tuple([z.unknown()]),
   dismissNotice: z.tuple([z.number().int()]),
+  recordSign: z.tuple([actionSchema, z.string().max(60).nullable()]),
 };
 
 export function parseConfig(input: unknown) {

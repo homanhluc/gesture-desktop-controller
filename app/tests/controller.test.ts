@@ -9,7 +9,10 @@ import { defaultConfig, type Config, type Range } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
 import type { CalibrationView, EngineCommand } from '../src/shared/ipc';
 import { layout, LAYOUTS } from './displays';
+import { shape } from './player';
 import { CLOSE_HOLD_MS } from '../src/shared/gestures';
+import type { Cue } from '../src/shared/lesson';
+import { bindSigns } from '../src/main/signs';
 
 const REAL = LAYOUTS['bố cục máy thật']!;
 const ASPECT = 16 / 9;
@@ -47,6 +50,7 @@ class Rig {
   readonly sent: string[] = [];
   readonly guarded: string[][] = [];
   readonly engine: EngineCommand[] = [];
+  readonly cues: [Cue, number][] = [];
   calibration: CalibrationView | null = null;
   config: Config = defaultConfig();
   displays: readonly Display[] = REAL;
@@ -67,13 +71,14 @@ class Rig {
       scroll: (notches) => { this.sent.push(`cuộn ${notches}`); },
       openApps: () => { this.sent.push('apps'); },
       closeApp: () => { this.sent.push('đóng ứng dụng'); },
+      keys: (keys) => { this.sent.push(keys.join('+')); },
     };
     this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {});
     this.controller = new Controller({
-      input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (next) => this.apply(next), displays: () => this.displays, pointer: () => null, now: () => Date.now(),
+      input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (next) => this.apply(next), displays: () => this.displays, signs: () => bindSigns(this.config.signs, 'linux'), pointer: () => null, now: () => Date.now(),
       out: {
         engine: (c) => { this.engine.push(c); }, stateChanged: () => {}, live: () => {}, frame: () => {},
-        calibration: (v) => { this.calibration = v; }, log: () => {},
+        calibration: (v) => { this.calibration = v; }, cue: (call, t) => { this.cues.push([call.cue, t]); }, log: () => {},
       },
     });
   }
@@ -102,6 +107,11 @@ class Rig {
       this.feed([handAt(pose, { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k })]);
     }
     [this.pose, this.at] = [pose, to];
+    return this;
+  }
+  /** Giữ một thế tay lấy từ bộ mẫu. */
+  raw(hand: HandSample, ms: number) {
+    for (let i = 0; i * FRAME_MS < ms; i++) this.feed([hand]);
     return this;
   }
   hold(ms: number) { return this.show(this.pose, ms); }
@@ -411,5 +421,74 @@ describe('[D3] hiệu chỉnh qua toàn bộ luồng', () => {
     calibrating(rig);
     rig.controller.toggle();
     expect([rig.controller.mode, rig.calibration]).toEqual(['on', null]);
+  });
+});
+
+describe('[F3] ghi mẫu cử chỉ', () => {
+  const COPY = { preset: 'copy' } as const;
+  const show3 = (rig: Rig) => { for (let n = 0; n < 3; n++) rig.raw(shape('ily'), 1600).lose(500); return rig; };
+
+  it('đủ ba lần thì tự lưu, về chế độ cũ, và dùng được ngay', async () => {
+    const rig = await new Rig().on();
+    rig.sent.length = 0;
+    rig.controller.recordSign(COPY, null);
+    expect(rig.controller.lesson).toMatchObject({ type: 'sample', take: 1, of: 3 });
+    show3(rig);
+    expect(rig.buttons).toEqual([]);
+    expect(rig.controller).toMatchObject({ mode: 'on', lesson: null });
+    expect(rig.config.signs).toHaveLength(1);
+    expect(rig.config.signs[0]).toMatchObject({ action: COPY });
+    expect(rig.config.signs[0]!.takes).toHaveLength(3);
+    rig.show('open', 800).raw(shape('ily'), 900);
+    expect(rig.buttons).toEqual(['Ctrl+C']);
+  });
+
+  it('ghi lại thì thay mẫu cũ chứ không thêm; đủ sáu cái thì không nhận nữa', async () => {
+    const rig = await new Rig().on();
+    rig.controller.recordSign(COPY, null);
+    const { id } = show3(rig).config.signs[0]!;
+    rig.controller.recordSign({ preset: 'paste' }, id);
+    expect(show3(rig).config.signs).toMatchObject([{ id, action: { preset: 'paste' } }]);
+    rig.change({ signs: Array.from({ length: 6 }, (_, n) => ({ ...rig.config.signs[0]!, id: String(n) })) });
+    rig.controller.recordSign(COPY, null);
+    expect(rig.controller.mode).toBe('on');
+  });
+
+  it('đang tắt mà ghi mẫu thì chỉ mở camera; huỷ thì tắt lại và không lưu gì', () => {
+    const rig = new Rig();
+    rig.controller.recordSign(COPY, null);
+    rig.camera('running');
+    rig.raw(shape('ily'), 1600);
+    expect(rig.controller.mode).toBe('sampling');
+    rig.controller.cancelLesson();
+    expect(rig.controller).toMatchObject({ mode: 'off', lesson: null });
+    expect(rig.engine.at(-1)).toEqual({ type: 'stop' });
+    expect(rig.config.signs).toEqual([]);
+    expect(rig.sent).toEqual([]);
+  });
+});
+
+describe('[F4] ra đề để ghi dữ liệu có nhãn', () => {
+  it('ra từng đề theo giờ, không gửi lệnh nào, xong thì về chế độ cũ', async () => {
+    const rig = await new Rig().on();
+    rig.sent.length = 0;
+    rig.controller.drill();
+    expect(rig.controller.lesson).toMatchObject({ type: 'drill', n: 0 });
+    for (let n = 0; n < 60 && rig.controller.lesson; n++) rig.show('index', 200).show('open', 1400);
+    expect(rig.sent).toEqual([]);
+    expect(rig.cues).toHaveLength(36);
+    expect(rig.cues.map(([cue]) => cue).filter((cue) => cue === 'middle')).toHaveLength(9);
+    expect(rig.cues.map(([, t]) => t)).toEqual(rig.cues.map(([, t]) => t).toSorted((a, b) => a - b));
+    expect(rig.controller).toMatchObject({ mode: 'on', lesson: null });
+  });
+
+  it('camera hỏng hay bấm dừng thì thôi ra đề', async () => {
+    const rig = await new Rig().on();
+    rig.controller.drill();
+    rig.camera('denied');
+    expect(rig.controller.lesson).toBeNull();
+    rig.controller.drill();
+    await rig.controller.stop();
+    expect(rig.controller).toMatchObject({ mode: 'off', lesson: null });
   });
 });

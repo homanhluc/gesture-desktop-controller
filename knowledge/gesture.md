@@ -18,6 +18,20 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 - **Chữ V** (`VICTORY`): trỏ và giữa thẳng, tách rõ, hai ngón kia gập. Hai ngón khép hờ là đang chỉ, nên ngưỡng tách mới là chỗ quyết định. Số đo ở `decisions.md`.
 - **Nghỉ** (`FIST`): nắm lại hoặc buông thõng thì mọi cú chạm bị bỏ.
 
+## Tay đang làm việc khác
+
+`presence.ts` chạy trước mọi thứ: tay chống cằm, gãi đầu thì `session.ts` đưa cho engine một khung hình không có tay, nên thứ đang giữ được nhả như lúc mất tay. Nó cần khung mặt (`head`) từ engine `vision`.
+
+- Mặt mới thấy mà nằm đúng chỗ bàn tay thì không tin, vì model hay tưởng nắm tay gần camera là một khuôn mặt. Hệ quả: bật app lúc **đang** chống cằm thì chưa nhận ra, tới khi tay rời mặt một lần.
+- Nằm nghiêng hay quay ngang thì có thể không thấy mặt: khi đó app cư xử như chưa có phần này.
+- Điều khiển với tay ngay sát mặt thì bị chặn. Đó là chủ ý: thà sót còn hơn nhầm.
+
+## Cử chỉ riêng của người dùng
+
+`shape.ts` đổi bàn tay thành dãy số không phụ thuộc chỗ đứng và cỡ tay, `signs.ts` so nó với mẫu và lo phần ghi mẫu. Việc của chuột luôn được ưu tiên: đang chạm, giơ chữ V, chìa ngón cái hay bung tay thì không xét.
+Thêm hay đổi một cử chỉ có sẵn thì thêm thế đó vào `POSES` trong `tooling/virtual-hand/everyday.mjs` rồi chạy lại nó, không thì người dùng ghi được một mẫu trùng với cử chỉ mới.
+Đổi ngưỡng thì chạy `node tooling/research/signs/measure.mjs`.
+
 ## Chạm mà bị bỏ
 
 `isAccidental` là các ngón ở cạnh nhau vì tay đang nắm, buông, nằm ngang hay lật cổ tay. Bị bỏ một lần thì phải mở ngón ra mới được tính lại.

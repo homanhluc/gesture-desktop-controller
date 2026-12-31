@@ -1,6 +1,7 @@
 import koffi from 'koffi';
 import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
+import { codesOf } from './keycodes';
 import { InputError, type InputAdapter } from './types';
 
 const BUTTONS: Record<Button, number> = { left: 1, right: 3 };
@@ -124,5 +125,6 @@ export function createX11Adapter(): InputAdapter {
     },
     openApps: () => chord(SUPER_KEYSYM),
     closeApp: () => chord(...CLOSE_KEYSYMS),
+    keys: (keys) => chord(...codesOf(keys, (code) => code.keysym)),
   };
 }

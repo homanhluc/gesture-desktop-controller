@@ -9,11 +9,11 @@ type Text = readonly [key: string, params?: Record<string, string>];
 export interface Situation { title: Text; hint: Text; kind: 'calm' | 'wait' | 'alert' | 'restart' }
 
 /** Chỉ hỏi những gì cần, để bài kiểm lời văn dựng được mọi tổ hợp. */
-export type Facts = Pick<AppState, 'mode' | 'status' | 'displays' | 'targetId'> & { camera: Pick<AppState['camera'], 'status' | 'detail'>; input: Pick<AppState['input'], 'status' | 'reason' | 'missingDisplays'> };
+export type Facts = Pick<AppState, 'mode' | 'status' | 'displays' | 'targetId' | 'lesson'> & { camera: Pick<AppState['camera'], 'status' | 'detail'>; input: Pick<AppState['input'], 'status' | 'reason' | 'missingDisplays'> };
 
 const say = (kind: Situation['kind'], title: string, ...[key, params]: Text): Situation => ({ kind, title: [title], hint: [key, params] });
 
-export function situationOf({ mode, status, camera, input, displays, targetId }: Facts): Situation {
+export function situationOf({ mode, status, camera, input, displays, targetId, lesson }: Facts): Situation {
   if (input.reason === 'portal.waiting') return say('wait', 'title.waiting', input.reason);
   // Lỗi lạ thì `reason` là nguyên văn của hệ điều hành, chưa có lời dịch.
   if (input.reason) {
@@ -24,6 +24,8 @@ export function situationOf({ mode, status, camera, input, displays, targetId }:
   if (mode === 'calibrating') return say('calm', 'title.calibrating', 'hint.calibrating');
   if (camera.status === 'starting') return say('wait', 'title.starting', 'camera.starting');
   if (camera.status !== 'off' && camera.status !== 'running') return say(camera.status === 'denied' ? 'restart' : 'alert', `status.${status}`, `camera.${camera.status}`);
+  if (mode === 'sampling') return say('calm', 'title.sampling', 'hint.sampling');
+  if (lesson?.type === 'drill') return say('calm', `cue.${lesson.cue}`, lesson.n === 0 ? 'hint.drillStart' : `cue.${lesson.cue}.how`);
   if (mode !== 'off' && targetId && input.missingDisplays.includes(targetId)) return say('restart', 'status.permissionRequired', 'portal.partial', { name: displays.find((d) => d.id === targetId)?.name ?? targetId });
   return say('calm', `status.${status}`, `hint.${status}`);
 }

@@ -2,6 +2,7 @@ import type { Display } from '../pointer';
 import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
 import type { InputState } from '../../shared/ipc';
+import type { Key } from '../../shared/keys';
 
 /** Lỗi có mã để giao diện dịch thành hướng dẫn cho người dùng. */
 export class InputError extends Error {
@@ -26,6 +27,8 @@ export interface InputAdapter {
   openApps(): void;
   /** Đóng ứng dụng đang dùng: Alt+F4, còn trên macOS là Cmd+Q. */
   closeApp(): void;
+  /** Bấm rồi nhả ngay một tổ hợp phím. */
+  keys(keys: readonly Key[]): void;
   /** Màn hình hiện tại không điều khiển được vì người dùng chưa cho phép. */
   missingDisplays?(): string[];
   updateDisplays?(displays: readonly Display[]): void;

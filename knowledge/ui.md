@@ -8,7 +8,8 @@ Màu, cỡ chữ, bo góc dùng chung ở `ui/tokens.css`. Lời văn ở `app/s
 | `situation.ts` | trạng thái app ra hai câu: đang có chuyện gì, phải làm gì tiếp. Thêm trạng thái hay mã lỗi thì sửa ở đây |
 | `Stage.tsx` | hình camera và bàn tay sống; không chạy thì là hình thế tay; thông báo |
 | `Hand.tsx` | hình minh hoạ, vẽ từ toạ độ khớp ngón nên đổi thế tay chỉ là đổi vài con số |
-| `Guide.tsx`, `Settings.tsx` | hai trang bên phải |
+| `Guide.tsx`, `Signs.tsx`, `Settings.tsx` | ba trang bên phải: cách dùng, cử chỉ riêng, cài đặt |
+| `Brush.tsx` | vòng bút lông của logo, hiện khi camera chưa chạy |
 
 ## Thoải mái, áp vào giao diện
 
@@ -22,20 +23,31 @@ Người dùng bấm bằng con trỏ điều khiển bằng tay, có khi đang 
 - Ngưỡng nhận diện không đưa ra giao diện. Người dùng không biết kéo nó về đâu; nhận sai thì sửa engine.
 - Hỏng mà app không tự thử lại thì có một nút Bật lại, thay cho việc bắt tắt rồi bật.
 
+## Bản sắc
+
+Lấy từ logo: mực đen trên giấy trắng, một dấu son. Góc gần vuông, kẻ bằng nét mảnh, không thẻ bo tròn, không bóng đổ. Thứ đang chọn hay đang diễn ra thì đảo thành giấy trên mực.
+Son (`--seal`, trên nền mực là `--live`) chỉ dành cho nút chính, ngón đang làm việc và vạch đang chờ. Lỗi thì **không** dùng son, để đỏ không mang hai nghĩa: tiêu đề đảo màu mực, lớp phủ dùng `--alert`.
+Người dùng đã chê bản xanh ngọc và vàng là "trông AI quá".
+
 ## Hình
 
-Ba chấm là ba đầu ngón có nghĩa: trên hình camera, trên hình minh hoạ, trên dấu cạnh con trỏ. Ngón nào đang làm việc thì các chấm đó nhập lại và sáng vàng.
+Ba chấm là ba đầu ngón có nghĩa: trên hình camera, trên hình minh hoạ, trên dấu cạnh con trỏ. Ngón nào đang làm việc thì các chấm đó nhập lại và lên màu son.
 Người dùng nhìn vào đây để biết app đã nhận thế tay chưa, nên ba mức phải khác nhau rõ: chấm rỗng là chưa thấy tay, chấm trắng là thấy tay mà con trỏ đứng yên
-(`phase` là `tracking`), chấm trỏ màu vàng nhích lên là đang dẫn con trỏ (`move`). Trong cửa sổ app thì có thêm nhãn chữ trên hình camera.
-Vàng chỉ dành cho việc chính, thứ đang chọn và ngón đang làm việc; dùng vào chỗ khác là mất nghĩa.
-Nửa trái xanh đậm vừa để hình camera nổi mà không chói; nửa phải sáng, vì chữ đậm trên nền sáng dễ đọc từ xa hơn, và phòng phải đủ sáng thì camera mới thấy tay.
+(`phase` là `tracking`), chấm trỏ màu son nhích lên là đang dẫn con trỏ (`move`). Trong cửa sổ app thì có thêm nhãn chữ trên hình camera.
+Hình camera là đen trắng, để ngón màu son nổi lên và mắt nhìn tay chứ không nhìn căn phòng.
+Nền sáng vì chữ đậm trên nền sáng dễ đọc từ xa hơn, và phòng phải đủ sáng thì camera mới thấy tay. Màn hiệu chỉnh phủ cả màn hình nên dùng nền mực cho khỏi chói.
 Dấu trạng thái đi cạnh con trỏ (`besidePointer` trong `main/windows.ts`), không còn thanh nào trên đầu màn hình. Đang đưa tay thì chỉ còn một chấm nhỏ, vì mắt đang nhìn thứ sắp bấm;
-bấm, kéo, cuộn, chụm thì nền và ba chấm hiện ngay, xong thì nán lại 0,22 giây để cú bấm nhanh vẫn kịp thấy. Chữ (14 px, ngoại lệ của mức 17 px) chỉ hiện khi sắp đóng ứng dụng,
+bấm, kéo, cuộn, chụm thì nền và ba chấm hiện ngay, xong thì nán lại 0,22 giây để cú bấm nhanh vẫn kịp thấy. Chữ (16 px, ngoại lệ của mức 17 px) chỉ hiện khi sắp đóng ứng dụng, đang giơ cử chỉ riêng,
 đang mở camera hoặc có lỗi. Sát mép màn thì dấu lật sang bên kia con trỏ. Cài đặt `showHud` ẩn hẳn nó.
 
-Giơ chữ V để đóng ứng dụng thì phải giữ, nên trong lúc chờ có vạch trên hình camera và vòng quanh ba chấm đầy dần. Lúc cuộn thì chấm ngón cái sáng vàng, có mũi tên theo chiều trang chạy.
+Giơ chữ V để đóng ứng dụng thì phải giữ, nên trong lúc chờ có vạch trên hình camera và vòng quanh ba chấm đầy dần. Lúc cuộn thì chấm ngón cái lên màu son, có mũi tên theo chiều trang chạy.
 Hình cuộn (`ThumbOut` trong `Hand.tsx`) vẽ theo ảnh tay thật của người dùng: bốn ngón gập, ngón cái dày ở gốc, thuôn dần và chỉ chéo ra ngoài, hai mũi tên cong quanh đầu ngón.
 Người dùng đã chê hai bản: ngón dựng đứng với mũi tên thẳng, và ngón cái là một nét đều như cái que.
+
+## Cử chỉ riêng và ra đề
+
+Chọn việc trước, rồi giơ mẫu ba lần. Tổ hợp phím lạ thì phải gõ bàn phím một lần, đó là ngoại lệ duy nhất của luật không bắt gõ phím. Hình trong danh sách vẽ lại từ chính mẫu đã giơ (`OwnHand`). Xoá phải bấm hai lần, vì một cú chạm nhầm không nên làm mất mẫu.
+Ra đề (Ghi bài mẫu) chỉ có khi app đang ghi toạ độ tay. Lúc đó **không** vẽ khung xương: thấy app nhận gì là người ta chỉnh tay theo app, và nhãn mất giá trị. Đề đổi theo giờ (`main/drill.ts`), không chờ app nhận ra.
 
 ## Chỗ dễ vấp
 

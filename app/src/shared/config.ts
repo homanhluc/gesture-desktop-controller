@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { actionSchema } from './actions';
 import type { Point } from './geometry';
 
 /** Tăng khi hình dạng file cài đặt đổi; file cũ hơn được nâng cấp lúc mở app. */
@@ -9,7 +10,7 @@ export const SPEED = { min: 0.5, max: 2, step: 0.1 } as const;
 export const SHORTCUTS = { toggle: 'Ctrl+Alt+G', stop: 'Ctrl+Alt+X' } as const;
 export type ShortcutName = keyof typeof SHORTCUTS;
 /** Hình camera nét và dày tới đâu. Càng cao thì đầu ngón càng ít rung và ở xa càng dễ thấy tay, đổi lại máy làm việc nhiều hơn. */
-export const QUALITIES = ['low', 'medium', 'high'] as const;
+export const QUALITIES = ['low', 'fast', 'medium', 'high'] as const;
 export type Quality = (typeof QUALITIES)[number];
 export type Button = 'left' | 'right';
 
@@ -36,6 +37,13 @@ const range = z.object({
 }).refine(isUsableRange, 'range.unusable');
 export type Range = z.infer<typeof range>;
 
+/** Số trong một mẫu thế tay: 20 khớp và hai hướng của lòng bàn tay, mỗi thứ ba toạ độ. */
+export const SHAPE_LENGTH = 66;
+/** Nhiều hơn thì các thế dễ lẫn nhau, và danh sách không còn vừa một màn. */
+export const MAX_SIGNS = 6;
+/** Cử chỉ người dùng tự đặt: vài lần giơ mẫu và việc phải làm. */
+const signSchema = z.object({ id: z.string().min(1).max(60), action: actionSchema, takes: z.array(z.array(z.number().min(-10).max(10)).length(SHAPE_LENGTH)).min(1).max(5) });
+
 /** Chỉ giữ những gì mỗi người mỗi khác. Thứ gì đo được một mức hợp cho mọi người thì là hằng số trong engine, không thành cài đặt. */
 export const configSchema = z.object({
   version: z.literal(CONFIG_VERSION),
@@ -51,6 +59,7 @@ export const configSchema = z.object({
   showHud: z.boolean().default(true),
   /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
   range: range.nullable().default(null),
+  signs: z.array(signSchema).max(MAX_SIGNS).default([]),
 });
 export type Config = z.infer<typeof configSchema>;
 

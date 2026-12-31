@@ -1,10 +1,13 @@
 import type { InputController } from '../engines/device';
-import type { HandSample } from '../engines/gesture';
+import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../engines/gesture';
 import { calibrationStep, initialCursor, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
-import { initialSession, stepSession, type Command, type SessionResult, type SessionState } from '../engines/session';
-import type { Config, Range } from '../shared/config';
-import type { Point } from '../shared/geometry';
+import { initialSession, stepSession, type BoundSign, type Command, type SessionResult, type SessionState } from '../engines/session';
+import type { Action } from '../shared/actions';
+import { MAX_SIGNS, type Config, type Range } from '../shared/config';
+import type { Point, Rect } from '../shared/geometry';
 import type { AppStatus, CalibrationView, CameraState, ControlMode, EngineCommand, EngineFrame, EngineMessage, Live } from '../shared/ipc';
+import type { Cue, Lesson } from '../shared/lesson';
+import { cueAt, makeRound, type CueCall } from './drill';
 import { MetricsWindow } from './metrics';
 
 /** Không có khung hình mới lâu hơn mức này thì tự phát khung trống để phiên nhả mọi thao tác. */
@@ -19,6 +22,7 @@ export interface Outputs {
   live(live: Live): void;
   frame(frame: EngineFrame, live: Live, commands: readonly Command[], latencyMs: number): void;
   calibration(view: CalibrationView | null): void;
+  cue(call: CueCall, t: number): void;
   log(message: string): void;
 }
 export interface ControllerDeps {
@@ -27,11 +31,18 @@ export interface ControllerDeps {
   config: () => Config;
   saveConfig: (config: Config) => void;
   displays: () => readonly Display[];
+  signs: () => readonly BoundSign[];
   /** Vị trí con trỏ lúc bắt đầu, khi nền tảng không cho đọc liên tục. */
   pointer: () => Point | null;
   now: () => number;
   out: Outputs;
 }
+
+/** Việc làm cùng người dùng mà không gửi lệnh nào: ghi mẫu cử chỉ, hoặc ra đề. */
+type Task = { returnTo: ControlMode } & (
+  | { type: 'sample'; action: Action; id: string | null; state: Sampling }
+  | { type: 'drill'; round: readonly Cue[]; startedAt: number | null; call: CueCall }
+);
 
 /** Trung tâm điều phối: nhận khung hình từ engine, chạy phiên điều khiển, gửi lệnh ra hệ điều hành. */
 export class Controller {
@@ -40,6 +51,7 @@ export class Controller {
   private last: { t: number; at: number; aspect: number } | null = null;
   private view: SessionResult['view'] | null = null;
   private calibration: { state: CalibrationState; returnTo: ControlMode; doneAt: number | null } | null = null;
+  private task: Task | null = null;
   /** Tăng mỗi lần dừng, để lần bật đang chờ người dùng đồng ý không tự chạy sau khi đã bấm dừng. */
   private stops = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -55,7 +67,14 @@ export class Controller {
     if (this.modeNow === 'off') return 'ready';
     if (this.camera.status === 'lost' || this.camera.status === 'missing' || this.camera.status === 'busy') return 'cameraDisconnected';
     if (this.modeNow === 'paused') return 'paused';
-    return this.view?.control ? 'active' : 'noHand';
+    return this.view?.control || this.view?.isAway ? 'active' : 'noHand';
+  }
+
+  get lesson(): Lesson | null {
+    if (this.task?.type === 'drill') return { type: 'drill', ...this.task.call };
+    if (this.task?.type !== 'sample') return null;
+    const { takes, problem, hold } = this.task.state;
+    return { type: 'sample', take: takes.length + 1, of: SAMPLE_TAKES, problem, isHolding: hold !== null };
   }
 
   async start(): Promise<void> {
@@ -63,6 +82,7 @@ export class Controller {
     if (this.modeNow === 'on' && this.deps.input.isReady) return;
     // Bấm phím bật tắt lúc đang đo là thôi đo; bật thẳng thì lớp phủ hiệu chỉnh nằm lại che kín màn hình.
     if (this.modeNow === 'calibrating') return this.closeCalibration();
+    if (this.task) return this.closeTask();
     if (this.modeNow === 'paused') return this.resume();
     const { stops } = this;
     const isReady = await this.deps.input.start(this.deps.displays());
@@ -90,6 +110,7 @@ export class Controller {
     this.stops++;
     this.release();
     this.closeCalibration();
+    this.task = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.deps.out.engine({ type: 'stop' });
@@ -100,10 +121,36 @@ export class Controller {
     await this.deps.input.stop();
   }
 
+  /** Ghi mẫu cho một cử chỉ mới, hoặc ghi lại cử chỉ `id`. */
+  recordSign(action: Action, id: string | null): void {
+    const { signs } = this.deps.config();
+    if (!signs.some((s) => s.id === id) && signs.length >= MAX_SIGNS) return;
+    this.begin({ type: 'sample', action, id, state: startSampling(), returnTo: this.modeToReturn });
+  }
+
+  /** Ra đề từng việc để ghi dữ liệu có nhãn. */
+  drill(): void {
+    const round = makeRound(Math.random);
+    this.begin({ type: 'drill', round, startedAt: null, call: cueAt(round, 0)!, returnTo: this.modeToReturn });
+  }
+
+  cancelLesson(): void { this.closeTask(); }
+
+  private get modeToReturn(): ControlMode { return this.task?.returnTo ?? this.calibration?.returnTo ?? this.modeNow; }
+
+  private begin(task: Task): void {
+    this.release();
+    this.closeCalibration();
+    this.task = task;
+    this.enter(task.type === 'sample' ? 'sampling' : 'drilling');
+    this.deps.out.stateChanged();
+  }
+
   /** Đo tầm tay thoải mái. Bấm lại lúc đang đo thì đo từ đầu. */
   calibrate(): void {
     this.release();
-    this.calibration = { state: startCalibration(), returnTo: this.calibration?.returnTo ?? this.modeNow, doneAt: null };
+    this.calibration = { state: startCalibration(), returnTo: this.modeToReturn, doneAt: null };
+    this.task = null;
     this.enter('calibrating');
     this.showCalibration();
   }
@@ -122,6 +169,7 @@ export class Controller {
         this.deps.out.log(`camera: ${state.status}${state.detail ? ` (${state.detail})` : ''}`);
         if (state.status !== 'running') this.release();
         if (CAMERA_FAILED.has(state.status) && this.modeNow === 'calibrating') this.closeCalibration();
+        if (CAMERA_FAILED.has(state.status)) this.closeTask();
         return this.deps.out.stateChanged();
       }
     }
@@ -183,6 +231,7 @@ export class Controller {
 
   private watchdog(): void {
     if (this.calibration?.doneAt && this.deps.now() - this.calibration.doneAt > CALIBRATION_DONE_MS) this.closeCalibration();
+    this.stepDrill();
     if (!this.last || this.deps.now() - this.last.at < STALL_MS || this.modeNow === 'off') return;
     this.step([], this.elapsed(), this.last.aspect);
     this.emitLive(null);
@@ -196,23 +245,24 @@ export class Controller {
       this.session = { ...this.session, gesture: initialSession().gesture };
     }
     this.last = { t: frame.t, at: this.deps.now(), aspect: frame.aspect };
-    const { commands, times, deviceMs } = this.step(frame.hands, frame.t, frame.aspect);
+    const { commands, times, deviceMs } = this.step(frame.hands, frame.t, frame.aspect, frame.head);
     const latency = Date.now() - frame.arrivedAt;
     this.deps.metrics.add(frame.t, latency, { vision: frame.inferenceMs, ...times, device: deviceMs });
     this.deps.out.frame(frame, this.emitLive(frame), commands, latency);
   }
 
-  private step(hands: readonly HandSample[], t: number, aspect: number): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
+  private step(hands: readonly HandSample[], t: number, aspect: number, head?: Rect | null): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
     const { now } = this.deps;
-    const result = stepSession(this.followMouse(), hands, t, { config: this.deps.config(), displays: this.deps.displays(), aspect, isPaused: this.modeNow !== 'on', now });
-    const wasActive = this.view?.control != null;
+    const result = stepSession(this.followMouse(), hands, t, { config: this.deps.config(), displays: this.deps.displays(), aspect, isPaused: this.modeNow !== 'on', signs: this.deps.signs(), head, now });
+    const statusBefore = this.status;
     this.session = result.state;
     this.view = result.view;
     const sentAt = now();
     if (this.modeNow === 'on') this.deps.input.execute(result.commands);
     const deviceMs = now() - sentAt;
     if (this.modeNow === 'calibrating') this.stepCalibration(t);
-    if (wasActive !== (result.view.control != null)) this.deps.out.stateChanged();
+    if (this.task?.type === 'sample') this.stepSample(this.task, hands, t);
+    if (statusBefore !== this.status) this.deps.out.stateChanged();
     return { commands: result.commands, times: result.times, deviceMs };
   }
 
@@ -220,6 +270,54 @@ export class Controller {
   private followMouse(): SessionState {
     const actual = this.view?.control ? null : this.deps.input.position();
     return actual ? { ...this.session, cursor: { ...this.session.cursor, position: actual } } : this.session;
+  }
+
+  private stepSample(task: Extract<Task, { type: 'sample' }>, hands: readonly HandSample[], t: number): void {
+    const { hand, tracking, lastSeen } = this.session.gesture;
+    const sample = hand && tracking === 'ready' && lastSeen === t ? hands.find((h) => h.side === hand.side) : undefined;
+    const config = this.deps.config();
+    const others = this.deps.signs().filter((s) => s.id !== task.id);
+    const state = stepSampling(task.state, sample && hand ? { shape: shapeOf(sample, config.hand), center: hand.center, palm: hand.palm } : null, others, t);
+    const before = JSON.stringify(this.lesson);
+    this.task = { ...task, state };
+    if (state.takes.length >= SAMPLE_TAKES) return this.saveSign(task, state);
+    if (JSON.stringify(this.lesson) !== before) this.deps.out.stateChanged();
+  }
+
+  private saveSign({ id, action }: Extract<Task, { type: 'sample' }>, { takes }: Sampling): void {
+    const config = this.deps.config();
+    const sign = { id: id ?? crypto.randomUUID(), action, takes: takes.map((take) => take.map((v) => Math.round(v * 1e3) / 1e3)) };
+    const isKnown = config.signs.some((s) => s.id === id);
+    this.closeTask();
+    this.deps.saveConfig({ ...config, signs: isKnown ? config.signs.map((s) => (s.id === id ? sign : s)) : [...config.signs, sign] });
+    this.deps.out.log(`đã ghi cử chỉ riêng: ${JSON.stringify(action)}`);
+  }
+
+  /** Đếm giờ từ khung hình đầu tiên, vì mở camera mất vài giây. */
+  private stepDrill(): void {
+    if (this.task?.type !== 'drill' || this.camera.status !== 'running' || !this.last) return;
+    const startedAt = this.task.startedAt ?? this.deps.now();
+    const call = cueAt(this.task.round, this.deps.now() - startedAt);
+    if (!call) return this.closeTask();
+    const isNew = call.n !== this.task.call.n;
+    this.task = { ...this.task, startedAt, call };
+    if (!isNew) return;
+    this.deps.out.cue(call, this.elapsed());
+    this.deps.out.stateChanged();
+  }
+
+  private closeTask(): void {
+    if (!this.task) return;
+    const { returnTo } = this.task;
+    this.task = null;
+    this.leaveTo(returnTo);
+  }
+
+  /** Về lại chế độ trước khi đo, ghi mẫu hay ra đề. */
+  private leaveTo(mode: ControlMode): void {
+    this.release();
+    if (mode === 'off') void this.stop();
+    else this.setMode(mode === 'on' && !this.deps.input.isReady ? 'paused' : mode);
   }
 
   private stepCalibration(t: number): void {
@@ -252,15 +350,13 @@ export class Controller {
     const { returnTo } = this.calibration;
     this.calibration = null;
     this.deps.out.calibration(null);
-    this.release();
-    if (returnTo === 'off') void this.stop();
-    else this.setMode(returnTo === 'on' && !this.deps.input.isReady ? 'paused' : returnTo);
+    this.leaveTo(returnTo);
   }
 
   private emitLive(frame: EngineFrame | null): Live {
     const { view } = this;
     const live: Live = {
-      phase: view?.phase ?? 'idle', touch: view?.touch ?? null, act: view?.act ?? null, scroll: view?.scroll ?? 0,
+      phase: view?.phase ?? 'idle', touch: view?.touch ?? null, act: view?.act ?? null, sign: view?.sign ?? null, isAway: view?.isAway ?? false, scroll: view?.scroll ?? 0,
       hand: frame?.hands.find((h) => h.side === view?.side)?.landmarks ?? null, control: view?.control ?? null, zone: view?.zone ?? null, cursor: this.session.cursor.position,
       brightness: frame?.brightness ?? null, metrics: this.deps.metrics.current,
     };

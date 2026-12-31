@@ -14,10 +14,10 @@ const written = [...new Set([...code.matchAll(/'([a-z][a-zA-Z0-9]*)(\.[a-zA-Z]+)
 /** Mã ghép lúc chạy, ví dụ `status.${status}`: chỉ biết phần đầu. */
 const prefixes = [...new Set([...code.matchAll(/`([a-z]+\.)\$\{/g)].map((m) => m[1]!))];
 
-const MODES: ControlMode[] = ['off', 'on', 'paused', 'calibrating'];
+const MODES: ControlMode[] = ['off', 'on', 'paused', 'calibrating', 'sampling', 'drilling'];
 const STATUSES: AppStatus[] = ['ready', 'active', 'paused', 'noHand', 'cameraDisconnected', 'permissionRequired', 'error'];
 const CAMERAS: CameraStatus[] = ['off', 'starting', 'running', 'denied', 'missing', 'busy', 'lost', 'error'];
-const facts = (change: Partial<Facts>): Facts => ({ mode: 'on', status: 'active', displays: [], targetId: 'laptop', camera: { status: 'running', detail: null }, input: { status: 'ready', reason: null, missingDisplays: [] }, ...change });
+const facts = (change: Partial<Facts>): Facts => ({ mode: 'on', status: 'active', displays: [], targetId: 'laptop', lesson: null, camera: { status: 'running', detail: null }, input: { status: 'ready', reason: null, missingDisplays: [] }, ...change });
 
 describe('[U1] lời văn', () => {
   it('tiếng Việt và tiếng Anh có cùng bộ mã, không mã nào để trống', () => {

@@ -3,6 +3,7 @@ import dbus from '@homebridge/dbus-native';
 import type { Display } from '../pointer';
 import type { Button } from '../../shared/config';
 import type { Point, Rect } from '../../shared/geometry';
+import { codesOf } from './keycodes';
 import { InputError, type InputAdapter } from './types';
 import { CLOSE_KEYSYMS, SUPER_KEYSYM } from './x11';
 
@@ -153,6 +154,7 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
     scroll: (notches) => notify('NotifyPointerAxis', 'oa{sv}dd', 0, notches * UNITS_PER_NOTCH),
     openApps: () => chord(SUPER_KEYSYM),
     closeApp: () => chord(...CLOSE_KEYSYMS),
+    keys: (keys) => chord(...codesOf(keys, (code) => code.keysym)),
     updateDisplays(current) {
       displays = current;
       matched = matchStreams(current, streams);

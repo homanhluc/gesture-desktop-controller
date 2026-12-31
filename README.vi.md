@@ -32,6 +32,10 @@
 | <img src="docs/hand-burst.svg" width="84" alt="Bàn tay xoè hết các ngón"> | Đang chụm hoặc co ngón thì bung cả bàn tay ra | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Bàn tay nắm hờ"> | Co ngón trỏ, nắm tay hoặc hạ tay | Không gì cả. Con trỏ đứng yên |
 
+**Tay chống cằm hay gãi đầu thì app để yên.** Nó thấy tay đang ở trên đầu nên không coi đó là lệnh.
+
+**Cử chỉ của riêng bạn.** Mở **Cử chỉ riêng**, chọn một việc có sẵn (âm lượng, sao chép, đổi tab, chụp màn hình…) hay một tổ hợp phím, rồi giơ thế tay ba lần. Từ đó giơ yên nửa giây là ra việc đó. Đặt được sáu cái.
+
 **Dừng khẩn cấp:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>X</kbd>. **Bật hoặc tạm dừng:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd>.
 Trên GNOME Wayland, hai phím này có sau khi bạn bấm **Thêm phím tắt** trong app một lần.
 
@@ -98,12 +102,12 @@ Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một
 - **Có ánh sáng phía trước mặt.** Phòng tối thì phần lớn webcam tự chạy chậm lại và con trỏ sẽ giật. Tránh ngồi quay lưng vào cửa sổ sáng.
 - **Lòng bàn tay hướng về camera**, đừng che mặt.
 - **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây, từ đó tay chỉ cần đi trong một vùng nhỏ.
-- **Tay ở xa hay con trỏ rung?** Vào Cài đặt → Độ nét, chọn Vừa để xin camera hình nét hơn (1920×1080). Cao thì xin thêm 60 hình mỗi giây, chỉ có ích khi webcam làm được.
-- **Nhìn dấu cạnh con trỏ.** Đang đưa tay thì chỉ có một chấm nhỏ, bấm thì các ngón đang chạm sáng vàng, cuộn thì có mũi tên. Không thích thì ẩn đi trong Cài đặt.
+- **Tay ở xa hay con trỏ rung?** Vào Cài đặt → Hình camera, chọn Nét để xin hình 1920×1080. Mượt thì xin 60 hình mỗi giây, chỉ có ích khi webcam làm được.
+- **Nhìn dấu cạnh con trỏ.** Đang đưa tay thì chỉ có một chấm nhỏ, bấm thì các ngón đang chạm đổi sang màu son, cuộn thì có mũi tên. Không thích thì ẩn đi trong Cài đặt.
 
 ## Tốn bao nhiêu máy
 
-Đo trên laptop Intel Core 12 luồng, đồ hoạ Iris Xe, Ubuntu 24.04, camera 1280×720 ở 30 hình mỗi giây (độ nét Thấp, mặc định):
+Đo trên laptop Intel Core 12 luồng, đồ hoạ Iris Xe, Ubuntu 24.04, camera 1280×720 ở 30 hình mỗi giây (hình Thường, mặc định). Đo trước khi app có phần dò khuôn mặt:
 
 | Lúc | CPU, % của **một** nhân | RAM |
 |---|---|---|

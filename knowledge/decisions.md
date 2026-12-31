@@ -38,6 +38,50 @@ Có tay thì đường chạy y như cũ. Tay trở lại được thấy muộn
 
 **Xem lại khi** người dùng thấy giơ tay lên mà con trỏ chậm đi theo (giảm `LOOK_MS`).
 
+## 31/12/2026: tay trên đầu, trên mặt thì không điều khiển gì
+
+Người dùng báo: chống cằm hay gãi đầu thì bị nhận nhầm là ra lệnh. Nhìn riêng bàn tay thì không phân biệt được, nên thêm model dò mặt của MediaPipe (BlazeFace, 230 KB, cùng thư viện đang dùng, chạy bằng CPU).
+Từ 3 đầu ngón nằm trong vùng đầu **và** lòng bàn tay không quá 0,7 bề rộng khuôn mặt thì coi như tay đang bận. Trên ảnh người thật, tay chạm đầu dài 0,44–0,54 bề rộng khuôn mặt (4 ảnh); tay giơ ra trước thì gần camera hơn nên to hơn.
+Rời đầu rồi tay phải yên 0,4 giây mới điều khiển tiếp. Đang kéo thì không cắt ngang.
+
+| Kiểm | Kết quả |
+|---|---|
+| ảnh chống cằm, luồn tay vào tóc, qua app thật trong desktop ảo | 589 trên 600 khung hình có tay được coi là đang bận, không ra việc nào |
+| dò mặt trên khung hình 1280×720, rồi thu còn 320 px | p50 12,7 ms còn 9 ms, khung mặt không đổi |
+| nhịp khung hình của app khi có bộ dò | vẫn 30 fps; dò sau khi gửi khung hình, 4 lần mỗi giây khi có tay, 1 lần khi không |
+
+Chỉ thử trên ảnh tĩnh của vài người, chưa thử trên người dùng: bản ghi cũ không có chỗ khuôn mặt nên không chấm lại được.
+
+**Xem lại khi** đang điều khiển mà app báo "Tay sát mặt": hạ `NEAR_CAMERA`, hay thu `AROUND` trong `presence.ts`. Vẫn nhầm lúc chống cằm thì xem `head` trong bản ghi: null là không thấy mặt (nằm nghiêng, quay ngang).
+
+## 31/12/2026: cử chỉ riêng so với mẫu đã giơ, và so với các thế thường ngày
+
+Người dùng muốn tự đặt thế tay cho phím tắt. Mẫu là 20 khớp tính trong khung lòng bàn tay, ba lần giơ, nhận khi lệch dưới 0,26 lòng bàn tay và xoay dưới 55°, giữ yên nửa giây. Không huấn luyện model nào.
+Chỗ quyết định là 14 thế thường ngày (`everyday.json`): gần chúng hơn gần mẫu thì không nhận, và lúc ghi mà quá gần thì app từ chối. `node tooling/research/signs/measure.mjs` trên 163 phút tay thật:
+
+| Thế | Lúc ghi | Nhầm trong 163 phút |
+|---|---|---|
+| cái, trỏ, út; sừng; gọi điện; chỉ ngón út | nhận | 0 |
+| ba ngón | nhận | 1 |
+| bốn ngón | nhận | 6 |
+| OK, ngón áp út, chữ V, chỉ, xoè, nắm, chạm áp út hay út | từ chối | 1–137 nếu cứ nhận |
+
+Bắt được, ước từ các lần giữ chữ V của người dùng: khoảng 92–96% trong cùng buổi, 62–76% ở buổi khác. Vì thế có nút Ghi lại.
+
+**Xem lại khi** người dùng phải giơ lại nhiều lần: ghi thêm mẫu ở buổi khác trước khi nới `MATCH.gap`.
+
+## 31/12/2026: thêm 60 hình mỗi giây ở 720p, không đặt làm mặc định
+
+Lựa chọn "Mượt" xin camera 1280×720 ở 60. Trên tay ảo, các việc ra ở 60 giống ở 30, trừ `swordMiddle` 23 thay vì 25 trên 30 cảnh.
+Webcam của người dùng chỉ có 30, nên trên máy đó nó không đổi gì. Máy khác cũng khó tới 60: nhận diện mất 18–22 ms mà mỗi khung hình chỉ có 16,7 ms, ước chừng 45–50. Chưa đo trên camera 60 thật.
+
+**Xem lại khi** có người dùng camera 60: đọc fps trong bản ghi.
+
+## 31/12/2026: giao diện lấy từ logo, mực đen trên giấy, một màu son
+
+Người dùng thấy bản xanh ngọc và vàng "trông AI quá". Logo vốn là nét mực, nên nay cả giao diện theo nó: nền giấy, chữ và hình màu mực, son chỉ cho việc chính và ngón đang làm việc, vòng bút lông khi camera tắt, chữ Alegreya Sans.
+Hình camera chuyển đen trắng để ngón màu son nổi lên. Đã nghĩ tới kiểu biển chỉ dẫn (xanh lá, chữ Barlow) và bỏ vì không liên quan gì tới logo.
+
 ## 31/12/2026: chưa thay luật chạm bằng CUSUM, HMM hay hồi quy logistic
 
 Câu hỏi: có thuật toán nào biến landmark thành thao tác nhanh và đúng hơn không. Đo trên 33 bản ghi, 965 cú chạm, chấm chéo theo bản ghi, ở cùng số lần nhầm rõ:
@@ -51,7 +95,7 @@ Câu hỏi: có thuật toán nào biến landmark thành thao tác nhanh và đ
 
 Lúc nhả thì không cách nào nhanh hơn luật. Ba engine chỉ tốn 0,004 ms mỗi khung hình, nên đổi thuật toán không làm app nhẹ hơn. Bài báo và cách chạy lại: `tooling/research/sequential/report.md`.
 
-**Xem lại khi** có 400 cú chạm nhãn từ đề bài, và bản logistic hơn luật từ 5 điểm % mà không nhầm nhiều hơn.
+**Xem lại khi** có 400 cú chạm nhãn từ bài mẫu (nút Ghi bài mẫu, mỗi lượt 29 cú): chạy hai lệnh cuối `measuring.md`, chỉ đổi khi bản logistic hơn luật từ 5 điểm % mà không nhầm nhiều hơn.
 
 ## 31/12/2026: vừa di vừa bấm thì ngón co xuống không kéo con trỏ nữa
 

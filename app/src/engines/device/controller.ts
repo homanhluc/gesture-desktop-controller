@@ -153,6 +153,7 @@ export class InputController {
       case 'scroll': return this.flow.add(command.notches);
       case 'apps': return adapter.openApps();
       case 'close': return adapter.closeApp();
+      case 'keys': return adapter.keys(command.keys);
     }
   }
 

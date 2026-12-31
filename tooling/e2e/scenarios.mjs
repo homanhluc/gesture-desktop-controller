@@ -51,6 +51,8 @@ export const SCENARIOS = {
   ],
   // Giơ chữ V giữ yên để đóng ứng dụng. Giữ lâu gấp đôi mức cần: vẫn chỉ được ra một lần.
   close: [...enter, ...AIM, ...hold('victory', { ms: 4200 }), { ms: 1500 }, ...END],
+  // Giơ ngón cái, trỏ, út ba lần làm mẫu, rồi giơ lần thứ tư để dùng.
+  sign: [...enter, { ms: 2500 }, ...[1, 2, 3].flatMap(() => [...hold('ily', { ms: 1700 }), { ms: 500 }]), { ms: 500 }, ...AIM, ...hold('ily', { ms: 1500 }), { ms: 700 }, ...END],
   // Chụm ba ngón, thả ngay hay giữ lâu: không ra gì.
   threeQuick: [...enter, ...AIM, ...tap('touchBoth'), { ms: 700 }, ...hold('touchBoth', { ms: 3000 }), { ms: 1500 }, ...END],
   // Nắm tay nghỉ, đưa nắm tay đi chỗ khác, mở ra rồi hạ tay khỏi khung hình.

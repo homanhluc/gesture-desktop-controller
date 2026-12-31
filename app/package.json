@@ -3,7 +3,10 @@
   "productName": "Gesture Desktop Controller",
   "version": "0.1.0",
   "description": "Control the mouse with your hand in front of a webcam: move, left and right click, double click, drag, scroll, and open the app switcher with thumb, index and middle finger.",
-  "author": { "name": "homanhluc", "email": "homanhluc@users.noreply.github.com" },
+  "author": {
+    "name": "homanhluc",
+    "email": "homanhluc@users.noreply.github.com"
+  },
   "homepage": "https://github.com/homanhluc/gesture-desktop-controller",
   "private": true,
   "type": "module",
@@ -21,11 +24,11 @@
     "dist": "electron-vite build && electron-builder --publish never"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans": "^6.0.2",
     "@homebridge/dbus-native": "^0.7.9",
     "koffi": "^3.6.0"
   },
   "devDependencies": {
-    "@fontsource/be-vietnam-pro": "^6.0.1",
     "@mediapipe/tasks-vision": "^1.5.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",

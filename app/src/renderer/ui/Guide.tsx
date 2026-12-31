@@ -7,7 +7,7 @@ const POSES: readonly Pose[] = ['move', 'index', 'middle', 'scroll', 'burst', 'v
 /** Các việc làm được và cách nghỉ. Tay đang làm việc nào thì dòng đó sáng lên. */
 export function Guide({ onPoint }: { onPoint: (pose: Pose | null) => void }) {
   const { state: { platform }, t } = useApp();
-  const doing = useLive<Pose | null>(({ touch, phase }) => (phase === 'paused' ? null : phase === 'scrolling' ? 'scroll' : phase === 'closing' ? 'victory' : touch === 'both' ? null : (touch ?? (phase === 'move' ? 'move' : phase === 'tracking' ? 'rest' : null))), null);
+  const doing = useLive<Pose | null>(({ touch, phase, sign, isAway }) => (phase === 'paused' || sign ? null : isAway ? 'rest' : phase === 'scrolling' ? 'scroll' : phase === 'closing' ? 'victory' : touch === 'both' ? null : (touch ?? (phase === 'move' ? 'move' : phase === 'tracking' ? 'rest' : null))), null);
   return (
     <ul className="guide" onPointerLeave={() => onPoint(null)}>
       {POSES.map((pose) => (

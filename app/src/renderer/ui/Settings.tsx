@@ -1,9 +1,9 @@
 import { useId, type ReactNode } from 'react';
-import { QUALITIES, SPEED } from '../../shared/config';
+import { QUALITIES, SPEED, type Quality } from '../../shared/config';
 import { clamp } from '../../shared/geometry';
 import { control, useApp } from './store';
 
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
   const name = useId();
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
@@ -18,10 +18,10 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 }
 
 /** Lựa chọn rỗng là "mặc định", ghi xuống cấu hình thành null. */
-function Choice({ label, value, options, onChange }: { label: string; value: string | null; options: readonly (readonly [string, string])[]; onChange: (value: string | null) => void }) {
+function Choice({ label, note, value, options, onChange }: { label: string; note?: string | false; value: string | null; options: readonly (readonly [string, string])[]; onChange: (value: string | null) => void }) {
   const isKnown = options.some(([id]) => id === value);
   return (
-    <Row label={label}>
+    <Row label={label} note={note}>
       <select aria-label={label} value={isKnown ? value! : ''} onChange={(e) => onChange(e.target.value || null)}>
         {options.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
       </select>
@@ -29,7 +29,7 @@ function Choice({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
-const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="row"><h2>{label}</h2>{children}</div>;
+const Row = ({ label, note, children }: { label: string; note?: string | false; children: ReactNode }) => <div className="row"><h2>{label}{note && <small>{note}</small>}</h2>{children}</div>;
 
 /** Nút trừ và cộng để chỉnh bằng vài cú bấm, không phải kéo cho chính xác. */
 function Speed() {
@@ -61,10 +61,7 @@ export function Settings() {
         <p>{t(config.range ? 'calibration.measured' : 'calibration.common')}</p>
       </div>
       <Row label={t('settings.hand')}><Segmented label={t('settings.hand')} value={config.hand} options={[['left', t('settings.left')], ['right', t('settings.right')]]} onChange={(hand) => update({ hand })} /></Row>
-      <div className="row">
-        <h2>{t('settings.quality')}{camera.status === 'running' && <small>{t('settings.actual', { width: camera.width, height: camera.height })}</small>}</h2>
-        <Segmented label={t('settings.quality')} value={config.quality} options={QUALITIES.map((q) => [q, t(`quality.${q}`)] as const)} onChange={(quality) => update({ quality })} />
-      </div>
+      <Choice label={t('settings.quality')} note={camera.status === 'running' && t('settings.actual', { width: camera.width, height: camera.height, fps: camera.fps })} value={config.quality} options={QUALITIES.map((q) => [q, t(`quality.${q}`)] as const)} onChange={(quality) => update({ quality: quality as Quality })} />
       <Row label={t('settings.language')}><Segmented label={t('settings.language')} value={config.language} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} onChange={(language) => update({ language })} /></Row>
       <Row label={t('settings.hud')}><Segmented label={t('settings.hud')} value={config.showHud ? 'on' : 'off'} options={[['on', t('settings.shown')], ['off', t('settings.hidden')]]} onChange={(shown) => update({ showHud: shown === 'on' })} /></Row>
       {screens.length > 1 && (

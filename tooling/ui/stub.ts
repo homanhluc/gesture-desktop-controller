@@ -15,7 +15,7 @@ const display = (id: string, name: string, x: number, y: number, width: number, 
 let { config } = loadConfig(FILE);
 /** Máy thường gặp nhất: một màn, một camera. Nhiều hơn thì ca thử tự cắm thêm bằng `plug`. */
 let state: Omit<AppState, 'config'> = {
-  mode: 'off', status: 'ready', targetId: 'laptop', notices: [], recording: null,
+  mode: 'off', status: 'ready', targetId: 'laptop', notices: [], recording: null, lesson: null,
   camera: { status: 'off', label: null, width: 0, height: 0, fps: 0, devices: [{ id: '1', label: 'Integrated Camera' }], detail: null },
   input: { backend: 'x11', status: 'idle', reason: null, missingDisplays: [] },
   displays: [display('laptop', 'eDP-1', 0, 1080, 1920, 1200)],
@@ -54,7 +54,7 @@ Object.assign(globalThis, {
         return;
       }
       if (!overlay) {
-        overlay = open('overlay', { frame: false, enableLargerThanScreen: true, backgroundColor: '#0f4350' });
+        overlay = open('overlay', { frame: false, enableLargerThanScreen: true, backgroundColor: '#1b1b1a' });
         await new Promise((resolve) => { overlay!.webContents.once('did-finish-load', resolve); });
         overlay.setBounds({ x: 0, y: 0, width, height });
       }
@@ -84,5 +84,5 @@ ipcMain.handle('api', (_, method: string, args: unknown[]) => {
 void app.whenReady().then(() => {
   serveAssets(join(import.meta.dirname, '../renderer'));
   restrictPermissions();
-  ui = open('ui', { width: 1120, height: 760, autoHideMenuBar: true, backgroundColor: '#e6eff0' });
+  ui = open('ui', { width: 1120, height: 760, autoHideMenuBar: true, backgroundColor: '#f4f4f1' });
 });

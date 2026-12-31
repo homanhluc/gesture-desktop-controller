@@ -3,11 +3,13 @@ import type { HandSample } from '../engines/gesture';
 import type { CalibrationProblem, CalibrationStep, Display } from '../engines/pointer';
 import type { Act } from '../engines/session';
 import type { Config, Quality, ShortcutName } from './config';
-import type { Point, Vec3 } from './geometry';
+import type { Action } from './actions';
+import type { Point, Rect, Vec3 } from './geometry';
 import type { Touch } from './gestures';
+import type { Lesson } from './lesson';
 
 /** off: camera tắt. paused: camera còn mở nhưng không gửi thao tác nào. */
-export type ControlMode = 'off' | 'on' | 'paused' | 'calibrating';
+export type ControlMode = 'off' | 'on' | 'paused' | 'calibrating' | 'sampling' | 'drilling';
 export type CameraStatus = 'off' | 'starting' | 'running' | 'denied' | 'missing' | 'busy' | 'lost' | 'error';
 export type AppStatus = 'ready' | 'active' | 'paused' | 'noHand' | 'cameraDisconnected' | 'permissionRequired' | 'error';
 export type InputStatus = 'ready' | 'idle' | 'needsPermission' | 'needsConsent' | 'unsupported' | 'error';
@@ -29,6 +31,8 @@ export interface EngineFrame {
   arrivedAt: number;
   aspect: number;
   hands: HandSample[];
+  /** Khung mặt, 0..1 theo ảnh gốc. null là dò mà không thấy, không có là khung hình này không dò. */
+  head?: Rect | null;
   inferenceMs: number;
   /** Độ sáng trung bình 0..1, null nếu khung này không đo. */
   brightness: number | null;
@@ -61,6 +65,8 @@ export interface AppState {
   notices: Notice[];
   /** Thư mục đang ghi dữ liệu phân tích, null nếu không ghi. */
   recording: string | null;
+  /** Đang ghi mẫu cử chỉ hoặc đang ra đề. */
+  lesson: Lesson | null;
 }
 
 /** Số liệu cập nhật liên tục, chỉ gửi khi cửa sổ đang mở. */
@@ -69,6 +75,10 @@ export interface Live {
   touch: Touch | null;
   /** Việc vừa làm ở đúng khung hình này. */
   act: Act | null;
+  /** Cử chỉ riêng đang giơ, theo id trong cài đặt. */
+  sign: string | null;
+  /** Tay đang chống cằm, gãi đầu: không ra lệnh gì. */
+  isAway: boolean;
   /** Trang đang cuộn chiều nào: 1 là xuống, -1 là lên, 0 là chưa cuộn. */
   scroll: 0 | 1 | -1;
   hand: readonly Vec3[] | null;
@@ -108,17 +118,17 @@ export interface CalibrationView {
 }
 
 export type ConfigResult = { ok: true } | { ok: false; problems: { path: string; code: string }[] };
-export const CONTROL_ACTIONS = ['start', 'stop', 'pause', 'resume', 'calibrate', 'cancelCalibration'] as const;
+export const CONTROL_ACTIONS = ['start', 'stop', 'pause', 'resume', 'calibrate', 'cancelCalibration', 'drill', 'cancelLesson'] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 
 /** Nội dung cửa sổ phủ: dấu nhỏ đi cạnh con trỏ, hoặc hướng dẫn hiệu chỉnh tầm tay. */
 export type OverlayView =
-  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null; scroll: Live['scroll'] }
+  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null; scroll: Live['scroll']; sign: string | null }
   /** Dấu đang nằm bên trái hay bên phải con trỏ. */
   | { type: 'side'; isLeft: boolean }
   | ({ type: 'calibration'; language: Config['language'] } & CalibrationView);
 
-export const API_METHODS = ['getState', 'control', 'saveConfig', 'setupShortcuts', 'dismissNotice', 'markProblem'] as const;
+export const API_METHODS = ['getState', 'control', 'saveConfig', 'setupShortcuts', 'dismissNotice', 'markProblem', 'recordSign'] as const;
 
 /** Hàm mà cửa sổ giao diện được gọi. Mọi tham số đều được main kiểm tra lại. */
 export interface AppApi {
@@ -129,6 +139,8 @@ export interface AppApi {
   setupShortcuts(): Promise<{ ok: boolean; detail: string | null }>;
   dismissNotice(id: number): Promise<void>;
   markProblem(): Promise<void>;
+  /** Mở camera ghi mẫu cho một cử chỉ mới, hoặc ghi lại cử chỉ có id đó. Đủ mẫu thì tự lưu. */
+  recordSign(action: Action, id: string | null): Promise<void>;
   onState(listener: (state: AppState) => void): () => void;
   onLive(listener: (live: Live) => void): () => void;
 }

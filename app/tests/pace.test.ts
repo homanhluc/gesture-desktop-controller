@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { looked, shouldLook, startPace } from '../src/engines/vision/pace';
+import { looked, shouldFindHead, shouldLook, startPace } from '../src/engines/vision/pace';
 
 /** Chạy `seconds` giây ở `fps` hình mỗi giây; trả về những lúc model phải chạy. */
 function run(fps: number, seconds: number, hasHand: (t: number) => boolean): number[] {
@@ -34,5 +34,16 @@ describe('nhịp dò tay', () => {
 
   it('phòng tối, camera chỉ còn 10 hình mỗi giây, thì không bỏ hình nào', () => {
     expect(during(run(10, 20, () => false), 10_000, 20_000)).toBe(100);
+  });
+
+  it('dò khuôn mặt thưa: 4 lần mỗi giây khi có tay, 1 lần khi không', () => {
+    const count = (hasHand: boolean) => {
+      let [found, foundAt] = [0, -Infinity];
+      for (let t = 0; t < 10_000; t += 33) if (shouldFindHead(foundAt, t, hasHand)) [found, foundAt] = [found + 1, t];
+      return found;
+    };
+    expect(count(true)).toBeLessThanOrEqual(40);
+    expect(count(true)).toBeGreaterThan(35);
+    expect(count(false)).toBe(10);
   });
 });

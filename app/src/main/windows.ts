@@ -72,6 +72,7 @@ export class EngineWindow {
 
 export class UiWindow {
   private window: BrowserWindow | null = null;
+  constructor(private readonly onClosed: () => void) {}
 
   get isOpen(): boolean { return this.window?.isVisible() ?? false; }
   owns(id: number): boolean { return this.window?.webContents.id === id; }
@@ -83,10 +84,10 @@ export class UiWindow {
       this.window.show();
       return this.window.focus();
     }
-    const window = open('ui', { width: 1120, height: 760, minWidth: 900, minHeight: 620, autoHideMenuBar: true, backgroundColor: '#e6eff0', title: 'Gesture Desktop Controller', icon: ICON });
+    const window = open('ui', { width: 1120, height: 760, minWidth: 900, minHeight: 620, autoHideMenuBar: true, backgroundColor: '#f4f4f1', title: 'Gesture Desktop Controller', icon: ICON });
     window.once('ready-to-show', () => window.show());
     // Đóng cửa sổ thì huỷ luôn để trả bộ nhớ; điều khiển vẫn chạy, mở lại hay thoát ở khay hệ thống.
-    window.on('closed', () => { this.window = null; });
+    window.on('closed', () => { this.window = null; this.onClosed(); });
     this.window = window;
   }
 }
@@ -158,7 +159,7 @@ export class Overlays {
   }
 
   private openGuide({ bounds }: Display): BrowserWindow {
-    const window = open('overlay', { ...overlayOptions, ...bounds, backgroundColor: '#0f4350', enableLargerThanScreen: true });
+    const window = open('overlay', { ...overlayOptions, ...bounds, backgroundColor: '#1b1b1a', enableLargerThanScreen: true });
     window.setAlwaysOnTop(true, 'screen-saver');
     // Lời hướng dẫn đầu tiên tới trước khi trang tải xong nên bị mất: gửi lại, đừng để màn hình trống tới khi camera có hình.
     window.webContents.on('did-finish-load', () => { window.setBounds(bounds); window.show(); window.webContents.send('overlay', this.measuring); });

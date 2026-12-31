@@ -16,7 +16,7 @@ Người dùng tựa lưng hoặc nằm, vừa thư giãn vừa thao tác máy n
 | Người dùng nói | Engine trong `app/src/engines/` | Đọc trước khi sửa |
 |---|---|---|
 | giật, fps thấp, tối là mất tay | `vision`: webcam ra landmark | `knowledge/vision.md` |
-| chạm hụt, nhận nhầm, vuốt lạc | `gesture`: landmark ra cử chỉ | `knowledge/gesture.md` |
+| chạm hụt, nhận nhầm, vuốt lạc, chống cằm mà bị bấm, cử chỉ riêng | `gesture`: landmark ra cử chỉ | `knowledge/gesture.md` |
 | con trỏ rung, trễ, bấm lệch, phải với tay | `pointer`: chỗ bàn tay ra chỗ con trỏ | `knowledge/pointer.md` |
 | cuộn gắt, kéo thả, double click, đổi app, thêm việc cho cử chỉ | `action`: cử chỉ ra ý định, theo mapping | `knowledge/action.md` |
 | phím kẹt, sai màn, xin quyền, Windows, macOS, Wayland | `device`: ý định ra hệ điều hành, và webcam | `knowledge/device.md` |
@@ -34,6 +34,7 @@ Cách đo, số nào tin được tới đâu: `knowledge/measuring.md`.
 ```bash
 node tooling/analyze.mjs                      # người dùng vừa chạy app và thấy sai: bản ghi mới nhất cho biết chuyện gì xảy ra
 node tooling/score.mjs --save                 # lưu mốc TRƯỚC khi sửa dòng đầu tiên, sửa rồi thì không còn gì để so
+node tooling/cues.mjs                         # người dùng vừa làm Ghi bài mẫu: engine đúng bao nhiêu đề, nhãn thật
 node tooling/score.mjs                        # khoảng 15 giây: đúng, con trỏ, nhanh, so với mốc
 node tooling/score.mjs --show right           # từng ca khác nhau, kèm ảnh; chưa sửa gì thì là mọi ca
 node tooling/score.mjs --since 2026-12-30T13  # chỉ các lần dùng gần đây, theo đầu tên file trong recordings

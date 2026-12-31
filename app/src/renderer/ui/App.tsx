@@ -3,6 +3,7 @@ import { SHORTCUTS, type ShortcutName } from '../../shared/config';
 import { Guide } from './Guide';
 import type { Pose } from './Hand';
 import { Settings } from './Settings';
+import { Signs } from './Signs';
 import { situationOf, type Situation } from './situation';
 import { Stage } from './Stage';
 import { control, useApp } from './store';
@@ -33,6 +34,7 @@ function Commands({ kind }: { kind: Situation['kind'] }) {
       {mode === 'on' && kind === 'restart' && <Command className="main" onClick={restart}>{t('action.restart')}</Command>}
       {mode === 'on' && kind === 'calm' && <Command className="quiet" shortcut="toggle" onClick={control('pause')}>{t('action.pause')}</Command>}
       {mode === 'paused' && <Command className="main" shortcut="toggle" onClick={control('resume')}>{t('action.resume')}</Command>}
+      {(mode === 'sampling' || mode === 'drilling') && <Command className="quiet" onClick={control('cancelLesson')}>{t('action.cancel')}</Command>}
       {mode === 'calibrating' && <Command className="quiet" onClick={control('cancelCalibration')}>{t('calibration.later')}</Command>}
     </nav>
   );
@@ -57,9 +59,10 @@ function ShortcutHelp() {
 }
 
 function Recording() {
-  const { state: { recording }, t } = useApp();
+  const { state: { recording, mode, lesson }, t } = useApp();
   const [isMarked, setMarked] = useState(false);
   if (!recording) return null;
+  if (lesson?.type === 'drill') return <div className="strip"><p>{t('drill.progress', { n: lesson.n, of: lesson.of })}</p></div>;
   const mark = () => {
     void window.app.markProblem();
     setMarked(true);
@@ -68,6 +71,7 @@ function Recording() {
   return (
     <div className="strip">
       <p>{t('recording.on')}</p>
+      {mode !== 'sampling' && <button type="button" onClick={control('drill')}>{t('drill.start')}</button>}
       <button type="button" onClick={mark}>{t(isMarked ? 'action.marked' : 'action.mark')}</button>
     </div>
   );
@@ -75,13 +79,13 @@ function Recording() {
 
 function Panel({ onPoint }: { onPoint: (pose: Pose | null) => void }) {
   const { t } = useApp();
-  const [tab, setTab] = useState<'guide' | 'settings'>('guide');
+  const [tab, setTab] = useState<'guide' | 'signs' | 'settings'>('guide');
   return (
     <section className="panel">
       <div className="tabs">
-        {(['guide', 'settings'] as const).map((name) => <button key={name} type="button" aria-pressed={name === tab} onClick={() => setTab(name)}>{t(`tab.${name}`)}</button>)}
+        {(['guide', 'signs', 'settings'] as const).map((name) => <button key={name} type="button" aria-pressed={name === tab} onClick={() => setTab(name)}>{t(`tab.${name}`)}</button>)}
       </div>
-      {tab === 'guide' ? <Guide onPoint={onPoint} /> : <Settings />}
+      {tab === 'guide' ? <Guide onPoint={onPoint} /> : tab === 'signs' ? <Signs /> : <Settings />}
     </section>
   );
 }

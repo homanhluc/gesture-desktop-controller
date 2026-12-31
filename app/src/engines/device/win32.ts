@@ -1,6 +1,7 @@
 import koffi from 'koffi';
 import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
+import { codesOf } from './keycodes';
 import { InputError, type InputAdapter } from './types';
 
 const INPUT_MOUSE = 0;
@@ -44,6 +45,7 @@ function send(inputs: object[]): void {
 }
 
 function chord(keys: readonly { code: number; flags: number }[]): void {
+  if (keys.length === 0) return;
   const ups = keys.toReversed().map(({ code, flags }) => keyboard(code, flags | KEY.up));
   try {
     send([...keys.map(({ code, flags }) => keyboard(code, flags)), ...ups]);
@@ -98,5 +100,6 @@ export function createWin32Adapter(): InputAdapter {
     },
     openApps: () => chord([WIN_KEY]),
     closeApp: () => chord(CLOSE_KEYS),
+    keys: (keys) => chord(codesOf(keys, ({ vk, isExtended }) => ({ code: vk, flags: isExtended ? KEY.extended : 0 }))),
   };
 }

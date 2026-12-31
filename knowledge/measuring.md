@@ -28,6 +28,17 @@ dòng `mark` ngay sau chuyện vừa xảy ra, nên hãy nhìn vài giây trư�
   Muốn chấm đúng thế tay bây giờ thì thêm `--since 2026-12-30T13-38`.
 - Tất cả là tay của một người. Đừng suy ra cho mọi người.
 
+## Bài mẫu: nhãn thật
+
+Bật bằng `./installs/run.sh`, bấm **Ghi bài mẫu** rồi làm theo hình, khoảng một phút một lượt. Mỗi đề ghi thành một dòng `cue`, chuột nghỉ suốt lúc đó. Đây là nguồn duy nhất biết người dùng *định* làm gì, và có cả đề chống cằm, gãi đầu.
+Các bộ chấm khác bỏ qua phần này.
+
+```bash
+node tooling/cues.mjs                                    # engine hiện tại đúng, sót, nhầm bao nhiêu đề
+node tooling/research/sequential/export.mjs              # rồi so luật chạm với hồi quy logistic trên chính các đề đó
+python3 tooling/research/sequential/detect.py --cues
+```
+
 ## Desktop ảo (`npm --prefix tooling run e2e:x11`, `e2e:wayland`)
 
 App thật, MediaPipe thật, video tay ảo thay webcam, và một ứng dụng GTK đứng ngoài ghi lại nó nhận được gì. Chạy vài ca: `-- basics apps`. Tên ca ở `e2e/cases.mjs`.

@@ -1,8 +1,10 @@
 // Danh sách ca kiểm thử đầu-cuối. Mỗi ca chạy một video tay trong scenarios.mjs; chạy bằng run.mjs.
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { clickAt, consent, focus, isKeyHeld, shellEval, sleep, typeKey, until, words } from './desk.mjs';
+import { readEntries } from '../score/replay.mjs';
+import { clickAt, consent, focus, isKeyHeld, RECORDINGS, shellEval, sleep, typeKey, until, words } from './desk.mjs';
 import { lengthOf } from './scenarios.mjs';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -207,6 +209,39 @@ export const CASES = [
       check('chỉ đóng một cửa sổ', count() === before - 1, `còn ${count()}`);
       check('app vẫn chạy', (await desk.state()).mode === 'on');
       check('không còn phím nào bị giữ', !isKeyHeld());
+    },
+  },
+  {
+    name: 'sign', title: 'tự ghi một cử chỉ ba lần rồi dùng ngay: ra đúng một lần Ctrl+C, trong lúc ghi không gửi gì', video: 'sign',
+    async run({ desk, target, check }) {
+      await start(desk);
+      await desk.ui.evaluate(() => window.app.recordSign({ preset: 'copy' }, null));
+      check('vào chế độ ghi mẫu', await until(async () => (await desk.state()).mode === 'sampling', 2000));
+      const isSaved = await until(async () => (await desk.state()).config.signs.length === 1, lengthOf('sign'));
+      const { mode, lesson, config } = await desk.state();
+      check('đủ ba lần thì tự lưu và về chế độ điều khiển', isSaved && mode === 'on' && lesson === null, JSON.stringify({ mode, lesson, takes: config.signs[0]?.takes.length }));
+      check('lúc ghi không gửi gì', clicks(target) === '' && keys(target) === '', `${clicks(target)} ${keys(target)}`);
+      check('giơ lại thì ra Ctrl+C đúng một lần', await until(() => keys(target) !== '', lengthOf('sign')) && (await sleep(2500), keys(target) === 'Control_L↓ c↓ c↑ Control_L↑'), keys(target));
+      check('không bấm chuột, không phím nào bị giữ', clicks(target) === '' && !isKeyHeld(), clicks(target));
+    },
+  },
+  {
+    name: 'drill', title: 'ra đề: tay chạm mà không bấm gì, bản ghi có đề và có kết quả dò mặt, thôi thì về chế độ cũ', video: 'basics',
+    async run({ desk, target, check }) {
+      await start(desk);
+      await desk.control('drill');
+      check('đang ra đề', await until(async () => (await desk.state()).lesson?.n > 0, 10_000));
+      await sleep(8000);
+      check('tay ảo chạm nhiều lần mà không bấm gì', clicks(target) === '' && keys(target) === '', clicks(target));
+      await desk.control('cancelLesson');
+      check('thôi thì về lại chế độ điều khiển', (await desk.state()).mode === 'on');
+      await sleep(1500);
+      const entries = await readEntries(join(RECORDINGS, readdirSync(RECORDINGS).filter((f) => f.endsWith('.jsonl.gz')).sort().at(-1)));
+      const cues = entries.filter((e) => e.type === 'cue');
+      const frames = entries.filter((e) => e.type === 'frame');
+      check('bản ghi có đề, cùng đồng hồ với khung hình', cues.length >= 3 && cues.every((c) => frames.some((f) => Math.abs(f.t - c.t) < 200)), `${cues.length} đề`);
+      const looked = frames.filter((f) => f.head !== undefined);
+      check('bộ dò mặt có chạy, thưa hơn khung hình', looked.length > 5 && looked.length < frames.length / 3, `${looked.length} trên ${frames.length} khung hình`);
     },
   },
   {

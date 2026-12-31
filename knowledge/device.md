@@ -41,6 +41,8 @@ Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để 
 - **Mở chỗ chọn ứng dụng (`openApps`) là một cú nhấn rồi nhả ngay**, không giữ phím nào: Super trên Linux và Windows, Ctrl+mũi tên lên trên macOS.
 - **Đóng ứng dụng (`closeApp`) là tổ hợp phím của hệ điều hành**: Alt+F4, trên macOS là Cmd+Q. Nhấn lần lượt, nhả ngược lại, nhấn hỏng giữa chừng vẫn nhả đủ. Ứng dụng có việc chưa lưu thì tự nó hỏi lại.
   Nhấn lỗi giữa chừng vẫn phải gửi cú nhả. Trên macOS phím mũi tên kèm thêm cờ Fn như phím thật (**Not tested** trên máy thật).
+- **Phím tắt tự gán (`keys`)** cũng nhấn rồi nhả ngay cả tổ hợp. Có phím không tra được mã thì không gửi gì, để không bấm một nửa. Trên X11, phím nhạc và âm lượng chỉ ra nếu bàn phím đang dùng có gán keysym đó.
+  macOS không nhận phím nhạc gửi kiểu này nên nhóm Nhạc không hiện ở đó. Mã phím Windows và macOS **Not tested** trên máy thật.
 - **Wayland không cho app đăng ký phím tắt toàn hệ thống.** App thêm phím vào cài đặt bàn phím của GNOME khi người dùng bấm nút, không tự làm.
 - **Trên Wayland cửa sổ app chạy qua XWayland** (`--ozone-platform=x11`), vì chỉ ở đó nó mới tự đặt vị trí và nằm trên cùng được. Chuột vẫn đi qua portal.
   XWayland giữ mỗi lần vẽ của cửa sổ bị che 1 giây, nên trên Linux cửa sổ được vẽ bằng CPU (`disable-gpu-compositing`), nếu không phần nhận tay đứng theo.

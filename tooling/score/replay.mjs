@@ -24,7 +24,7 @@ export const loadModule = async (src, path) => (await runnerImport(join(src, pat
 const now = () => performance.now();
 /** Bản có nhiều chế độ (trước cấu hình bản 6) chạy bằng chế độ mặc định, kiểu chạm ngón cái. */
 async function contextOf(src) {
-  if (!existsSync(join(src, 'shared/defaults.ts'))) return ({ side, range, displays, aspect }) => ({ config: { hand: side, speed: 1, displayId: null, range }, displays, aspect, isPaused: false, now });
+  if (!existsSync(join(src, 'shared/defaults.ts'))) return ({ side, range, displays, aspect, head }) => ({ config: { hand: side, speed: 1, displayId: null, range }, displays, aspect, head, isPaused: false, now });
   const { createProfiles } = await loadModule(src, 'shared/defaults.ts');
   const profile = { ...createProfiles()[0], fingers: 'touch' };
   return ({ side, range, displays, aspect }) => ({ profile, displays, calibrations: range ? [{ point: 'palm', ...range }] : [], displaySensitivity: {}, hand: side, cameraId: '', aspect, isPaused: false, now });
@@ -71,26 +71,30 @@ export function habitsOf({ version, hand, range, calibrations = [] }) {
   return { side: hand === 'left' ? 'left' : 'right', range: measured ? { right: measured.right, down: measured.down, rest: measured.rest } : null };
 }
 
-/** Cắt một lần ghi thành những đoạn liền nhau; bỏ lúc hiệu chỉnh vì khi đó tay không điều khiển gì. `s` là số giây từ đầu file. */
-function runsOf(name, entries, unpackHand) {
+/** Lúc này tay làm theo app chứ không điều khiển gì. */
+const GUIDED = new Set(['calibrating', 'sampling', 'drilling']);
+
+/** Cắt một lần ghi thành những đoạn liền nhau; bỏ lúc làm theo hướng dẫn, trừ khi `drills` thì chỉ lấy lúc ra đề, và mỗi khung hình kèm đề đang ra. `s` là số giây từ đầu file. */
+function runsOf(name, entries, unpackHand, drills) {
   const runs = [];
-  let [mode, displays, habits, last] = ['off', [], null, null];
+  let [mode, displays, habits, last, cue] = ['off', [], null, null, null];
   for (const e of entries) {
     if (e.type === 'start' || e.type === 'config') habits = habitsOf(e.config);
     if (e.type === 'start' || e.type === 'displays') displays = e.displays;
-    if (e.type === 'mode') mode = e.mode;
-    if (e.type !== 'frame' || mode === 'calibrating') continue;
+    if (e.type === 'mode') [mode, cue] = [e.mode, null];
+    if (e.type === 'cue') cue = { name: e.cue, t: e.t, ms: e.ms };
+    if (e.type !== 'frame' || (drills ? mode !== 'drilling' : GUIDED.has(mode))) continue;
     if (last === null || e.t <= last || e.t - last > BREAK_MS) runs.push({ name, frames: [] });
     last = e.t;
-    runs.at(-1).frames.push({ t: e.t, s: (e.at - entries[0].at) / 1000, hands: e.hands.map(unpackHand), aspect: e.aspect, displays, ...habits, inferenceMs: e.inferenceMs });
+    runs.at(-1).frames.push({ t: e.t, s: (e.at - entries[0].at) / 1000, hands: e.hands.map(unpackHand), aspect: e.aspect, head: e.head, displays, ...habits, ...(drills && { cue }), inferenceMs: e.inferenceMs });
   }
   return runs;
 }
 
-export async function readRecordings(folder, unpackHand, since = '') {
+export async function readRecordings(folder, unpackHand, since = '', drills = false) {
   if (!existsSync(folder)) return [];
   const files = readdirSync(folder).filter((f) => f.endsWith('.jsonl.gz') && f >= since).sort();
-  return (await Promise.all(files.map(async (f) => runsOf(f.slice(0, 19), await readEntries(join(folder, f)), unpackHand)))).flat();
+  return (await Promise.all(files.map(async (f) => runsOf(f.slice(0, 19), await readEntries(join(folder, f)), unpackHand, drills)))).flat();
 }
 
 const mix = (a, b, k) => a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * k, y: p.y + (b[i].y - p.y) * k, z: p.z + (b[i].z - p.z) * k }));

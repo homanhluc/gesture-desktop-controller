@@ -3,8 +3,9 @@ import type { HandSample } from '../engines/gesture';
 import type { Command } from '../engines/session';
 import type { Display } from '../engines/pointer';
 import type { Config } from './config';
-import type { Point, Vec3 } from './geometry';
+import type { Point, Rect, Vec3 } from './geometry';
 import type { Touch } from './gestures';
+import type { Cue } from './lesson';
 import type { CameraStatus, ControlMode, NoticeCode, PlatformInfo } from './ipc';
 
 /** Bàn tay nén gọn: toạ độ nhân 10 000 rồi làm tròn, đủ chính xác tới 0,1 px ở 1280×720. */
@@ -20,8 +21,10 @@ export type RecordEntry =
   | { type: 'notice'; code: NoticeCode }
   /** Người dùng bấm "Vừa bị sai": lỗi nằm trong vài giây ngay trước dòng này. */
   | { type: 'mark' }
+  /** App vừa bảo người dùng làm việc này, trong `ms` tới. `t` cùng đồng hồ với khung hình. */
+  | { type: 'cue'; cue: Cue; t: number; ms: number }
   | {
-    type: 'frame'; t: number; aspect: number; inferenceMs: number; latencyMs: number; brightness: number | null; hands: PackedHand[];
+    type: 'frame'; t: number; aspect: number; inferenceMs: number; latencyMs: number; brightness: number | null; hands: PackedHand[]; head?: Rect | null;
     phase: Phase; touch: Touch | null; cursor: Point | null; commands: readonly Command[];
   };
 
