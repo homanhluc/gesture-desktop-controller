@@ -24,12 +24,16 @@ export interface CursorInput {
   isFrozen: boolean;
   /** 1 là con trỏ đi theo tay; nhỏ hơn 1 là ngón có thể sắp chạm nên con trỏ đứng chờ. Quãng chưa đi được trả lại khi về 1, hoặc bỏ nếu ngón chạm thật. */
   follow: number;
+  /** Ngón trỏ có vẻ đang khép để bấm. Phần ngón tự đi thì chờ, còn bàn tay đang đi thật thì con trỏ vẫn đi theo. */
+  isTapping: boolean;
   /** Ngón trỏ còn đang duỗi ra sau khi bấm hay nghỉ: đầu ngón đi vì ngón mở, chưa phải vì muốn trỏ chỗ khác. */
   isOpening: boolean;
   /** Hướng từ đầu ngón trỏ tới đầu ngón cái, dài bằng 1. Ngón tự đi về hướng đó có thể là bắt đầu bấm. */
   toThumb: Point;
   /** Đang kéo thứ gì đó: tay đi là con trỏ đi ngay. */
   isDragging: boolean;
+  /** Quãng tay (lòng bàn tay) đã đi trong lúc con trỏ còn phải đứng chờ xem có đúng là kéo không: giờ đi bù. */
+  missed?: Point;
 }
 
 export interface CursorState {
@@ -61,16 +65,19 @@ export interface CursorState {
   owed: Point;
   /** Phần của khung hình vừa rồi chưa hiện ra vì ngón đi về phía ngón cái. Khung hình sau vẫn không giống bấm thì hiện. */
   fresh: Point;
+  /** Khung hình trước vừa bị bỏ vì đầu ngón nhảy vô lý (`LEAP`). */
+  hasSkipped: boolean;
 }
 
 const NOWHERE: Point = { x: 0, y: 0 };
 export const initialCursor = (position: Point | null = null): CursorState => ({
-  t: 0, filter: null, guide: null, isTipLed: false, lead: null, steady: null, palm: null, position, origin: null, landingSince: null, isFrozen: true, held: null, pace: 0, push: 0, owed: NOWHERE, fresh: NOWHERE,
+  t: 0, filter: null, guide: null, isTipLed: false, lead: null, steady: null, palm: null, position, origin: null, landingSince: null, isFrozen: true, held: null, pace: 0, push: 0, owed: NOWHERE, fresh: NOWHERE, hasSkipped: false,
 });
 
 const FILTER = { cutoffHz: 1, beta: 12 };
 const FIRST_DT_S = 1 / 30;
 const MAX_DT_S = 0.1;
+/** Con trỏ không đi nhanh hơn chừng này (pixel/giây), kể cả lúc đi bù: nhanh hơn thì mắt thấy là nhảy. */
 const MAX_SPEED = 9000;
 /** Cỡ bàn tay đo được dao động vài phần trăm mỗi khung; làm mượt để nó không kéo con trỏ theo. */
 const PALM_SMOOTHING_S = 0.5;
@@ -96,11 +103,16 @@ const LANDING = { speed: 1, maxMs: 500 };
 const HOLD = { openingMs: 300, palms: 0.2, ms: 600 };
 /**
  * Nhích chậm thì con trỏ chỉ đi một phần để ngắm nút nhỏ và để nhiễu của model không hiện lên màn, rồi tăng đều tới `fullSpeed` (lòng bàn
- * tay/giây) là đi đủ. Cả hai trục chung một hệ số, nên tay đi hướng nào con trỏ đi đúng hướng đó.
+ * tay/giây) là đi đủ. `curve` trên 1 thì lúc chậm càng chính xác mà lúc lia không đổi. Cả hai trục chung một hệ số, nên tay đi hướng nào con trỏ đi đúng hướng đó.
  */
-const PRECISION = { slowest: 0.12, fullSpeed: 1 };
-/** Hệ số đi theo tốc độ đã làm mượt: theo tốc độ từng khung hình thì nhiễu của tốc độ bị nhân đôi và con trỏ giật. */
-const PACE_SMOOTHING_S = 0.12;
+const PRECISION = { slowest: 0.08, fullSpeed: 1, curve: 1.5 };
+/**
+ * Hệ số đi theo tốc độ đã làm mượt: theo tốc độ từng khung hình thì nhiễu của tốc độ bị nhân đôi và con trỏ giật.
+ * Chậm lại thì theo nhanh gấp đôi, để ngón vừa dừng là con trỏ hết trôi.
+ */
+const PACE_SMOOTHING_S = { faster: 0.06, slower: 0.03 };
+/** Đang ngờ là bấm mà cả bàn tay đi nhanh hơn mức này (lòng bàn tay chuẩn/giây) là đang đưa con trỏ đi: theo dần, tới gấp đôi mức này thì theo đủ. Bấm lúc tay tựa thì bàn tay gần như yên. */
+const TRAVELLING_SPEED = 1.3;
 /**
  * Con trỏ đi y như tay. Chỉ khi nó còn xa mép hơn hẳn tay (quá `1 + slack` lần) và tay đi nhanh thì mới đi nhanh hơn, tối đa `fastest` lần: đặt tay xuống lúc con trỏ
  * ở tận đầu kia thì đưa tay hết tầm vẫn tới mép. Cả hai trục chung một hệ số: mỗi trục một hệ số thì con trỏ bị bẻ hướng, phải chỉnh lại nhiều hơn.
@@ -156,6 +168,8 @@ interface Motion {
   move: Point;
   /** Phần trong `move` mà ngón tự đi về phía ngón cái. */
   doubtful: Point;
+  /** Phần trong `move` mà cả bàn tay cùng đi, không tính ngón tự đi. */
+  byPalm: Point;
   steady: Point;
   palm: Point;
   /** Tốc độ tay, theo lòng bàn tay/giây. */
@@ -166,14 +180,17 @@ interface Motion {
 
 type Aim = Pick<CursorState, 'origin' | 'landingSince'> & { /** Chỗ tay đang chỉ trên màn hình, null khi vừa đặt tay. */ target: Point | null };
 
-/** Tay ra khỏi tầm thì kéo cả vùng theo, nên quay lại là con trỏ đi ngay. */
-function aim(state: CursorState, m: Motion, ctx: CursorContext): Aim {
+/**
+ * Tay ra khỏi tầm thì kéo cả vùng theo, nên quay lại là con trỏ đi ngay. Đang kéo thì không phải vừa đặt tay sang chỗ mới, dù điểm dẫn nhảy từ đầu ngón xuống
+ * chỗ hai ngón chụm: hiểu nhầm chỗ này thì ở gần mép dưới, con trỏ đứng im cả nửa giây đầu của cú kéo.
+ */
+function aim(state: CursorState, m: Motion, isDragging: boolean, ctx: CursorContext): Aim {
   const { scale, home } = placementOf(ctx);
   const locate = (origin: Point) => add(home, times(toStandard(ctx.range, over(subtract(m.steady, origin), m.palm)), scale));
   const outside = (p: Point) => over(subtract(p, clampToRect(ctx.screen, p)), scale);
   const beyond = state.origin ? outside(locate(state.origin)) : NOWHERE;
-  const isNewPlace = !state.origin || (m.wasFrozen && Math.hypot(beyond.x, beyond.y) > MOVED_PALMS);
-  if (isNewPlace || state.landingSince !== null) {
+  const isNewPlace = state.landingSince !== null || (m.wasFrozen && Math.hypot(beyond.x, beyond.y) > MOVED_PALMS);
+  if (!state.origin || (isNewPlace && !isDragging)) {
     const since = state.landingSince ?? m.t;
     const isLanding = m.speed > LANDING.speed && m.t - since < LANDING.maxMs;
     return { target: null, origin: m.steady, landingSince: isLanding ? since : null };
@@ -206,8 +223,16 @@ function land(pushed: number, wanted: Point, { screen, screens = [] }: CursorCon
   return push < CROSS_PALMS ? { position, push } : { position: clampToRect(next, wanted), push: 0 };
 }
 
-function followHand(state: CursorState, m: Motion, { follow, isOpening, isDragging }: CursorInput, ctx: CursorContext): Pick<CursorState, 'position' | 'origin' | 'landingSince' | 'held'> & Partial<Pick<CursorState, 'push' | 'owed' | 'fresh'>> {
-  const { target, ...placed } = aim(state, m, ctx);
+/** Phần nợ còn trả được. Tay đã đẩy quá mép ngoài cùng thì phần quá mép không bao giờ đi được: giữ lại thì tay quay về rồi mà con trỏ vẫn dính mép. */
+function payable(owed: Point, { x, y }: Point, { screen, screens = [] }: CursorContext): Point {
+  const all = [screen, ...screens];
+  const [left, top] = [Math.min(...all.map((s) => s.x)), Math.min(...all.map((s) => s.y))];
+  const [right, bottom] = [Math.max(...all.map((s) => s.x + s.width)) - 1, Math.max(...all.map((s) => s.y + s.height)) - 1];
+  return { x: clamp(owed.x, left - x, right - x), y: clamp(owed.y, top - y, bottom - y) };
+}
+
+function followHand(state: CursorState, m: Motion, { follow, isTapping, isOpening, isDragging }: CursorInput, ctx: CursorContext): Pick<CursorState, 'position' | 'origin' | 'landingSince' | 'held'> & Partial<Pick<CursorState, 'push' | 'owed' | 'fresh'>> {
+  const { target, ...placed } = aim(state, m, isDragging, ctx);
   const { scale, home } = placementOf(ctx);
   const position = clampToRect(ctx.screen, state.position ?? home);
   if (!target) return { ...placed, position, held: { at: m.steady, since: m.t } };
@@ -220,15 +245,22 @@ function followHand(state: CursorState, m: Motion, { follow, isOpening, isDraggi
   const pace = Math.min(1, m.pace / PRECISION.fullSpeed);
   const byHand = times(m.move, scale);
   const boost = 1 + (catchUp(byHand, position, target, ctx.screen) - 1) * pace * pace;
-  const share = PRECISION.slowest + (1 - PRECISION.slowest) * pace;
+  const share = PRECISION.slowest + (1 - PRECISION.slowest) * pace ** PRECISION.curve;
   const fastest = (MAX_SPEED * m.dt) / Math.max(Math.hypot(byHand.x, byHand.y) * boost, 1);
   const gain = boost * Math.min(share, fastest);
   const step = add(NOWHERE, byHand, gain);
-  if (follow < 1) return { ...placed, position, held: null, owed: add(add(state.owed, state.fresh), step), fresh: NOWHERE };
+  if (follow < 1 || isTapping) {
+    const travelling = follow < 1 ? 0 : clamp(Math.hypot(m.byPalm.x, m.byPalm.y) / m.dt / TRAVELLING_SPEED - 1, 0, 1);
+    const shown = add(NOWHERE, times(m.byPalm, scale), gain * travelling);
+    const landed = land(state.push, add(position, shown), ctx, scale);
+    return { ...placed, ...landed, held: null, owed: payable(subtract(add(add(state.owed, state.fresh), step), shown), landed.position ?? position, ctx), fresh: NOWHERE };
+  }
   const fresh = isDragging ? NOWHERE : times(add(NOWHERE, m.doubtful, gain), scale);
-  const repaid = 1 - Math.exp(-m.dt / REPAY_S);
-  const shown = add(add(add(step, fresh, -1), state.fresh), state.owed, repaid);
-  return { ...placed, ...land(state.push, add(position, shown), ctx, scale), held: null, owed: add(state.owed, state.owed, -repaid), fresh };
+  const own = add(add(step, fresh, -1), state.fresh);
+  const wanted = add(own, state.owed, 1 - Math.exp(-m.dt / REPAY_S));
+  const shown = add(NOWHERE, wanted, Math.min(1, (MAX_SPEED * m.dt) / Math.max(Math.hypot(wanted.x, wanted.y), 1)));
+  const landed = land(state.push, add(position, shown), ctx, scale);
+  return { ...placed, ...landed, held: null, owed: payable(subtract(add(own, state.owed), shown), landed.position ?? position, ctx), fresh };
 }
 
 export function stepCursor(state: CursorState, input: CursorInput, ctx: CursorContext): CursorState {
@@ -238,7 +270,7 @@ export function stepCursor(state: CursorState, input: CursorInput, ctx: CursorCo
   const palm = isStale || !state.palm ? input.palm : add(state.palm, subtract(input.palm, state.palm), 1 - Math.exp(-dt / PALM_SMOOTHING_S));
   const isTipLed = input.tip !== null;
   const strayed = input.tip && state.isTipLed && state.lead && !isStale ? over(subtract(subtract(input.tip, input.control), state.lead), palm) : NOWHERE;
-  if (!input.isDragging && Math.hypot(strayed.x, strayed.y) > LEAP.palms + LEAP.palmsPerSecond * dt) return state;
+  if (!input.isDragging && Math.hypot(strayed.x, strayed.y) > LEAP.palms + LEAP.palmsPerSecond * dt) return { ...state, hasSkipped: true };
   // Đổi điểm dẫn thì con trỏ ở yên, từ khung hình sau mới đi theo điểm mới. Nhờ vậy co ngón rồi duỗi ra chỗ khác giống như nhấc chuột lên đặt lại.
   const isNewGuide = isStale || isTipLed !== state.isTipLed;
   const filter = oneEuro(isNewGuide ? null : state.filter, input.tip ?? input.control, palm, dt, FILTER.cutoffHz, FILTER.beta);
@@ -247,14 +279,17 @@ export function stepCursor(state: CursorState, input: CursorInput, ctx: CursorCo
   const steady = isTipLed ? guide : add(guide, state.lead ?? NOWHERE);
   // Vắng lâu thì quên chỗ đặt tay cũ ngay cả khi tay chưa chỉ, để lúc chỉ mới lấy chỗ mới.
   const isNewPlace = absent > FORGET_MS || (lead !== null && state.lead === null);
-  const base: CursorState = { ...state, t: input.t, palm, filter, guide, isTipLed, lead, steady, origin: isNewPlace ? null : state.origin };
+  const base: CursorState = { ...state, t: input.t, palm, filter, guide, isTipLed, lead, steady, hasSkipped: false, origin: isNewPlace ? null : state.origin };
   if (input.isFrozen) return { ...base, isFrozen: true, held: { at: state.isFrozen && state.held ? state.held.at : steady, since: input.t }, owed: NOWHERE, fresh: NOWHERE };
   const move = isNewGuide || !state.steady ? NOWHERE : toStandard(ctx.range, over(subtract(steady, state.steady), palm));
   const own = isNewGuide || !lead || !state.lead ? NOWHERE : over(subtract(lead, state.lead), palm);
   const doubtful = toStandard(ctx.range, add(NOWHERE, own, doubtOf(own, input.toThumb, dt)));
   const speed = Math.hypot(filter.speed.x, filter.speed.y);
   // Vừa được đi lại thì tăng tốc từ đầu: tay đang vung mà đổi thế thì con trỏ không vọt đi ngay khung hình đầu.
-  const pace = isStale || state.isFrozen ? 0 : state.pace + (speed - state.pace) * (1 - Math.exp(-dt / PACE_SMOOTHING_S));
-  const motion: Motion = { t: input.t, dt, move, doubtful, steady, palm, speed, pace, wasFrozen: state.isFrozen };
-  return { ...base, isFrozen: false, pace, ...followHand(base, motion, input, ctx) };
+  const pace = isStale || state.isFrozen ? 0 : state.pace + (speed - state.pace) * (1 - Math.exp(-dt / PACE_SMOOTHING_S[speed < state.pace ? 'slower' : 'faster']));
+  const motion: Motion = { t: input.t, dt, move, doubtful, byPalm: subtract(move, toStandard(ctx.range, own)), steady, palm, speed, pace, wasFrozen: state.isFrozen };
+  const owed = input.missed ? add(base.owed, times(toStandard(ctx.range, input.missed), placementOf(ctx).scale)) : base.owed;
+  // Vừa bỏ một khung hình mà ngón còn nhảy tiếp thì thường là ngón đang đổi thế: chờ thêm một khung hình, kẻo trả nợ xong lại phải quay về.
+  const follow = state.hasSkipped && !input.isDragging ? 0 : input.follow;
+  return { ...base, isFrozen: false, pace, ...followHand({ ...base, owed }, motion, { ...input, follow }, ctx) };
 }

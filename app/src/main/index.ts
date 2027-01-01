@@ -4,10 +4,13 @@ import { join } from 'node:path';
 import { app, powerMonitor, screen, shell, systemPreferences } from 'electron';
 import { createInput, FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
 import { layoutSignature, targetOf, type Display } from '../engines/pointer';
-import { actionName } from '../shared/actions';
-import { jobOf, waitMs, type Config, type ShortcutName } from '../shared/config';
-import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode } from '../shared/ipc';
+import { actionName, isCloseApp, ringOf, type Action } from '../shared/actions';
+import { jobOf, slotsOf, waitMs, type Config, type ShortcutName } from '../shared/config';
+import { SWAPPABLE } from '../shared/gestures';
+import { translate } from '../shared/i18n';
+import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode, ShownSlot } from '../shared/ipc';
 import { packHand } from '../shared/recording';
+import { MODES, type RingId } from '../shared/wheel';
 import { parseConfig, serveApi, serveEngine, serveOverlay, type Handlers } from './api';
 import { restrictPermissions, serveAssets } from './assets';
 import { Controller } from './controller';
@@ -18,7 +21,7 @@ import { readPlatform } from './platform';
 import { openRecorder, RECORD_FLAG } from './recorder';
 import { FLAGS, Shortcuts } from './shortcuts';
 import { bind } from './signs';
-import { loadConfig, saveConfig } from './store';
+import { loadConfig, saveConfig, upgradeNews } from './store';
 import { createTray } from './tray';
 import { EngineWindow, Overlays, UiWindow } from './windows';
 
@@ -76,7 +79,7 @@ function main(): void {
     recordedMode = state.mode;
     ui.send('state', state);
     updateTray(state);
-    updateHud();
+    updateOverlays();
   };
   const notify = (code: NoticeCode, detail: string | null = null) => {
     log.write('info', `thông báo: ${code}${detail ? ` ${detail}` : ''}`);
@@ -86,14 +89,27 @@ function main(): void {
   };
 
   const target = () => targetOf(displays, config.displayId);
-  const updateHud = () => {
-    const isHidden = !config.showHud || (controller.mode !== 'on' && controller.mode !== 'paused');
-    const posing = lastLive?.phase === 'closing' ? 'victory' : (lastLive?.sign ?? null);
-    const action = jobOf(config, posing);
-    overlays.showHud(isHidden ? null : {
-      type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: lastLive?.phase ?? 'idle', touch: lastLive?.touch ?? null, scroll: lastLive?.scroll ?? 0,
-      job: action && actionName(action, config.language, platform.os), holdMs: waitMs(config, posing),
-    });
+  const nameOf = (action: Action) => actionName(action, config.language, platform.os);
+  /** Ô nào máy này không làm được việc của nó thì không vẽ. */
+  const shownIn = (ring: RingId): (ShownSlot | null)[] => {
+    const all = ring === 'modes' ? MODES.map((job) => ({ job, name: translate(config.language, `mode.${job}`), isHeld: false }))
+      : slotsOf(config, ring).map((job) => job && { job, name: nameOf(job), isHeld: isCloseApp(job) });
+    return all.map((shown, slot) => (bound.rings[ring]?.[slot] ? shown : null));
+  };
+  const updateOverlays = () => {
+    const isRunning = controller.mode === 'on' || controller.mode === 'paused';
+    const { phase = 'idle', touch = null, act = null, sign = null, scroll = 0, wheel = null, picked = null } = lastLive ?? {};
+    // Không thao tác nào mở vòng thì khỏi dựng sẵn cửa sổ của nó.
+    const hasWheel = SWAPPABLE.some((id) => ringOf(config.gestures[id].action));
+    const ring = wheel?.ring ?? picked?.ring ?? 'quick';
+    const title = ring === 'quick' || ring === 'modes' ? null : translate(config.language, `mode.${ring}`);
+    overlays.showWheel(isRunning && hasWheel ? { type: 'wheel', language: config.language, title, slots: shownIn(ring), wheel, picked } : null);
+    // Đang giơ thế nào thì nói tên việc của thế đó. Chuột phải và ba ngón ra việc ngay nên chỉ cần hình.
+    const action = jobOf(config, sign ?? (touch === 'middle' ? touch : act));
+    overlays.showHud(isRunning && config.showHud ? {
+      type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase, touch, act, scroll,
+      action, name: sign && action ? nameOf(action) : '', holdMs: waitMs(config, sign),
+    } : null);
   };
 
   const input: InputController = createInput({
@@ -115,12 +131,13 @@ function main(): void {
       stateChanged: () => refresh(),
       live: (live) => {
         lastLive = live;
-        updateHud();
+        updateOverlays();
         if (ui.isOpen) ui.send('live', live);
       },
       frame: (frame, live, commands, latencyMs) => recorder?.write({
         type: 'frame', t: Math.round(frame.t * 10) / 10, aspect: frame.aspect, inferenceMs: Math.round(frame.inferenceMs * 10) / 10, latencyMs, brightness: frame.brightness,
         hands: frame.hands.map(packHand), ...(frame.head !== undefined && { head: frame.head }), phase: live.phase, touch: live.touch, cursor: live.cursor, commands,
+        ...(live.wheel && { ring: live.wheel.ring, lit: live.wheel.lit }), ...(live.picked && { picked: live.picked }),
       }),
       calibration: (view) => overlays.showCalibration(view && { type: 'calibration', language: config.language, ...view }, target()),
       cue: ({ cue, ms }, t) => recorder?.write({ type: 'cue', cue, t: Math.round(t * 10) / 10, ms }),
@@ -239,7 +256,8 @@ function main(): void {
   watchDisplays(updateDisplays);
   void shortcuts.register().then(refresh);
   if (loaded.upgradedFrom !== null) removeAutostart();
-  if (loaded.backup) notify(loaded.upgradedFrom === null ? 'configReset' : 'configUpgraded', loaded.backup);
+  const news = upgradeNews(loaded);
+  if (news) notify(news, loaded.backup);
   log.write('info', `khởi động ${platform.version} trên ${platform.os} ${platform.release} ${platform.session ?? ''} ${platform.desktop ?? ''}`);
 
   setInterval(() => {

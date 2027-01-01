@@ -3,4 +3,4 @@ export { initialGesture, stepGesture, type GestureFrame, type GestureState } fro
 export type { HandFeatures, HandSample, Pair } from './landmarks';
 export { initialPresence, stepPresence, type PresenceState } from './presence';
 export { jointsOf, shapeOf, type HandShape } from './shape';
-export { initialSigns, SAMPLE_HOLD_MS, SAMPLE_TAKES, startSampling, stepSampling, stepSigns, type Sampling, type Sign, type SignState } from './signs';
+export { initialSigns, REPEAT, SAMPLE_HOLD_MS, SAMPLE_TAKES, startSampling, stepSampling, stepSigns, type Sampling, type Sign, type SignState } from './signs';

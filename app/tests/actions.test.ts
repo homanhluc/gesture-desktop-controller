@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { codesOf } from '../src/engines/device/keycodes';
-import { actionSchema, GROUPS, isRepeating, keysOf, PRESET_IDS, presetsIn } from '../src/shared/actions';
+import { actionSchema, GROUPS, isCloseApp, isRepeating, keysOf, PRESET_IDS, presetsIn } from '../src/shared/actions';
 import { chordOf, isChord, KEYS, printChord } from '../src/shared/keys';
 
 const press = (code: string, held: Partial<Record<'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey', boolean>> = {}) => chordOf({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...held });
@@ -39,8 +39,14 @@ describe('[F1] việc gán cho cử chỉ riêng', () => {
     for (const key of KEYS) expect([codesOf([key], (c) => c.keysym), codesOf([key], (c) => c.vk)].flat(), key).toHaveLength(2);
   });
 
-  it('chỉ âm lượng mới làm lại khi giữ, và file cài đặt sửa bậy không lọt qua', () => {
-    expect(PRESET_IDS.filter((preset) => isRepeating({ preset }))).toEqual(['volumeUp', 'volumeDown']);
+  it('tổ hợp tự gõ mà tắt cả ứng dụng thì cũng là đóng ứng dụng; đóng một tab hay phím khác thì không', () => {
+    for (const keys of [['Alt', 'F4'], ['Ctrl', 'Q'], ['Ctrl', 'Shift', 'Q'], ['Meta', 'Q'], ['Shift', 'Ctrl', 'Q']]) expect(isCloseApp({ keys }), keys.join()).toBe(true);
+    for (const keys of [['F4'], ['Alt', 'F5'], ['Ctrl', 'W'], ['Q'], ['Ctrl', 'C']]) expect(isCloseApp({ keys }), keys.join()).toBe(false);
+    expect(PRESET_IDS.filter((preset) => isCloseApp({ preset }))).toEqual(['closeApp']);
+  });
+
+  it('chỉ âm lượng và cỡ chữ mới làm lại khi giữ, và file cài đặt sửa bậy không lọt qua', () => {
+    expect(PRESET_IDS.filter((preset) => isRepeating({ preset }))).toEqual(['volumeUp', 'volumeDown', 'zoomIn', 'zoomOut']);
     for (const bad of [{ preset: 'format' }, { keys: ['Ctrl'] }, { keys: ['rm'] }, {}]) expect(actionSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 });

@@ -4,8 +4,8 @@ import { isSwappable, type Touch } from '../../shared/gestures';
 import type { Cue } from '../../shared/lesson';
 import { useApp } from './store';
 
-/** Thế tay của từng việc: ngón trỏ thẳng để dẫn con trỏ, hai kiểu chạm, giơ ngón cái để cuộn, bung ba ngón để chọn ứng dụng, giơ chữ V để đóng ứng dụng, và nắm hờ để nghỉ. */
-export type Pose = 'move' | Exclude<Touch, 'both'> | 'scroll' | 'burst' | 'victory' | 'rest';
+/** Thế tay của từng việc: ngón trỏ thẳng để dẫn con trỏ, hai kiểu chạm, giơ ngón cái để cuộn, bung ba ngón, giơ chữ V, giơ bốn ngón, và nắm hờ để nghỉ. */
+export type Pose = 'move' | Exclude<Touch, 'both'> | 'scroll' | 'burst' | 'victory' | 'four' | 'rest';
 type Finger = 'thumb' | 'index' | 'middle' | 'ring' | 'pinky';
 /** Gốc, hai khớp và đầu ngón, trên khung 50 × 48, nhìn như soi gương tay phải. */
 type Joints = readonly [string, string, string, string];
@@ -28,14 +28,19 @@ const POSES: Record<Drawn, { hand: Record<Finger, Joints>; meet?: string; free: 
   middle: { hand: { ...OPEN, thumb: ['21 39', '12.5 39.5', '6.5 35.5', '8.6 29.4'], index: ['20.5 29', '17 19', '14.6 11.5', '12.6 4.6'], middle: ['28.5 31', '29 17.5', '14.5 14.5', '10 23.6'] }, meet: '9.3 26.6', free: ['index'] },
   victory: { hand: { ...CURLED, index: ['20.6 29', '17.4 19', '14.8 12', '12.4 5.6'], middle: ['27.4 28', '30.4 17.6', '33 11', '35.6 4.8'] }, free: ['index', 'middle'] },
   burst: { hand: { ...CURLED, thumb: OPEN.thumb, index: OPEN.index, middle: OPEN.middle }, free: ['thumb', 'index', 'middle'] },
+  four: {
+    hand: { thumb: ['19 40', '12.6 35.4', '18.6 31', '29 34.2'], index: ['20.8 29', '19.4 18.6', '19 12', '18.8 5.8'], middle: ['27 28', '26.8 17', '26.9 10', '27 3.6'], ring: ['32.3 29', '33.8 18.5', '34.6 12', '35.2 6.4'], pinky: ['36 32', '39.8 24.2', '41.8 19', '43.4 14.4'] },
+    free: ['index', 'middle', 'ring', 'pinky'],
+  },
   open: { hand: OPEN, free: [] },
   rest: { hand: CURLED, free: [] },
 };
 
-/** Thế tay thôi thì chưa đủ nói: cuộn phải lắc cổ tay nên có hai mũi tên cong quanh đầu ngón cái, đóng ứng dụng phải giữ nên có đồng hồ. */
+const CLOCK = { path: 'M2 38a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M8 34.6V38.4H10.6', place: 'translate(10 5) scale(0.82)' };
+/** Thế tay thôi thì chưa đủ nói: cuộn phải lắc cổ tay nên có hai mũi tên cong quanh đầu ngón cái, chữ V và bốn ngón phải giữ nên có đồng hồ. */
 const SIGNS: Partial<Record<Pose, { path: string; place: string }>> = {
   scroll: { path: 'M4.2 13.5C5.6 9 8.6 5.6 13 3.4M7.6 2.4L13 3.4L11.4 8.6M2.8 32.5C3.2 37 4.8 40.8 7.6 44M8.4 38.4L7.6 44L2.2 43.2', place: '' },
-  victory: { path: 'M2 38a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M8 34.6V38.4H10.6', place: 'translate(10 5) scale(0.82)' },
+  victory: CLOCK,
 };
 
 const at = (text: string): Point => { const [x, y] = text.split(' ').map(Number); return { x: x!, y: y! }; };
@@ -69,8 +74,8 @@ const ThumbOut = () => (
 
 function Fingers({ pose }: { pose: Drawn }) {
   const { hand, meet, free } = POSES[pose];
-  // Áp út và út không có việc gì.
-  const side = pose === 'open' ? undefined : 'idle';
+  // Trừ lúc giơ cả bốn ngón, áp út và út không có việc gì.
+  const side = pose === 'open' || pose === 'four' ? undefined : 'idle';
   const dot = (place: string, r: number) => <circle key={place} className="tip" cx={at(place).x} cy={at(place).y} r={r} />;
   return (
     <>
@@ -91,7 +96,7 @@ export function Hand({ pose }: { pose: Pose }) {
   const sign = SIGNS[pose];
   return (
     <svg className={`hand ${config.hand}`} viewBox="0 0 50 48" aria-hidden="true">
-      {sign && <path className={`sign for-${pose}`} d={sign.path} />}
+      {sign && <path className={`sign for-${sign === CLOCK ? 'hold' : pose}`} d={sign.path} />}
       <g transform={sign?.place || undefined}>{pose === 'scroll' ? <ThumbOut /> : <Fingers pose={pose} />}</g>
     </svg>
   );

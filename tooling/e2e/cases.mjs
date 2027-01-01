@@ -19,6 +19,8 @@ const TAIL_MS = 800;
 const PRESSING_MS = 500;
 /** Lệch ít hơn nửa một nút nhỏ thì ngắm vào giữa nút vẫn trúng. */
 const HALF_BUTTON_PX = 12;
+/** Các ô đã lấy, theo thứ tự. */
+const pickedIn = (lives) => lives.flatMap(({ picked }) => (picked ? [`${picked.ring}${picked.slot}`] : [])).join(' ');
 const inside = (e, r) => e.x >= r.x && e.y >= r.y && e.x <= r.x + r.width && e.y <= r.y + r.height;
 const turnOn = async (desk) => {
   const isStarted = desk.control('start');
@@ -43,8 +45,15 @@ const guideOf = async (desk) => {
   const [{ displays }, overlays] = [await desk.state(), await desk.overlays()];
   return overlays.find((w) => displays.some(({ bounds: d }) => Math.abs(w.width - d.width) <= 1 && Math.abs(w.height - d.height) <= 1));
 };
-/** Như CLOSE_SHOWN_MS trong app/src/shared/gestures.ts. */
+/** Vạch chờ chạy bao lâu trước khi đóng ứng dụng: `waitMs` của chữ V trong app/src/shared/config.ts. */
 const CLOSE_SHOWN_MS = 1600;
+/** Quãng từ lúc hiện vạch chờ tới lúc ra việc, khi chữ V được gán việc khác mà giơ lên từ thế không phải nắm tay. */
+const VICTORY_SHOWN_MS = 600;
+/** Chữ V mặc định mở vòng chọn nhanh. Đặt nó về đóng ứng dụng, như cài đặt của người đã đổi. */
+const letVClose = async (desk) => {
+  const { gestures } = (await desk.state()).config;
+  await desk.configure({ gestures: { ...gestures, victory: { action: { preset: 'closeApp' }, takes: null } } });
+};
 /** Các quãng app thấy ba ngón đang chụm, theo đồng hồ chung với ứng dụng đích. */
 async function pinches(desk) {
   const spans = [];
@@ -65,6 +74,8 @@ async function checkPinched({ desk, target, check }) {
   check('app có thấy cú chụm ba ngón', spans.length > 0, `${spans.length} lần`);
   check('con trỏ đứng yên suốt lúc chụm', moved.length === 0, `${moved.length} lần đi`);
 }
+/** Ứng dụng đích còn mấy cửa sổ (chỉ hỏi được GNOME). */
+const targetWindows = () => shellEval("global.get_window_actors().filter((a) => a.meta_window.get_title()?.startsWith('target-')).length");
 const LIST = 'org.gnome.settings-daemon.plugins.media-keys';
 const gsettings = (...args) => spawnSync('gsettings', ['get', ...args], { encoding: 'utf8' }).stdout.trim();
 /**
@@ -183,8 +194,9 @@ export const CASES = [
     },
   },
   {
-    name: 'close', rig: 'x11', title: 'giơ chữ V giữ yên hai giây: Alt+F4 đúng một lần lúc tay còn giơ, không phím nào bị giữ', video: 'close',
+    name: 'close', rig: 'x11', title: 'chữ V gán đóng ứng dụng, giơ yên hai giây: Alt+F4 đúng một lần lúc tay còn giơ, không phím nào bị giữ', video: 'close',
     async run({ desk, target, check }) {
+      await letVClose(desk);
       await start(desk);
       await sleep(lengthOf('close') + TAIL_MS);
       check('một lần Alt+F4', keys(target) === 'Alt_L↓ F4↓ F4↑ Alt_L↑', keys(target));
@@ -198,15 +210,15 @@ export const CASES = [
     },
   },
   {
-    name: 'close', rig: 'wayland', title: 'giơ chữ V giữ yên hai giây: GNOME đóng đúng cửa sổ đang dùng', video: 'close',
+    name: 'close', rig: 'wayland', title: 'chữ V gán đóng ứng dụng, giơ yên hai giây: GNOME đóng đúng cửa sổ đang dùng', video: 'close',
     async run({ desk, check }) {
-      const count = () => shellEval("global.get_window_actors().filter((a) => a.meta_window.get_title()?.startsWith('target-')).length");
+      await letVClose(desk);
       await start(desk);
       focus('target');
-      const before = count();
-      check('cửa sổ đang dùng bị đóng', await until(() => count() < before, lengthOf('close')), `${before} cửa sổ trước đó`);
+      const before = targetWindows();
+      check('cửa sổ đang dùng bị đóng', await until(() => targetWindows() < before, lengthOf('close')), `${before} cửa sổ trước đó`);
       await sleep(2500);
-      check('chỉ đóng một cửa sổ', count() === before - 1, `còn ${count()}`);
+      check('chỉ đóng một cửa sổ', targetWindows() === before - 1, `còn ${targetWindows()}`);
       check('app vẫn chạy', (await desk.state()).mode === 'on');
       check('không còn phím nào bị giữ', !isKeyHeld());
     },
@@ -223,6 +235,124 @@ export const CASES = [
       check('lúc ghi không gửi gì', clicks(target) === '' && keys(target) === '', `${clicks(target)} ${keys(target)}`);
       check('giơ lại thì ra Ctrl+C đúng một lần', await until(() => keys(target) !== '', lengthOf('sign')) && (await sleep(2500), keys(target) === 'Control_L↓ c↓ c↑ Control_L↑'), keys(target));
       check('không bấm chuột, không phím nào bị giữ', clicks(target) === '' && !isKeyHeld(), clicks(target));
+    },
+  },
+  {
+    name: 'swapJob', title: 'bấm Đổi rồi gán chữ V sang Sao chép: giơ lên là ra Ctrl+C đúng một lần, không mở vòng nữa. Gán phím đóng ứng dụng cho thế tay ra việc ngay thì không chạy', video: 'close',
+    async run({ desk, target, check }) {
+      const { gestures } = (await desk.state()).config;
+      await desk.inUi(async (ui) => {
+        const press = (name) => ui.getByRole('button', { name }).click();
+        await press(words['swap.openFor'].replace('{job}', words['do.quickWheel']));
+        await press(words['wheel.more']);
+        await press(new RegExp(`^${words['swap.job']}`));
+        await ui.getByText(words['group.edit'], { exact: true }).click();
+        await press(words['do.copy']);
+      });
+      const { config } = await desk.state();
+      // File cài đặt có thể đã có sẵn Alt+F4 tự gõ cho chạm ngón giữa. Bài này không chạm ngón giữa: chỉ xem app nói nó làm gì.
+      await desk.configure({ gestures: { ...config.gestures, middle: { action: { keys: ['Alt', 'F4'] }, takes: null } } });
+      check('giao diện nói rõ là thao tác đó không chạy', await desk.ui.getByText(words['guide.tooQuick']).count() === 1);
+      await desk.configure({ gestures: config.gestures });
+      check('chỉ chữ V đổi việc', JSON.stringify(config.gestures) === JSON.stringify({ ...gestures, victory: { action: { preset: 'copy' }, takes: null } }), JSON.stringify(config.gestures));
+      await start(desk);
+      await sleep(lengthOf('close') + TAIL_MS);
+      check('đúng một lần Ctrl+C dù giơ rất lâu, không có Alt+F4', keys(target) === 'Control_L↓ c↓ c↑ Control_L↑', keys(target));
+      const shown = (await desk.lives()).find((l) => l.phase === 'closing');
+      const [key] = target.of('key');
+      const waited = shown && key && key.at - shown.at;
+      check('chỉ phải giữ một giây', Math.abs(waited - VICTORY_SHOWN_MS) < 200, `${waited} ms sau lúc hiện vạch chờ`);
+      check('không bấm chuột, không phím nào bị giữ', clicks(target) === '' && !isKeyHeld(), clicks(target));
+    },
+  },
+  {
+    name: 'wheel', title: 'giữ chữ V thì vòng chọn nhanh mở quanh con trỏ: chỉ vào ô rồi bấm là lấy, nắm tay nghỉ hay hạ tay thì thôi, ô đóng ứng dụng phải giữ', video: 'wheel',
+    async run({ desk, target, check }) {
+      const isWayland = process.env.GDC_RIG === 'wayland';
+      // Ô bên phải là đóng ứng dụng, để bài này chỉ phải đưa tay ngang.
+      const [undo, closeApp, enter, paste, copy, back] = (await desk.state()).config.wheel;
+      await desk.configure({ wheel: [undo, enter, closeApp, paste, copy, back] });
+      await start(desk);
+      const windows = isWayland ? targetWindows() : 0;
+      const ring = () => until(async () => (await desk.overlays()).find((w) => w.width === w.height), lengthOf('wheel'));
+      const noRing = () => until(async () => !(await desk.overlays()).some((w) => w.width === w.height), 6000);
+      const opened = await ring();
+      const { cursor, at } = (await desk.lives()).find((l) => l.wheel);
+      const { bounds: screen } = (await desk.state()).displays.find(({ bounds }) => inside(cursor, bounds));
+      // Sát mép màn thì vòng lùi vào cho thấy đủ, nên chỉ đòi đúng tâm ở chiều không chạm mép.
+      const isCentered = ([from, length]) => {
+        const isAtEdge = opened[from] <= screen[from] || opened[from] + opened[length] >= screen[from] + screen[length];
+        const off = (cursor[from] - opened[from]) / opened[length] - 0.5;
+        return Math.abs(off) <= 0.5 && (isAtEdge || Math.abs(off - (from === 'y' ? 0.075 : 0)) < 0.01);
+      };
+      check('vòng mở quanh con trỏ, nằm trọn trong một màn', opened && inside(opened, screen) && inside({ x: opened.x + opened.width, y: opened.y + opened.height }, screen) && [['x', 'width'], ['y', 'height']].every(isCentered), JSON.stringify({ cursor, opened, screen }));
+      check('xong thì vòng biến mất', await noRing());
+      const moved = target.of('motion').filter((e) => e.at > at + 60);
+      check('con trỏ thật đứng yên suốt lúc vòng mở', moved.length === 0, `${moved.length} lần đi`);
+      check('bấm ở ô bên trái: Alt+Left đúng một lần', keys(target) === 'Alt_L↓ Left↓ Left↑ Alt_L↑', keys(target));
+      const again = await ring();
+      if (again) clickAt(Math.round(again.x + again.width * 0.8), Math.round(again.y + again.height / 2));
+      check('bấm chuột thật vào giữa một ô thì ứng dụng bên dưới nhận được', await until(() => clicks(target) === 'press1 release1', 1500), clicks(target));
+      await sleep(lengthOf('wheel') / 2);
+      await until(async () => (await desk.lives()).filter((l) => l.picked).length > 1, lengthOf('wheel'));
+      await sleep(1200);
+      const lives = await desk.lives();
+      const openings = lives.filter((l, i) => l.wheel && !lives[i - 1]?.wheel).length;
+      check('mở bốn lần, chỉ lấy hai lần: ô trái và ô phải', openings === 4 && pickedIn(lives) === 'quick5 quick2', `${openings} lần mở, lấy ${pickedIn(lives)}`);
+      if (isWayland) check('ô đóng ứng dụng: GNOME đóng đúng một cửa sổ', targetWindows() === windows - 1, `${windows} → ${targetWindows()}`);
+      else check('ô đóng ứng dụng: thêm đúng một lần Alt+F4', keys(target) === 'Alt_L↓ Left↓ Left↑ Alt_L↑ Alt_L↓ F4↓ F4↑ Alt_L↑', keys(target));
+      check('tay không bấm chuột lần nào, không phím nào bị giữ', clicks(target) === 'press1 release1' && !isKeyHeld(), clicks(target));
+    },
+  },
+  {
+    name: 'modes', title: 'giơ bốn ngón là vòng chế độ mở ngay: bấm Media thì vòng Media mở tiếp, bấm Bài trước là ra đúng phím đó một lần, rồi bấm chuột lại như thường', video: 'modes',
+    async run({ desk, target, check }) {
+      // Phím nhạc thật bị desktop giữ lại, nên ô bên trái của Media tạm là một phím mà ứng dụng đích nhìn thấy.
+      const { modes } = (await desk.state()).config;
+      await desk.configure({ modes: { ...modes, media: modes.media.map((action, slot) => (slot === 5 ? { preset: 'back' } : action)) } });
+      await start(desk);
+      await sleep(lengthOf('modes') + TAIL_MS);
+      const lives = await desk.lives();
+      const opened = lives.findIndex((l) => l.wheel);
+      const waited = lives.slice(0, opened).filter((l) => l.phase === 'closing').length;
+      check('bốn ngón là mở ngay, không có vạch chờ nào hiện ra', lives[opened]?.wheel.ring === 'modes' && waited === 0, `${waited} khung hình chờ`);
+      check('lấy Media rồi lấy ô bên trái của Media', pickedIn(lives) === 'modes2 media5', pickedIn(lives));
+      check('chỉ ra đúng một việc', keys(target) === 'Alt_L↓ Left↓ Left↑ Alt_L↑', keys(target));
+      check('đóng vòng rồi thì bấm chuột như thường, bấm trong vòng không lọt ra ngoài', clicks(target) === 'press1 release1' && !isKeyHeld(), clicks(target));
+      check('không còn vòng nào trên màn hình', !(await desk.overlays()).some((w) => w.width === w.height));
+    },
+  },
+  {
+    name: 'leftHand', rig: 'x11', title: 'tay trái làm đủ click, double click, kéo thả, chuột phải như tay phải', video: 'leftBasics',
+    async run({ desk, target, check }) {
+      await desk.configure({ hand: 'left' });
+      await start(desk);
+      await sleep(lengthOf('leftBasics') + TAIL_MS);
+      check('đúng thứ tự', clicks(target) === BASIC_CLICKS, clicks(target));
+      check('không gửi phím nào', keys(target) === '', keys(target));
+      const [dragPress, dragRelease] = target.of('press', 'release').slice(6, 8);
+      check('kéo đi xa rồi thả', dragPress && dragRelease && distance(dragPress, dragRelease) > 100, dragPress && dragRelease && `${distance(dragPress, dragRelease).toFixed(0)} px`);
+    },
+  },
+  {
+    name: 'swapPose', title: 'đặt thế tay khác cho Chọn ứng dụng: ghi ba lần rồi giơ lại là chỗ chọn ứng dụng mở ra, đúng một lần', video: 'sign',
+    async run({ desk, target, check }) {
+      const isWayland = process.env.GDC_RIG === 'wayland';
+      const isOpen = () => (isWayland ? shellEval('Main.overview.visible') : keys(target) !== '');
+      try {
+        await start(desk);
+        await desk.ui.evaluate(() => window.app.recordSign({ preset: 'chooseApp' }, 'burst'));
+        const isSaved = await until(async () => (await desk.state()).config.gestures.burst.takes?.length === 3, lengthOf('sign'));
+        const { mode, config } = await desk.state();
+        check('đủ ba lần thì lưu vào đúng thao tác đó, giữ nguyên việc, không thành cử chỉ riêng', isSaved && mode === 'on' && config.gestures.burst.action.preset === 'chooseApp' && config.signs.length === 0, mode);
+        check('lúc ghi không gửi gì', clicks(target) === '' && keys(target) === '' && !isOpen(), `${clicks(target)} ${keys(target)}`);
+        check('giơ lại thì mở chỗ chọn ứng dụng', await until(isOpen, lengthOf('sign')));
+        await sleep(2500);
+        check('chỉ một lần', isWayland ? isOpen() : keys(target) === 'Super_L↓ Super_L↑', keys(target));
+        check('không bấm chuột, không phím nào bị giữ', clicks(target) === '' && !isKeyHeld(), clicks(target));
+      } finally {
+        if (isWayland) shellEval('Main.overview.hide(); 1');
+      }
     },
   },
   {
@@ -433,6 +563,34 @@ export const CASES = [
       check('đang kéo', await desk.phase('dragging'));
       check('đã nhả', await until(() => target.of('release').length === 1, 4000));
       await releasedOnce({ target, check });
+    },
+  },
+  {
+    name: 'otherHand', title: 'đang kéo mà đổi sang tay trái: nhả ngay, tay phải hết điều khiển; đổi về thì ngón phải mở ra rồi mới nhấn lại được', video: 'holdDrag',
+    async run({ desk, target, check }) {
+      await start(desk);
+      check('đang kéo', await desk.phase('dragging'));
+      const before = Date.now();
+      await desk.configure({ hand: 'left' });
+      const release = await until(() => target.of('release')[0], 2000);
+      check('nhả ngay', release && release.at - before < 150, release && `${release.at - before} ms`);
+      await sleep(2000);
+      const after = target.events.filter((e) => release && e.at > release.at);
+      check('tay phải vẫn trong hình mà không ra thêm thao tác nào', after.length === 0, after.map((e) => e.type).slice(0, 8).join(' '));
+      await desk.configure({ hand: 'right' });
+      await releasedOnce({ target, check });
+    },
+  },
+  {
+    name: 'otherHandClose', title: 'chữ V đang đếm để đóng ứng dụng mà đổi sang tay trái: thôi, không gửi gì', video: 'close',
+    async run({ desk, target, check }) {
+      await letVClose(desk);
+      await start(desk);
+      check('vạch chờ đang chạy', await desk.phase('closing'));
+      await desk.configure({ hand: 'left' });
+      await sleep(4000);
+      check('không gửi phím nào, không bấm', keys(target) === '' && clicks(target) === '', `${keys(target)} ${clicks(target)}`);
+      check('không phím nào bị giữ', !isKeyHeld());
     },
   },
   {

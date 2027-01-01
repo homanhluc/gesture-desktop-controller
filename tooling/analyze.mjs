@@ -7,7 +7,7 @@ import { closingsOf } from './score/presses.mjs';
 import { actsOf, habitsOf, loadModule, readEntries } from './score/replay.mjs';
 
 const HERE = import.meta.dirname;
-const [{ initialSession, stepSession }, { unpackHand }, touch] = await Promise.all(['engines/session.ts', 'shared/recording.ts', 'engines/gesture/touch.ts'].map((path) => loadModule(join(HERE, '../app/src'), path)));
+const [{ initialSession, stepSession }, { unpackHand }, touch, { configSchema, defaultConfig }, { bind }, { actionName }, { MODES }, { translate }] = await Promise.all(['engines/session.ts', 'shared/recording.ts', 'engines/gesture/touch.ts', 'shared/config.ts', 'main/signs.ts', 'shared/actions.ts', 'shared/wheel.ts', 'shared/i18n.ts'].map((path) => loadModule(join(HERE, '../app/src'), path)));
 
 const DROPOUT_MS = 1000;
 const JUMP_PX = 500;
@@ -21,18 +21,31 @@ const TOUCHING = 0.22;
 const MARK_LOOKBACK_MS = 6000;
 const MAX_LISTED = 20;
 
-const NAMES = { left: 'bấm trái', double: 'bấm đúp', right: 'bấm phải', scroll: 'cuộn', apps: 'mở chọn ứng dụng', close: 'đóng ứng dụng', other: 'việc của bản cũ' };
+const NAMES = { left: 'bấm trái', double: 'bấm đúp', right: 'bấm phải', scroll: 'cuộn', apps: 'mở chọn ứng dụng', close: 'đóng ứng dụng', other: 'phím tắt, hoặc việc của bản cũ' };
 const TOUCH_NAMES = { index: 'chạm ngón trỏ', middle: 'chạm ngón giữa', both: 'chụm ba ngón' };
 const clock = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
 const share = (part, all) => `${((part.length * 100) / Math.max(1, all.length)).toFixed(0)}%`;
 const isControlling = (f) => f.mode === 'on' || f.mode === 'test';
 const isFrozen = (f) => f?.latencyMs > FREEZE_MS;
 
+/** Việc và thế tay người dùng tự đặt lúc ghi. Cấu hình của bản cũ không đọc được thì chạy lại bằng việc ban đầu. */
+function boundOf(config, os) {
+  const { success, data } = configSchema.safeParse(config);
+  return bind(success ? data : defaultConfig(), os);
+}
+
+/** Tên từng ô của từng vòng lúc ghi. Bản chưa có vòng chế độ thì chỉ có vòng chọn nhanh. */
+function ringNames({ wheel = [], modes = {} }, os) {
+  const named = (slots) => slots.map((action) => action && actionName(action, 'vi', os));
+  return { quick: named(wheel), modes: MODES.map((mode) => `chế độ ${translate('vi', `mode.${mode}`)}`), ...Object.fromEntries(MODES.map((mode) => [mode, named(modes[mode] ?? [])])) };
+}
+
 /** Gắn cấu hình, bố cục màn hình và chế độ đang có hiệu lực vào từng khung hình. `s` là mili giây từ đầu file. */
 function framesOf(entries) {
-  let [habits, displays, mode, camera] = [null, [], 'off', null];
+  let [habits, displays, mode, camera, os] = [null, [], 'off', null, 'linux'];
   return entries.flatMap((e) => {
-    if (e.type === 'start' || e.type === 'config') habits = { ...habitsOf(e.config), displayId: e.config.displayId ?? null };
+    if (e.type === 'start') os = e.platform?.os ?? os;
+    if (e.type === 'start' || e.type === 'config') habits = { ...habitsOf(e.config), displayId: e.config.displayId ?? null, bound: boundOf(e.config, os), rings: ringNames(e.config, os) };
     if (e.type === 'start' || e.type === 'displays') displays = e.displays;
     if (e.type === 'mode') mode = e.mode;
     if (e.type === 'camera') camera = e;
@@ -52,8 +65,8 @@ function replay(list) {
   return withActs(list.map((f) => {
     if (f.t < last || f.t - last > BREAK_MS) state = initialSession();
     last = f.t;
-    const { side, range, displayId } = f.habits;
-    const result = stepSession(state, f.hands, f.t, { config: { hand: side, speed: 1, displayId, range }, displays: f.displays, aspect: f.aspect, isPaused: !isControlling(f) });
+    const { side, range, displayId, bound } = f.habits;
+    const result = stepSession(state, f.hands, f.t, { config: { hand: side, speed: 1, displayId, range }, displays: f.displays, aspect: f.aspect, head: f.head, isPaused: !isControlling(f), ...bound });
     state = result.state;
     return { ...f, phase: result.view.phase, touch: result.view.touch, cursor: state.cursor.position, commands: result.commands, gesture: state.gesture, contact: state.interaction.contact };
   }));
@@ -118,6 +131,23 @@ function troubles(list) {
   return found;
 }
 
+/** Mỗi lần có vòng mở ra lúc ghi thì đã lấy những gì. Vòng chế độ thì lấy chế độ xong là sang ngay vòng việc của nó. */
+function wheelUses(list) {
+  return list.flatMap((f, i) => {
+    if (f.lit === undefined || list[i - 1]?.lit !== undefined) return [];
+    const title = f.ring === 'modes' ? 'vòng chế độ' : 'vòng chọn nhanh';
+    const end = list.findIndex((x, n) => n > i && x.lit === undefined);
+    if (end < 0) return [{ s: f.s, text: `${title} mở tới hết bản ghi` }];
+    const nameOf = ({ ring, slot }) => f.habits.rings[ring][slot] ?? `ô ${slot}`;
+    // Trước khi có vòng chế độ thì bản ghi chỉ giữ số ô.
+    const picks = list.slice(i, end + 1).flatMap(({ picked }) => (picked === undefined ? [] : [typeof picked === 'number' ? { ring: 'quick', slot: picked } : picked]));
+    const { ring = 'quick', lit } = list[end - 1];
+    const left = picks.at(-1)?.ring === ring ? [] : [lit === null ? 'thôi, chưa ô nào sáng' : `thôi, ${nameOf({ ring, slot: lit })} đang sáng`];
+    const how = [...new Set(picks.map(nameOf)).values().map((name) => `lấy ${name}`), ...left].join(', rồi ');
+    return [{ s: f.s, until: list[end].s, text: `${title} mở ${((list[end].s - f.s) / 1000).toFixed(1)} giây: ${how}` }];
+  });
+}
+
 const actEvents = (list) => list.flatMap((f) => f.acts.map((act) => ({ s: f.s, text: NAMES[act] ?? act })));
 const countText = (texts) => [...Map.groupBy(texts, (t) => t)].sort((a, b) => b[1].length - a[1].length).map(([text, all]) => `${text} ×${all.length}`).join(', ') || 'không có';
 
@@ -144,7 +174,9 @@ function printMoments(moments) {
 function printMark(s, list, events) {
   const at = lastControlled(list, s);
   console.log(`Bạn đánh dấu sai lúc ${clock(s)}${at === s ? '' : `, khi điều khiển đã tắt; tắt lúc ${clock(at)}`}. Trước đó:`);
-  const before = events.filter((m) => m.s <= at && at - m.s <= MARK_LOOKBACK_MS).sort((a, b) => a.s - b.s).slice(-MAX_LISTED);
+  // Vòng mở lâu thì tính theo lúc nó đóng: chỗ sai thường là lúc lấy ô.
+  const endOf = (m) => m.until ?? m.s;
+  const before = events.filter((m) => endOf(m) <= at && at - endOf(m) <= MARK_LOOKBACK_MS).sort((a, b) => endOf(a) - endOf(b)).slice(-MAX_LISTED);
   for (const m of before) console.log(`   ${clock(m.s)}  ${m.text}`);
   if (before.length === 0) console.log('   không có thao tác nào, có thể app đã bỏ lỡ cử chỉ của bạn');
 }
@@ -163,9 +195,11 @@ async function report(file) {
   console.log(`Nhịp ${gaps.length > 0 ? (1000 / percentile(gaps, 0.5)).toFixed(0) : '?'} fps, nhận diện ${percentile(list.map((f) => f.inferenceMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.inferenceMs), 0.95)}), từ camera tới lệnh ${percentile(list.map((f) => f.latencyMs), 0.5)} ms (p95 ${percentile(list.map((f) => f.latencyMs), 0.95)})`);
   console.log(`Con trỏ đi theo tay ${share(live.filter((f) => f.phase === 'move' || f.phase === 'dragging'), live)} thời gian thấy tay`);
   console.log(`Việc đã làm: ${countText(actEvents(list).map((a) => a.text))}`);
+  const wheels = wheelUses(list);
+  for (const { s, text } of wheels) console.log(`   ${clock(s)}  ${text}`);
   const moments = [...troubles(list), ...droppedTouches(now), ...missedTouches(now)];
   printMoments(moments);
-  for (const mark of entries.filter((e) => e.type === 'mark')) printMark(mark.at - entries[0].at, list, [...actEvents(list), ...moments]);
+  for (const mark of entries.filter((e) => e.type === 'mark')) printMark(mark.at - entries[0].at, list, [...actEvents(list), ...wheels, ...moments]);
   return console.log(compare(list, now));
 }
 

@@ -1,40 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { initialSession, stepSession, USUAL_JOBS, type BoundSign, type Command, type SessionState } from '../src/engines/session';
+import { initialSession, stepSession, USUAL_JOBS, type BoundSign, type Command } from '../src/engines/session';
 import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../src/engines/gesture';
 import { extractFeatures } from '../src/engines/gesture/landmarks';
-import { bind, type Bound } from '../src/main/signs';
-import { defaultConfig, waitMs, type Config } from '../src/shared/config';
+import { bind } from '../src/main/signs';
+import { defaultConfig, isTooQuick, waitMs, type Config } from '../src/shared/config';
 import { distance, type Rect } from '../src/shared/geometry';
-import { CLOSE_HOLD_MS, VICTORY_HOLD } from '../src/shared/gestures';
+import { CLOSE_GRIP_MS, CLOSE_HOLD_MS, VICTORY_HOLD } from '../src/shared/gestures';
+import type { Key } from '../src/shared/keys';
+import { MODES, type Mode } from '../src/shared/wheel';
+import { Desk, ILY } from './desk';
 import { LAYOUTS } from './displays';
 import { ASPECT, blend, Player, shape, type Shape } from './player';
 
 const DISPLAYS = LAYOUTS['bố cục máy thật']!;
-const ILY: BoundSign = { id: 'ily', takes: [shapeOf(shape('ily'), 'right')], commands: [{ type: 'keys', keys: ['Ctrl', 'C'] }], repeats: false };
 const FAR: Rect = { x: 0.05, y: 0.05, width: 0.1, height: 0.17 };
-
-/** Kịch bản tay đi qua cả phiên, có mẫu cử chỉ và có khung mặt. */
-class Desk {
-  state: SessionState = initialSession();
-  commands: Command[] = [];
-  away = 0;
-  head: Rect | null = null;
-  private readonly player = new Player();
-  constructor(public signs: readonly BoundSign[] = [ILY], public isPaused = false, public jobs: Bound['jobs'] = USUAL_JOBS) {
-    this.player.feed = (hands) => {
-      this.player.t += 33;
-      const { state, commands, view } = stepSession(this.state, hands, this.player.t, { config: { hand: 'right', speed: 1, displayId: null, range: null }, displays: DISPLAYS, aspect: ASPECT, isPaused: this.isPaused, signs: this.signs, jobs: this.jobs, head: this.head });
-      this.state = state;
-      this.commands.push(...commands);
-      if (view.isAway) this.away++;
-    };
-  }
-  play(script: (p: Player) => unknown): this {
-    script(this.player);
-    return this;
-  }
-  get done(): string[] { return this.commands.flatMap((c) => (c.type === 'move' ? [] : c.type === 'keys' ? [c.keys.join('+')] : c.type === 'button' ? [`${c.button} ${c.isDown ? 'xuống' : 'lên'}`] : [c.type])); }
-}
 
 describe('[F2] cử chỉ riêng', () => {
   it('giơ yên nửa giây thì bấm đúng một lần, giữ bao lâu cũng vậy, và mở tay ra không mở ứng dụng', () => {
@@ -153,9 +132,31 @@ describe('[F5] đổi việc và đổi thế tay của thao tác có sẵn', ()
   const showV = (p: Player) => p.to('point').hold(500).to('victory').hold(CLOSE_HOLD_MS + 300);
   const showIly = (ms: number) => (p: Player) => p.to('point').hold(800).to('ily', 100).hold(ms);
 
-  it('chưa đổi gì thì ba thao tác vẫn là chuột phải, chọn ứng dụng, đóng ứng dụng', () => {
-    expect(boundTo({})).toEqual({ signs: [], jobs: USUAL_JOBS });
-    expect([tapMiddle, burst, showV].map((script) => deskWith({}).play(script).done)).toEqual([RIGHT, ['apps'], ['close']]);
+  it('chưa đổi gì thì là chuột phải, chọn ứng dụng, và mở vòng chọn nhanh', () => {
+    expect(boundTo({})).toMatchObject({ signs: [], jobs: USUAL_JOBS });
+    expect([tapMiddle, burst].map((script) => deskWith({}).play(script).done)).toEqual([RIGHT, ['apps']]);
+    const desk = deskWith({}).play(showV);
+    expect([desk.done, desk.views.at(-1)?.phase]).toEqual([[], 'choosing']);
+  });
+
+  it('gán đóng ứng dụng cho chữ V thì phải giữ đủ hai giây', () => {
+    const close = { victory: { action: { preset: 'closeApp' as const }, takes: null } };
+    expect(deskWith(close).play((p) => p.to('point').hold(500).to('victory').hold(CLOSE_HOLD_MS - 300).to('fist').hold(500)).done).toEqual([]);
+    expect(deskWith(close).play(showV).done).toEqual(['close']);
+  });
+
+  it('một vòng: ô nào máy này không làm được, hay để trống, thì không lấy được; đóng ứng dụng thì phải nắm tay rồi giữ; giữ tay thì chỉ các việc như âm lượng làm lại đều đều', () => {
+    const wheel: Config['wheel'] = [{ preset: 'mute' }, null, { preset: 'closeApp' }, { keys: ['Alt', 'F4'] }, { preset: 'copy' }, { preset: 'zoomIn' }];
+    const [keys, once, held] = [(...all: Key[]) => ({ jobs: [{ type: 'keys', keys: all }] }), { holdMs: 0, repeats: false }, { holdMs: CLOSE_GRIP_MS, repeats: false }];
+    expect(bind({ ...defaultConfig(), wheel }, 'darwin').rings.quick).toEqual([null, null, { jobs: [{ type: 'close' }], ...held }, { ...keys('Alt', 'F4'), ...held }, { ...keys('Meta', 'C'), ...once }, { ...keys('Meta', '='), holdMs: 0, repeats: true }]);
+  });
+
+  it('vòng chế độ: mỗi ô mở vòng việc của chế độ đó; chế độ không còn việc nào làm được trên máy này thì không có ô', () => {
+    const { modes } = defaultConfig();
+    const turnTo = (ring: Mode) => ({ jobs: [{ type: 'wheel', ring }], holdMs: 0, repeats: false });
+    expect(bind(defaultConfig(), 'linux').rings.modes).toEqual(MODES.map(turnTo));
+    const { rings } = bind({ ...defaultConfig(), modes: { ...modes, read: modes.read.map(() => null) } }, 'darwin');
+    expect(rings.modes).toEqual(MODES.map((mode) => (mode === 'read' || mode === 'media' ? null : turnTo(mode))));
   });
 
   it('đổi việc: thế tay cũ ra việc mới', () => {
@@ -169,8 +170,8 @@ describe('[F5] đổi việc và đổi thế tay của thao tác có sẵn', ()
   it('không làm gì, hoặc việc máy này không làm được, thì không gửi lệnh nào và chữ V không chờ', () => {
     const none = { action: null, takes: null };
     for (const [id, script] of [['middle', tapMiddle], ['burst', burst], ['victory', showV]] as const) expect(deskWith({ [id]: none }).play(script).done, id).toEqual([]);
-    expect(boundTo({ victory: none }).jobs.hold).toBeNull();
-    expect(boundTo({ victory: { action: { preset: 'mute' }, takes: null } }, 'darwin').jobs).toMatchObject({ victory: [], hold: null });
+    expect(boundTo({ victory: none, four: none }).jobs.holds).toEqual({ victory: null, four: null });
+    expect(boundTo({ victory: { action: { preset: 'mute' }, takes: null } }, 'darwin').jobs).toMatchObject({ victory: [], holds: { victory: null } });
   });
 
   it('đổi thế tay: thế mới làm việc đó, thế cũ thôi không làm gì', () => {
@@ -185,6 +186,18 @@ describe('[F5] đổi việc và đổi thế tay của thao tác có sẵn', ()
     expect(own.play((p) => p.hold(500)).done).toEqual(['close']);
   });
 
+  it('tự gõ Alt+F4 cũng như chọn Đóng ứng dụng: thế ra việc ngay thì không làm, thế khác phải giữ đủ hai giây', () => {
+    const quit = { action: { keys: ['Alt', 'F4'] } };
+    expect(deskWith({ middle: { ...quit, takes: null } }).play(tapMiddle).done).toEqual([]);
+    expect(deskWith({ burst: { ...quit, takes: null } }).play(burst).done).toEqual([]);
+    expect(isTooQuick(withGestures({ middle: { ...quit, takes: null } }), 'middle')).toBe(true);
+    expect(isTooQuick(withGestures({ middle: { ...quit, takes } }), 'middle')).toBe(false);
+    for (const [change, script] of [[{ victory: { ...quit, takes: null } }, (ms: number) => (p: Player) => p.to('point').hold(500).to('victory').hold(ms)], [{ burst: { ...quit, takes } }, showIly]] as const) {
+      expect(deskWith(change).play(script(CLOSE_HOLD_MS - 300)).done).toEqual([]);
+      expect(deskWith(change).play(script(CLOSE_HOLD_MS + 400)).done).toEqual(['Alt+F4']);
+    }
+  });
+
   it('chuột phải bằng thế tự đặt rơi đúng chỗ đang ngắm, dù đổi thế làm đầu ngón trỏ xê dịch', () => {
     const { signs, jobs } = boundTo({ middle: { action: { preset: 'rightClick' }, takes } });
     for (const ms of [100, 200, 300]) {
@@ -196,7 +209,8 @@ describe('[F5] đổi việc và đổi thế tay của thao tác có sẵn', ()
   });
 
   it('vạch chờ dài đúng quãng phải giữ, việc ra nhanh thì không có vạch', () => {
-    expect(waitMs(withGestures({}), 'victory')).toBe(1600);
+    expect(waitMs(withGestures({}), 'victory')).toBe(800);
+    expect(waitMs(withGestures({ victory: { action: { preset: 'closeApp' }, takes: null } }), 'victory')).toBe(1600);
     expect(waitMs(withGestures({ victory: { action: { preset: 'copy' }, takes: null } }), 'victory')).toBe(VICTORY_HOLD.raised - 400);
     expect(waitMs(withGestures({ victory: { action: { preset: 'closeApp' }, takes } }), 'victory')).toBe(CLOSE_HOLD_MS);
     expect(waitMs(withGestures({ burst: { action: { preset: 'chooseApp' }, takes } }), 'burst')).toBeNull();

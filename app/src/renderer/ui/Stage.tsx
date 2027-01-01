@@ -3,8 +3,9 @@ import { clamp } from '../../shared/geometry';
 import type { Live } from '../../shared/ipc';
 import type { Lesson } from '../../shared/lesson';
 import { CLOSE_HOLD_MS, isSwappable, type Touch } from '../../shared/gestures';
-import { actionName } from '../../shared/actions';
-import { jobOf, waitMs } from '../../shared/config';
+import { actionName, holdFor, type Action } from '../../shared/actions';
+import { jobOf, slotsOf, USUAL, waitMs } from '../../shared/config';
+import type { Mode } from '../../shared/wheel';
 import { Brush } from './Brush';
 import { CueHand, CurrentHand, type Pose } from './Hand';
 import { useApp, useLive } from './store';
@@ -13,6 +14,8 @@ import { useApp, useLive } from './store';
 const LIGHT = { dark: 0.2, bright: 0.82 };
 /** Cú bấm chỉ dài một khung hình, nên giữ tên nó lại đủ lâu để đọc. */
 const ACT_SHOWN_MS = 900;
+/** Vừa lấy một ô: tiền tố này, rồi vòng nào, rồi ô nào. */
+const SLOT = 'slot';
 const [INK, BONE, FAINT, LIVE] = ['#1b1b1a', '#fff', 'rgb(255 255 255 / 45%)', '#ff5a3c'];
 /** Thấy tay mà con trỏ đứng yên: chưa vào thế dẫn con trỏ, hoặc đang nghỉ. */
 const RESTING = 'phase.tracking';
@@ -23,20 +26,21 @@ const REST_OF_HAND = [[13, 14, 15, 16], [17, 18, 19, 20], [0, 5, 9, 13, 17, 0]];
 const WORKING_FINGERS = [[0, 1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]];
 /** Cỡ nét vẽ dưới đây hợp với hình cao chừng này; hình to nhỏ khác đi thì nét theo. */
 const DRAWN_FOR = 360;
-const [THUMB, INDEX, MIDDLE] = [4, 8, 12];
+const [THUMB, INDEX, MIDDLE, RING, PINKY] = [4, 8, 12, 16, 20];
 const TOUCHING: Record<Touch, readonly number[]> = { index: [THUMB, INDEX], middle: [THUMB, MIDDLE], both: [THUMB, INDEX, MIDDLE] };
 
 /** Việc tay đang làm ở khung hình này: một mã lời, hoặc tên một thao tác đổi được việc. Chụm cả ba ngón thì không có việc gì để báo. */
-function doingIn({ phase, touch, isAway }: Live): string | null {
+function doingIn({ phase, touch, isAway, wheel }: Live): string | null {
   if (phase === 'paused') return null;
   if (isAway) return AWAY;
   if (phase === 'dragging') return 'act.drag';
   if (phase === 'scrolling') return 'act.scroll';
+  if (wheel) return wheel.ring === 'quick' ? 'do.quickWheel' : wheel.ring === 'modes' ? 'do.modeWheel' : `mode.${wheel.ring}`;
   if (touch) return touch === 'both' ? null : touch === 'middle' ? touch : 'touch.index';
   return phase === 'move' ? 'guide.move' : phase === 'tracking' ? RESTING : null;
 }
 
-function draw(canvas: HTMLCanvasElement, { hand, touch, phase }: Live): void {
+function draw(canvas: HTMLCanvasElement, { hand, touch, phase, sign }: Live): void {
   const scale = window.devicePixelRatio;
   const { clientWidth, clientHeight } = canvas;
   const [width, height] = [Math.round(clientWidth * scale), Math.round(clientHeight * scale)];
@@ -58,7 +62,7 @@ function draw(canvas: HTMLCanvasElement, { hand, touch, phase }: Live): void {
   };
   bones(REST_OF_HAND, FAINT, 3);
   bones(WORKING_FINGERS, BONE, 5);
-  const touching = touch ? TOUCHING[touch] : phase === 'move' ? [INDEX] : phase === 'scrolling' ? [THUMB] : phase === 'closing' ? [INDEX, MIDDLE] : [];
+  const touching = touch ? TOUCHING[touch] : phase === 'move' || phase === 'choosing' ? [INDEX] : phase === 'scrolling' ? [THUMB] : phase === 'closing' ? [INDEX, MIDDLE, ...(sign === 'four' ? [RING, PINKY] : [])] : [];
   const dots = (tips: readonly number[], color: string, radius: number) => {
     g.fillStyle = color;
     for (const tip of tips) {
@@ -99,22 +103,23 @@ function Preview() {
 function Doing() {
   const { state: { config, platform }, t } = useApp();
   /** Thế tay đang giơ chờ ra việc. */
-  const posing = useLive((live) => (live.phase === 'closing' ? 'victory' : live.sign), null);
+  const posing = useLive((live) => live.sign, null);
   const [act, setAct] = useState<{ name: string; n: number } | null>(null);
   const holding = useLive(doingIn, null);
   useEffect(() => {
     let timer: number | undefined;
     const stop = window.app.onLive((live) => {
-      if (!live.act) return;
-      if (live.act === 'sign') return;
-      const name = isSwappable(live.act) ? live.act : `act.${live.act}`;
+      if (!live.act || live.act === 'sign') return;
+      const name = live.act === 'pick' && live.picked ? [SLOT, live.picked.ring, live.picked.slot].join(' ') : isSwappable(live.act) ? live.act : `act.${live.act}`;
       setAct((last) => ({ name, n: (last?.n ?? 0) + 1 }));
       window.clearTimeout(timer);
       timer = window.setTimeout(setAct, ACT_SHOWN_MS, null);
     });
     return () => { stop(); window.clearTimeout(timer); };
   }, []);
-  const jobName = (id: string) => { const action = jobOf(config, id); return action && actionName(action, config.language, platform.os); };
+  const nameOf = (action: Action | null) => action && actionName(action, config.language, platform.os);
+  const jobName = (id: string) => nameOf(jobOf(config, id));
+  const slotName = (ring: string, slot: string) => nameOf(slotsOf(config, ring as Mode)[Number(slot)] ?? null);
   const waiting = posing && jobName(posing);
   // Vạch chờ phải chạy một mạch, nên nó không nhường chỗ cho tên cú bấm ngay trước đó.
   if (waiting) {
@@ -123,7 +128,7 @@ function Doing() {
   }
   const name = holding?.startsWith('act.') ? holding : (act?.name ?? holding);
   // Thế có sẵn đã được thay bằng thế khác thì chạm vào không ra việc gì, nên không có tên để báo.
-  const text = isSwappable(name) ? (config.gestures[name].takes ? null : jobName(name)) : name && t(name);
+  const text = isSwappable(name) ? (config.gestures[name].takes ? null : jobName(name)) : name?.startsWith(`${SLOT} `) ? slotName(...(name.split(' ').slice(1) as [string, string])) : name && t(name);
   // Bấm liền hai lần thì `n` đổi, nên nhãn nảy lại và thấy được là có cú mới.
   return text && <p key={act?.n} className={`doing ${name === RESTING || name === AWAY ? 'resting' : ''}`}>{text}</p>;
 }
@@ -148,11 +153,11 @@ function View() {
 
 /** Từng thông báo một: bấm xong cái này mới hiện cái trước nó. */
 function Notice() {
-  const { state: { notices }, t } = useApp();
+  const { state: { notices, config: { language } }, t } = useApp();
   const notice = notices.at(-1);
   return notice && (
     <div className="notice" role="status">
-      <p>{t(`notice.${notice.code}`, { detail: notice.detail ?? '', seconds: CLOSE_HOLD_MS / 1000 })}</p>
+      <p>{t(`notice.${notice.code}`, { detail: notice.detail ?? '', seconds: CLOSE_HOLD_MS / 1000, hold: (holdFor(USUAL.victory, 'victory').raised / 1000).toLocaleString(language) })}</p>
       <button type="button" onClick={() => void window.app.dismissNotice(notice.id)}>{t('action.dismiss')}</button>
     </div>
   );

@@ -16,6 +16,8 @@ export const POSES = {
   burst: { t: [0, 0, 0, 0, 0, 0, 0, 0, 0], i: [...OPEN, 6], m: [...OPEN, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
   // Chữ V: ngón cái gập lên ngón áp út như người ta vẫn giơ. `poised` y hệt, chỉ khác là ngón cái chờ trước lòng bàn tay: lúc sắp bấm chuột phải.
   victory: { t: [-42, 11, 0, -32, 4, 0, -23, 0, 0], i: [4, 5, 3, 9], m: [4, 5, 3, -7], r: [...CURLED, 0], p: [...CURLED, 0] },
+  // Bốn ngón thẳng gần khép nhau, ngón cái gập vào lòng bàn tay như lúc giơ chữ V.
+  four: { t: [-42, 11, 0, -32, 4, 0, -23, 0, 0], i: [...OPEN, 3], m: [...OPEN, 0], r: [...OPEN, -3], p: [...OPEN, -7] },
   poised: { t: [-25, -18, 0, -28, 0, 0, -30, 0, 0], i: [4, 5, 3, 9], m: [4, 5, 3, -7], r: [...CURLED, 0], p: [...CURLED, 0] },
   fist: { t: [-25, -18, 0, -30, 0, 0, -30, 0, 0], i: [...CURLED, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },
   thumb: { t: [6, 6, 0, 4, 0, 0, 4, 0, 0], i: [...CURLED, 0], m: [...CURLED, 0], r: [...CURLED, 0], p: [...CURLED, 0] },

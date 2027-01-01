@@ -51,6 +51,27 @@ function followsOf(frames, hands, steps, toPixels) {
   return found;
 }
 
+/** Đang trỏ mà con trỏ đứng im từ `ms` trong khi đầu ngón đi từ `palms`, rồi mới đi tiếp. Đầu và cuối đoạn trỏ thì bỏ `edgeMs`: lúc đó ngón còn đang duỗi ra hay co lại. */
+const STALL = { ms: 85, palms: 0.05, edgeMs: 500, px: 0.01 };
+function stallsOf(frames, hands, steps) {
+  const found = [];
+  const isOn = (i) => hands[i] && steps[i].cursor && steps[i].phase === 'move' && !steps[i].touch;
+  for (let from = 0, to = 0; from < frames.length; from = to + 1) {
+    to = from;
+    if (!isOn(from)) continue;
+    while (to + 1 < frames.length && isOn(to + 1)) to += 1;
+    const inner = Array.from({ length: to - from + 1 }, (_, k) => from + k).filter((i) => frames[i].t - frames[from].t >= STALL.edgeMs && frames[to].t - frames[i].t >= STALL.edgeMs);
+    let start = inner[0];
+    for (const i of inner.slice(1)) {
+      if (flat(steps[i].cursor, steps[i - 1].cursor) < STALL.px) continue;
+      const ms = frames[i - 1].t - frames[start].t;
+      if (ms >= STALL.ms && !isAtEdge(frames[start], steps[start]) && flat(tipOf(hands[i - 1]), tipOf(hands[start])) >= STALL.palms * hands[start].palm) found.push({ ms, next: flat(steps[i].cursor, steps[i - 1].cursor) });
+      start = i;
+    }
+  }
+  return found;
+}
+
 /** Yên thật: cả lòng bàn tay lẫn đầu ngón đều quanh quẩn một chỗ. Chỉ xét lòng bàn tay thì lúc cố ý vẫy ngón cũng bị tính là rung. */
 const REST = { ms: 500, palm: 0.04, tip: 0.07 };
 function shakesOf(frames, hands, steps, phase) {
@@ -120,13 +141,13 @@ export async function pixelsOf(src) {
 export function measureFinger(engine, runs, toPixels) {
   const parts = runs.filter(({ frames }) => frames.length > 10).map(({ frames }) => {
     const [hands, steps] = [frames.map(readHand), engine.play(frames)];
-    return { follows: followsOf(frames, hands, steps, toPixels), shakes: shakesOf(frames, hands, steps, 'move'), dragShakes: shakesOf(frames, hands, steps, 'dragging'), taps: tapsOf(hands, steps), returns: returnsOf(hands, steps) };
+    return { follows: followsOf(frames, hands, steps, toPixels), shakes: shakesOf(frames, hands, steps, 'move'), dragShakes: shakesOf(frames, hands, steps, 'dragging'), stalls: stallsOf(frames, hands, steps), taps: tapsOf(hands, steps), returns: returnsOf(hands, steps) };
   });
-  return Object.fromEntries(['follows', 'shakes', 'dragShakes', 'taps', 'returns'].map((key) => [key, parts.flatMap((p) => p[key])]));
+  return Object.fromEntries(['follows', 'shakes', 'dragShakes', 'stalls', 'taps', 'returns'].map((key) => [key, parts.flatMap((p) => p[key])]));
 }
 
 const known = (values) => values.filter((v) => v !== null);
-export function printFinger({ follows, shakes, dragShakes, taps, returns }) {
+export function printFinger({ follows, shakes, dragShakes, stalls, taps, returns }) {
   const line = (name, values, digits, shares) => console.log(`    ${name.padEnd(46)} n=${String(values.length).padEnd(6)}${shares.map((p) => (percentile(values, p)?.toFixed(digits) ?? '-').padStart(6)).join('')}`);
   console.log(`  con trỏ theo được mấy phần quãng tay trong ${STROKE.ms} ms (1 là đủ)   p10   p50   p90`);
   KINDS.forEach((name, kind) => line(name, follows.filter((f) => f.kind === kind).map((f) => f.gain), 2, [0.1, 0.5, 0.9]));
@@ -139,6 +160,7 @@ export function printFinger({ follows, shakes, dragShakes, taps, returns }) {
     ['co ngón nghỉ kéo con trỏ lệch đi', known(returns.map((r) => r.curl))], ['nghỉ xong chỉ tiếp, con trỏ tự chạy', known(returns.map((r) => r.open))],
   ];
   for (const [name, values] of rows) line(name, values, 0, [0.5, 0.9, 0.95]);
+  console.log(`    đang trỏ mà con trỏ khựng lại: ${stalls.length} lần, tổng ${(stalls.reduce((sum, { ms }) => sum + ms, 0) / 1000).toFixed(1)} giây, rồi bước ${percentile(stalls.map(({ next }) => next), 0.5)?.toFixed(0) ?? '-'} px`);
 }
 
 if (process.argv[1] === import.meta.filename) {

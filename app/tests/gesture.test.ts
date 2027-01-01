@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { initialGesture, stepGesture } from '../src/engines/gesture/gesture';
 import type { HandSample } from '../src/engines/gesture/landmarks';
-import { isOpen, touching, type HandTrace } from '../src/engines/gesture/touch';
+import { isCurling, isFistHeld, isLyingFlat, isOpen, touching, touchOf, type HandTrace } from '../src/engines/gesture/touch';
 import { ASPECT, FRAME_MS, Player, shape, type Shape } from './player';
 
 const pointing = () => new Player().to('point').hold(500).reset();
@@ -43,7 +43,7 @@ describe('[A5] chạm ngón cái', () => {
 
 describe('[B4] giữ lâu rồi thả', () => {
   const held = (...gaps: number[]) => {
-    const trail: HandTrace[] = gaps.map((gap, i) => ({ t: i * FRAME_MS, center: { x: 0.5, y: 0.5 }, gaps: [gap, 0.5], reaches: [1, 1], spread: 0.4, across: { x: 1, y: 0, z: 0 } }));
+    const trail: HandTrace[] = gaps.map((gap, i) => ({ t: i * FRAME_MS, center: { x: 0.5, y: 0.5 }, gaps: [gap, 0.5], reaches: [1, 1], spread: 0.4, bend: 20, across: { x: 1, y: 0, z: 0 } }));
     return trail.some((_, i) => isOpen(0, 0, trail.slice(0, i + 1)));
   };
   const steady = (gap: number, frames = 30) => Array.from({ length: frames }, () => gap);
@@ -59,7 +59,7 @@ describe('[B4] giữ lâu rồi thả', () => {
 describe('ngón khép và co theo từng khung hình', () => {
   /** Mỗi khung hình là khe tới ngón cái và độ duỗi của ngón trỏ. */
   const trailOf = (steps: readonly (readonly [gap: number, reach: number])[]): HandTrace[] =>
-    steps.map(([gap, reach], i) => ({ t: i * FRAME_MS, center: { x: 0.5, y: 0.5 }, gaps: [gap, 0.6], reaches: [reach, Math.min(reach, 0.8)], spread: 0.4, across: { x: 1, y: 0, z: 0 } }));
+    steps.map(([gap, reach], i) => ({ t: i * FRAME_MS, center: { x: 0.5, y: 0.5 }, gaps: [gap, 0.6], reaches: [reach, Math.min(reach, 0.8)], spread: 0.4, bend: 20, across: { x: 1, y: 0, z: 0 } }));
   const times = (n: number, gap: number, reach: number) => Array.from({ length: n }, () => [gap, reach] as const);
   const letsGo = (steps: Parameters<typeof trailOf>[0]) => { const trail = trailOf(steps); return trail.some((_, i) => isOpen(0, 0, trail.slice(0, i + 1))); };
 
@@ -69,6 +69,16 @@ describe('ngón khép và co theo từng khung hình', () => {
 
   it('kéo mà ngón co như nắm tay nhưng còn dính ngón cái thì vẫn đang kéo', () => {
     expect(letsGo([...times(8, 0.16, 1.05), ...times(60, 0.22, 0.73)])).toBe(false);
+  });
+
+  it.each([
+    ['ngón trỏ', 0, [[0.1, 0.95], [0.42, 0.74]], false],
+    ['ngón trỏ, rồi duỗi lại ngay', 0, [[0.1, 0.95], [0.42, 0.74], [0.6, 1.2]], true],
+    ['ngón giữa', 1, [[0.1, 0.95], [0.42, 0.83]], false],
+    ['ngón giữa, ngón trỏ vẫn chĩa', 1, [[0.1, 1.1], [0.42, 1.1]], true],
+  ] as const)('khe rộng ra mà cả hai ngón đang cuộn vào lòng thì chưa phải nhấc lên: %s', (_, finger, steps, isLifted) => {
+    const trail = trailOf(steps).map((p) => ({ ...p, gaps: [p.gaps[0], p.gaps[0]] as const }));
+    expect(isOpen(finger, 0, trail)).toBe(isLifted);
   });
 
   const isTouched = (...gaps: number[]) => {
@@ -86,6 +96,62 @@ describe('ngón khép và co theo từng khung hình', () => {
     expect(isTouched(0.42, 0.33, 0.24)).toBe(false);
     expect(isTouched(0.42, 0.33, 0.28, 0.28)).toBe(false);
     expect(isTouched(0.33, 0.31, 0.3, 0.29, 0.28, 0.27, 0.26, 0.25, 0.245, 0.24)).toBe(false);
+  });
+});
+
+describe('chuột phải: ngón giữa chạm trong khi ngón trỏ nằm gần đó', () => {
+  type Look = { index?: number; bend?: number; reach?: number; spread?: number };
+  /** Ngón giữa đi qua các khe này, sau nửa giây duỗi thẳng cách xa ngón cái. Số đo lấy theo bản ghi 31/12 04-27-16, sáu cú chuột phải liền không ăn. */
+  const closing = (gaps: readonly number[], { index = 0.28, bend = 55, reach = 1.02, spread = 0.25 }: Look = {}) => {
+    const far = Array.from({ length: 15 }, () => 0.65);
+    const trail: HandTrace[] = [...far, ...gaps].map((gap, i) => ({ t: i * FRAME_MS, center: { x: 0.5, y: 0.5 }, gaps: [index, gap], reaches: [1.2, i < far.length ? 1.15 : reach], spread, bend, across: { x: 1, y: 0, z: 0 } }));
+    const { gaps: now, reaches } = trail.at(-1)!;
+    return { trail, since: far.length * FRAME_MS, hand: { ...pointing().hold(66).last.frame.state.hand!, gaps: now, reaches, spread, bend } };
+  };
+  const isTouched = (...of: Parameters<typeof closing>) => { const { hand, trail } = closing(...of); return touching(hand, trail, 0).includes(1); };
+  const kindOf = (...of: Parameters<typeof closing>) => { const { hand, trail, since } = closing(...of); return touchOf(1, hand, trail, since); };
+
+  it('chạm khẽ: khép rõ rồi khựng lại ở gần ngón cái là nhận', () => {
+    expect(isTouched([0.45, 0.27, 0.25])).toBe(true);
+  });
+
+  it.each([
+    ['chưa khựng lại', [0.45, 0.33, 0.26], {}],
+    ['khựng lại còn xa', [0.45, 0.31, 0.3], {}],
+    ['chỉ trôi lại gần từ từ', [0.6, 0.55, 0.5, 0.45, 0.42, 0.39, 0.36, 0.33, 0.31, 0.29, 0.27, 0.26], {}],
+    ['ngón trỏ cũng cong xuống', [0.45, 0.27, 0.25], { bend: 70 }],
+    ['ngón giữa đang cuộn vào lòng, xa hẳn ngón trỏ', [0.45, 0.27, 0.25], { bend: 45, spread: 1.15 }],
+  ] as const)('%s thì chưa phải chạm', (_, gaps, look) => {
+    expect(isTouched(gaps, look)).toBe(false);
+  });
+
+  it('ngón trỏ còn chĩa thì là chuột phải dù nằm sát đó; cong xuống theo thì là chụm cả ba', () => {
+    expect(kindOf([0.4, 0.18, 0.15, 0.15, 0.16, 0.15, 0.15, 0.15])).toBe('middle');
+    expect(kindOf([0.4, 0.18, 0.15, 0.15, 0.16, 0.15, 0.15, 0.15], { bend: 70 })).toBe('both');
+    expect(kindOf([0.4, 0.18, 0.15, 0.15, 0.16, 0.15, 0.15, 0.15], { index: 0.12 })).toBe('both');
+  });
+
+  it('ngón trỏ thẳng hẳn che mất ngón giữa nên model tưởng nó co: vẫn nhận; ngón trỏ không thẳng thì không', () => {
+    expect(isTouched([0.36, 0.18, 0.05], { index: 0.72, bend: 21, reach: 0.81 })).toBe(true);
+    expect(isTouched([0.36, 0.18, 0.05], { index: 0.72, bend: 48, reach: 0.81 })).toBe(false);
+  });
+});
+
+describe('nắm tay nghỉ, co ngón và bàn tay nằm', () => {
+  it('nắm ngay sau cú chạm thì sớm được coi là buông; chụm vững rồi mới co thì là đang kéo bằng ngón cong', () => {
+    expect(isFistHeld(0, null, 5000)).toBe(false);
+    expect([isFistHeld(0, 300, 400), isFistHeld(0, 300, 450)]).toEqual([false, true]);
+    expect([isFistHeld(0, 2000, 2900), isFistHeld(0, 2000, 3200)]).toEqual([false, true]);
+  });
+
+  it('hai ngón cùng cuộn vào lòng là đang nắm lại; chuột phải thì ngón trỏ còn duỗi nên không phải', () => {
+    expect([isCurling(0, { reaches: [0.77, 0.69] }), isCurling(1, { reaches: [0.77, 0.69] })]).toEqual([true, true]);
+    expect(isCurling(1, { reaches: [0.9, 0.7] })).toBe(false);
+  });
+
+  it('đang chạm thì một khung hình thấy bàn tay hơi nằm không làm mất cú chạm, còn nằm hẳn thì vẫn bỏ', () => {
+    const hand = (flatness: number) => ({ ...pointing().hold(66).last.frame.state.hand!, flatness });
+    expect([isLyingFlat(hand(1.06), true), isLyingFlat(hand(1.06), false), isLyingFlat(hand(1.3), true)]).toEqual([false, true, true]);
   });
 });
 

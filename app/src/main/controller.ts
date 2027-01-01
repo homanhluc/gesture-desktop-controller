@@ -1,7 +1,7 @@
 import type { InputController } from '../engines/device';
 import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../engines/gesture';
 import { calibrationStep, initialCursor, initialLean, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
-import { initialSession, stepSession, type Command, type SessionResult, type SessionState } from '../engines/session';
+import { closeWheel, initialSession, stepSession, type Command, type SessionResult, type SessionState } from '../engines/session';
 import type { Action } from '../shared/actions';
 import { MAX_SIGNS, type Config, type Range } from '../shared/config';
 import type { Point, Rect } from '../shared/geometry';
@@ -33,7 +33,7 @@ export interface ControllerDeps {
   config: () => Config;
   saveConfig: (config: Config) => void;
   displays: () => readonly Display[];
-  /** Thế tay tự đặt và việc của từng thao tác, đã đổi ra lệnh của máy này. */
+  /** Thế tay tự đặt, việc của từng thao tác và của từng ô trong các vòng, đã đổi ra lệnh của máy này. */
   bound: () => Bound;
   /** Vị trí con trỏ lúc bắt đầu, khi nền tảng không cho đọc liên tục. */
   pointer: () => Point | null;
@@ -196,11 +196,13 @@ export class Controller {
   }
 
   configChanged(before: Config, after: Config): void {
-    // Tầm tay đổi thì chỗ đặt tay cũ không còn đúng, con trỏ bắt đầu lại từ chỗ nghỉ. Đổi màn thì phiên tự lo.
-    if (JSON.stringify(before.range) !== JSON.stringify(after.range)) {
-      this.release();
-      this.session = { ...this.session, cursor: initialCursor(this.session.cursor.position), lean: initialLean() };
-    }
+    const isChanged = (...keys: (keyof Config)[]) => keys.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+    // Việc đang làm dở là của cài đặt cũ. Đổi màn thì phiên tự lo.
+    if (isChanged('hand', 'range', 'gestures', 'signs', 'wheel', 'modes')) this.release();
+    // Đổi tay thì quên hẳn bàn tay đang bám, không thì tay cũ còn điều khiển tới khi nó rời khung hình.
+    if (isChanged('hand')) this.session = { ...initialSession(), cursor: initialCursor(this.session.cursor.position) };
+    // Tầm tay đổi thì chỗ đặt tay cũ không còn đúng, con trỏ bắt đầu lại từ chỗ nghỉ.
+    if (isChanged('range')) this.session = { ...this.session, cursor: initialCursor(this.session.cursor.position), lean: initialLean() };
     if ((before.cameraId !== after.cameraId || before.quality !== after.quality) && this.modeNow !== 'off') this.startEngine();
   }
 
@@ -224,10 +226,10 @@ export class Controller {
     this.deps.out.stateChanged();
   }
 
-  /** Nhả mọi nút và quên thao tác đang dở. Trạng thái cử chỉ giữ nguyên, nên ngón còn chạm phải mở ra rồi chạm lại mới nhấn tiếp. */
+  /** Nhả mọi nút, đóng vòng đang mở và quên thao tác đang dở. Trạng thái cử chỉ giữ nguyên, nên ngón còn chạm phải mở ra rồi chạm lại mới nhấn tiếp. */
   private release(): void {
     this.deps.input.releaseAll();
-    this.session = { ...this.session, interaction: initialSession().interaction, trail: [], lastPress: null };
+    this.session = { ...closeWheel(this.session), interaction: initialSession().interaction, trail: [], lastPress: null };
   }
 
   private elapsed(): number { return this.last ? this.last.t + (this.deps.now() - this.last.at) : 0; }
@@ -369,7 +371,8 @@ export class Controller {
     const { view } = this;
     const live: Live = {
       phase: view?.phase ?? 'idle', touch: view?.touch ?? null, act: view?.act ?? null, sign: view?.sign ?? null, isAway: view?.isAway ?? false, scroll: view?.scroll ?? 0,
-      hand: frame?.hands.find((h) => h.side === view?.side)?.landmarks ?? null, control: view?.control ?? null, zone: view?.zone ?? null, cursor: this.session.cursor.position,
+      hand: frame?.hands.find((h) => h.side === view?.side)?.landmarks ?? null, control: view?.control ?? null, zone: view?.zone ?? null, cursor: this.session.wheel?.from ?? this.session.cursor.position,
+      wheel: view?.wheel ?? null, picked: view?.picked ?? null,
       brightness: frame?.brightness ?? null, metrics: this.deps.metrics.current,
     };
     this.deps.out.live(live);

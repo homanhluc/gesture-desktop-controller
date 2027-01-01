@@ -5,8 +5,12 @@ import type { Point, Rect } from '../shared/geometry';
 import type { EngineCommand, OverlayView } from '../shared/ipc';
 import { ORIGIN } from './assets';
 
-/** Dấu cạnh con trỏ. Cửa sổ đủ rộng cho chữ dài nhất, `gap` là khoảng chừa cho hình con trỏ. */
-const HUD = { width: 240, height: 28, gap: 20 };
+/** Dấu cạnh con trỏ trên màn cao 1080, màn lớn hơn thì to theo. Cửa sổ đủ rộng cho chữ dài nhất, `gap` là khoảng chừa cho hình con trỏ, `edge` là lề quanh dấu cho vòng loang. */
+const HUD = { width: 460, height: 116, edge: 30, gap: 20, screen: 1080, largest: 1.7 };
+/** Cạnh của vòng chọn nhanh theo cạnh ngắn của màn hình. Con trỏ nằm dưới tâm vòng chừng `below`, để nó không che tên việc ở giữa. */
+const WHEEL = { share: 0.58, smallest: 440, largest: 860, below: 0.075 };
+/** Vòng đã đóng thì cửa sổ còn mở chừng này để diễn nốt. */
+const WHEEL_LEAVE_MS = 480;
 /** Dấu đi theo con trỏ mỗi chừng này mili giây, bằng một nhịp màn hình 60 Hz. */
 const FOLLOW_MS = 16;
 const PRELOAD = join(import.meta.dirname, '../preload');
@@ -93,20 +97,37 @@ export class UiWindow {
 }
 
 /** Dấu nằm dưới bên phải con trỏ; sát mép màn thì lật sang bên kia để không bị cắt. */
-export function besidePointer({ x, y }: Point, screenArea: Rect): Rect {
-  const isLeft = x + HUD.gap + HUD.width > screenArea.x + screenArea.width;
-  const isAbove = y + HUD.gap + HUD.height > screenArea.y + screenArea.height;
-  return { x: Math.round(isLeft ? x - HUD.gap - HUD.width : x + HUD.gap), y: Math.round(isAbove ? y - HUD.gap - HUD.height : y + HUD.gap), width: HUD.width, height: HUD.height };
+export function besidePointer({ x, y }: Point, screenArea: Rect): Rect & { isLeft: boolean; isAbove: boolean } {
+  const scale = Math.min(HUD.largest, Math.max(1, Math.min(screenArea.width, screenArea.height) / HUD.screen));
+  const [width, height, edge] = [HUD.width, HUD.height, HUD.edge].map((length) => Math.round(length * scale)) as [number, number, number];
+  // Lề quanh dấu trống trơn, nên được phép đè lên con trỏ và ra ngoài màn.
+  const isLeft = x + HUD.gap + width - edge * 2 > screenArea.x + screenArea.width;
+  const isAbove = y + HUD.gap + height - edge * 2 > screenArea.y + screenArea.height;
+  return { x: Math.round(isLeft ? x - HUD.gap - width + edge : x + HUD.gap - edge), y: Math.round(isAbove ? y - HUD.gap - height + edge : y + HUD.gap - edge), width, height, isLeft, isAbove };
+}
+
+/** Vòng mở quanh con trỏ; sát mép màn thì lùi vào cho thấy đủ cả vòng. */
+export function aroundPointer({ x, y }: Point, screenArea: Rect): Rect {
+  const short = Math.min(screenArea.width, screenArea.height);
+  const size = Math.round(Math.min(short, WHEEL.largest, Math.max(WHEEL.smallest, short * WHEEL.share)));
+  const within = (at: number, from: number, length: number) => Math.round(Math.min(Math.max(at, from), from + length - size));
+  return { x: within(x - size / 2, screenArea.x, screenArea.width), y: within(y - size * (0.5 + WHEEL.below), screenArea.y, screenArea.height), width: size, height: size };
 }
 
 type HudView = Extract<OverlayView, { type: 'hud' }>;
+type WheelOverlay = Extract<OverlayView, { type: 'wheel' }>;
 
-/** Dấu cạnh con trỏ và hướng dẫn hiệu chỉnh, luôn nằm trên cùng. */
+/** Dấu cạnh con trỏ, vòng chọn nhanh và hướng dẫn hiệu chỉnh, luôn nằm trên cùng. */
 export class Overlays {
   private hud: BrowserWindow | null = null;
+  private hudView: HudView | null = null;
   private hudKey = '';
-  private hudAt: Rect | null = null;
+  private hudAt: ReturnType<typeof besidePointer> | null = null;
   private follow: NodeJS.Timeout | undefined;
+  private wheel: BrowserWindow | null = null;
+  private wheelKey = '';
+  private isWheelShown = false;
+  private leaving: NodeJS.Timeout | undefined;
   private guide: BrowserWindow | null = null;
   private measuring: Extract<OverlayView, { type: 'calibration' }> | null = null;
 
@@ -116,12 +137,15 @@ export class Overlays {
   owns(id: number): boolean { return this.guide?.webContents.id === id; }
 
   showHud(view: HudView | null): void {
+    this.hudView = view;
     if (!view) return this.closeHud();
-    const key = JSON.stringify(view);
+    // Vòng chọn nhanh đang nói thay cho nó.
+    const shown: HudView = this.isWheelShown ? { ...view, phase: 'choosing' } : view;
+    const key = JSON.stringify(shown);
     if (this.hud && key === this.hudKey) return;
     this.hudKey = key;
     this.hud ??= this.openHud();
-    this.hud.webContents.send('overlay', view);
+    this.hud.webContents.send('overlay', shown);
   }
 
   private openHud(): BrowserWindow {
@@ -140,10 +164,46 @@ export class Overlays {
     const at = this.pointer();
     const next = besidePointer(at, screen.getDisplayNearestPoint(at).bounds);
     if (window.isDestroyed() || (next.x === this.hudAt?.x && next.y === this.hudAt.y)) return;
+    const { isLeft, isAbove, ...bounds } = next;
+    const before = this.hudAt;
     this.hudAt = next;
-    window.setBounds(next);
-    // Lật bên thì ba chấm cũng phải sang mép kia của cửa sổ, để luôn nằm sát con trỏ.
-    window.webContents.send('overlay', { type: 'side', isLeft: next.x < at.x });
+    window.setBounds(bounds);
+    // Lật bên thì con dấu cũng phải sang góc kia của cửa sổ, để luôn nằm sát con trỏ.
+    if (isLeft !== before?.isLeft || isAbove !== before.isAbove) window.webContents.send('overlay', { type: 'side', isLeft, isAbove });
+  }
+
+  /** `view` null là không điều khiển nữa: bỏ cửa sổ. Còn điều khiển thì cửa sổ được dựng sẵn và ẩn đi, vì nạp trang lúc mở thì vòng ra trễ. */
+  showWheel(view: WheelOverlay | null): void {
+    if (!view) {
+      clearTimeout(this.leaving);
+      this.wheel?.destroy();
+      [this.wheel, this.wheelKey, this.isWheelShown] = [null, '', false];
+      return;
+    }
+    this.wheel ??= openFloating({ width: WHEEL.smallest, height: WHEEL.smallest }, () => {});
+    const key = view.wheel || view.picked ? JSON.stringify(view) : '';
+    if (key === this.wheelKey) return;
+    const wasOpen = this.wheelKey !== '';
+    this.wheelKey = key;
+    if (view.wheel && !wasOpen) this.openWheel(this.wheel);
+    this.wheel.webContents.send('overlay', view);
+    if (view.wheel || !wasOpen) return;
+    clearTimeout(this.leaving);
+    this.leaving = setTimeout(() => this.hideWheel(), WHEEL_LEAVE_MS);
+  }
+
+  private openWheel(window: BrowserWindow): void {
+    clearTimeout(this.leaving);
+    const at = this.pointer();
+    window.setBounds(aroundPointer(at, screen.getDisplayNearestPoint(at).bounds));
+    window.showInactive();
+    this.isWheelShown = true;
+  }
+
+  private hideWheel(): void {
+    this.wheel?.hide();
+    this.isWheelShown = false;
+    this.showHud(this.hudView);
   }
 
   /** Phủ kín một màn, và nhận bàn phím để Esc huỷ được. Mở ở màn nào thì ở yên màn đó tới lúc đo xong. */

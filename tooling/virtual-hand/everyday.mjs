@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { loadModule } from '../score/replay.mjs';
 
 const APP = join(import.meta.dirname, '../../app');
-const NAMES = ['point', 'palm', 'ready', 'fist', 'victory', 'poised', 'thumbUp', 'pinch', 'pinchOpen', 'touchIndex', 'touchMiddle', 'touchRing', 'touchPinky', 'grip'];
+const NAMES = ['point', 'palm', 'ready', 'fist', 'victory', 'four', 'poised', 'thumbUp', 'pinch', 'pinchOpen', 'touchIndex', 'touchMiddle', 'touchRing', 'touchPinky', 'grip'];
 const [{ shapeOf, averageShape }, { unpackHand }] = await Promise.all([loadModule(join(APP, 'src'), 'engines/gesture/shape.ts'), loadModule(join(APP, 'src'), 'shared/recording.ts')]);
 
 const hands = JSON.parse(readFileSync(join(APP, 'tests/fixtures/hands.json'), 'utf8')).filter((h) => !h.photo);

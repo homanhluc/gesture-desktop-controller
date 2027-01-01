@@ -2,10 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { situationOf, type Facts } from '../src/renderer/ui/situation';
-import { PRESET_IDS } from '../src/shared/actions';
+import { GROUPS, PRESET_IDS } from '../src/shared/actions';
 import type { AppStatus, CameraStatus, ControlMode } from '../src/shared/ipc';
 import en from '../src/shared/locales/en.json';
 import vi from '../src/shared/locales/vi.json';
+import { MODES as WHEEL_MODES } from '../src/shared/wheel';
 
 const SOURCE = join(import.meta.dirname, '../src');
 const code = readdirSync(SOURCE, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file)).map((file) => readFileSync(join(SOURCE, file), 'utf8')).join('\n');
@@ -52,9 +53,10 @@ describe('[U1] lời văn', () => {
   it('các phần ghép lúc chạy có đủ lời', () => {
     const keys = [
       ...['left', 'double', 'drag', 'scroll'].map((name) => `act.${name}`), ...PRESET_IDS.map((id) => `do.${id}`),
-      ...['move', 'index', 'scroll', 'rest'].map((name) => `guide.${name}`), ...['move', 'index', 'middle', 'scroll', 'burst', 'victory', 'rest'].map((name) => `guide.${name}.how`),
+      ...['move', 'index', 'scroll', 'rest'].map((name) => `guide.${name}`), ...['move', 'index', 'middle', 'scroll', 'burst', 'victory', 'four', 'rest'].map((name) => `guide.${name}.how`), ...['victory', 'four'].map((name) => `guide.${name}.quick`),
+      ...['point', 'cancel', 'take', 'hold'].map((name) => `wheel.${name}`), ...WHEEL_MODES.map((name) => `mode.${name}`), ...GROUPS.map((name) => `group.${name}`),
       ...['everyday', 'builtin', 'taken', 'different', 'show', 'again'].map((name) => `sample.${name}`),
-      ...['targetLost', 'configReset', 'configUpgraded', 'screenLocked'].map((name) => `notice.${name}`), ...['taken', 'needsSetup', 'unsupported'].map((name) => `shortcut.${name}`),
+      ...['targetLost', 'configReset', 'configUpgraded', 'wheelAdded', 'modesAdded', 'screenLocked'].map((name) => `notice.${name}`), ...['taken', 'needsSetup', 'unsupported'].map((name) => `shortcut.${name}`),
       ...['rest', 'left', 'right', 'up', 'down', 'done', 'easy', 'tooClose', 'wrongWay'].map((name) => `calibration.${name}`), ...STATUSES.map((name) => `status.${name}`),
     ];
     for (const key of keys) expect(vi).toHaveProperty([key]);

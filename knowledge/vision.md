@@ -25,7 +25,7 @@ Log của app có dòng "nhịp camera" cho biết nó giữ được hay đã t
 
 `engines/vision/pace.ts`: quá 5 giây không thấy tay thì model chỉ chạy khoảng 10 lần mỗi giây, thấy tay lại là đủ nhịp ngay. CPU lúc đó từ khoảng 30% xuống 17% một nhân.
 39% thời gian app bật là không có tay (`node tooling/research/vision-cost/idle.mjs`). Khung hình bị bỏ thì không gửi gì cho main, nên fps lúc vắng tay hiện 10 là đúng.
-Đo tài nguyên: `tooling/rigs/x11.sh node tooling/research/rust/app-cost.mjs busy` hoặc `away`. Xem cột MHz trước khi tin: máy nóng tự hạ xung còn 400 MHz thì mọi số đều phồng lên.
+Đo tài nguyên: `tooling/rigs/wayland.sh node tooling/research/rust/app-cost.mjs`. Xem cột MHz trước khi tin: máy nóng tự hạ xung còn 400 MHz thì mọi số đều phồng lên.
 
 ## Độ nét camera
 

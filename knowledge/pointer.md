@@ -3,6 +3,8 @@
 Con trỏ đi theo đầu ngón trỏ khi ngón duỗi thẳng, trong một vùng phủ vừa màn đang có con trỏ. Mặc định nó đi qua mọi màn: đẩy quá mép `CROSS_PALMS` thì sang màn bên cạnh.
 Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" (`REACH`): đổi tầm tay chỉ đổi phép quy về quãng chuẩn trong `range.ts`.
 
+Lúc một vòng đang mở thì con trỏ đứng yên và ngón trỏ thành cần gạt: `stick.ts`, luật ở `action.md`.
+
 Người chống khuỷu tay thì ngả cẳng tay thay cho nâng tay: `lean.ts` đổi cỡ bàn tay thành quãng lên xuống rồi cộng vào điểm dẫn, trước cả phần kéo thả. Chỉ chạy khi hiệu chỉnh đã nhận ra kiểu đó (`range.lean`).
 
 ## Điểm nào dẫn con trỏ
@@ -18,11 +20,11 @@ Người chống khuỷu tay thì ngả cẳng tay thay cho nâng tay: `lean.ts`
 Cái giá là cú bấm cũng làm đầu ngón đi. Bốn lớp lo chuyện đó, theo thứ tự thời gian. Bỏ một lớp thì phải đo lại bằng `finger.mjs`:
 
 1. Ngón tự đi về phía ngón cái thì hiện trễ một khung hình (`DOUBTFUL_SPEED`), để kịp biết có phải bấm không.
-2. Nghi là sắp bấm (`isTapping`, `isReaching`) thì con trỏ chờ. Hoá ra không phải thì đi bù trong `REPAY_S`.
+2. Nghi là sắp bấm (`isTapping`, `isReaching`) thì con trỏ chờ. Hoá ra không phải thì đi bù trong `REPAY_S`. Riêng khi cả bàn tay đang đưa đi (`TRAVELLING_SPEED`) thì phần của bàn tay vẫn hiện ra, chỉ phần của ngón là chờ: lúc bấm thật thì bàn tay gần như yên.
 3. Chạm rồi thì lùi về chỗ trước lúc ngón khép (`settle.ts`), quãng còn nợ thì bỏ.
 4. Nhả rồi thì ở yên trong lúc ngón duỗi về (`HOLD`).
 
-Hạ cả ngón để trỏ xuống khác cong ngón để bấm ở khớp giữa: hạ thì khớp giữa cũng đi (`knuckle`). Còn khép nhanh cả ngón vào ngón cái thì giống hệt cú bấm, không số nào tách được, nên con trỏ đứng chờ.
+Hạ cả ngón để trỏ xuống khác cong ngón để bấm ở khớp giữa: hạ thì khớp giữa cũng đi (`knuckle`). Ngón còn thẳng, còn xa ngón cái mà khớp giữa đi theo thì là đang hạ (`LOWERING`), phải đi xa hơn mới bị nghi. Còn khép nhanh cả ngón vào ngón cái thì giống hệt cú bấm, không số nào tách được, nên con trỏ đứng chờ.
 
 ## Ba lời hứa
 
@@ -33,7 +35,7 @@ Hạ cả ngón để trỏ xuống khác cong ngón để bấm ở khớp gi�
 
 ## Đường đi của một khung hình
 
-`stepCursor`: bỏ khung hình model đặt sai đầu ngón (`LEAP`), lọc nhiễu (`oneEuro.ts`), vùng chết, chỗ đặt tay (`aim`), rồi quãng đi (`followHand`). `session.ts` lùi về chỗ ngắm nếu vừa chạm.
+`stepCursor`: bỏ khung hình model đặt sai đầu ngón (`LEAP`) và chờ thêm một khung hình nữa rồi mới đi bù (`hasSkipped`), lọc nhiễu (`oneEuro.ts`), vùng chết, chỗ đặt tay (`aim`), rồi quãng đi (`followHand`). `session.ts` lùi về chỗ ngắm nếu vừa chạm.
 `engines/device/glide.ts` kéo con trỏ thật theo như lò xo, mỗi bước 8 ms.
 
 ## Bắt đầu ở đâu
@@ -43,12 +45,16 @@ Hạ cả ngón để trỏ xuống khác cong ngón để bấm ở khớp gi�
 | rung lúc ngắm | `PRECISION`, `DEAD_ZONE_PALMS`, `FILTER` trong `cursor.ts` |
 | trễ | `FILTER` trong `cursor.ts`, `SPRING_MS` trong `engines/device/glide.ts` |
 | khựng theo nhịp camera | `SPRING_MS` trong `engines/device/glide.ts` |
-| ì, đưa tay chậm mà con trỏ tới thiếu | giảm `PRECISION.fullSpeed`; ngắm đích nhỏ sẽ khó hơn |
+| ì, đưa tay chậm mà con trỏ tới thiếu | giảm `PRECISION.fullSpeed` hoặc `PRECISION.curve`, tăng `PRECISION.slowest`; ngắm đích nhỏ sẽ khó hơn |
+| vừa dừng tay mà con trỏ còn trôi, hoặc vừa lia đã ì | `PACE_SMOOTHING_S` trong `cursor.ts` |
+| đang đưa đi thì con trỏ khựng rồi nhảy một đoạn | `LOWERING` trong `settle.ts`, `TRAVELLING_SPEED` trong `cursor.ts`; đếm bằng `finger.mjs` |
 | ngón đi mà con trỏ không đi, nhất là lúc đưa xuống | `TAPPING` trong `settle.ts` (tưởng sắp bấm), hoặc `POINTING` trong `gesture.ts` (tưởng thôi chỉ) |
 | con trỏ nhích đi ngay trước khi bấm, hoặc tụt xuống khi vừa di vừa bấm | `TAPPING` trong `settle.ts`, `DOUBTFUL_SPEED` trong `cursor.ts` |
 | bấm phải kéo con trỏ đi | `REACHING` trong `settle.ts` |
 | bấm lệch | `NOISE` và `MAX_WALK` trong `settle.ts` |
 | con trỏ văng đi rồi quay về trong một hai khung hình | `LEAP` trong `cursor.ts` |
+| kéo mà đoạn đầu con trỏ đứng im | `aim` trong `cursor.ts` (tưởng vừa đặt tay chỗ mới), `missed` trong `session.ts` |
+| tay đã quay vào mà con trỏ còn dính mép, hoặc nhảy một phát sau khi chờ | `payable`, `MAX_SPEED` trong `cursor.ts` |
 | giữ rồi xoay cổ tay mà không thành kéo | `DRAG_PALMS` trong `engines/action/interaction.ts` |
 | trôi sau khi bấm, hoặc ngược lại là dính sau khi bấm | `HOLD` trong `cursor.ts` |
 | con trỏ đi chệch hướng tay, dọc nhạy hơn ngang | `EVENNESS` trong `range.ts` |
@@ -58,7 +64,8 @@ Hạ cả ngón để trỏ xuống khác cong ngón để bấm ở khớp gi�
 
 ## Đo
 
-- `node tooling/research/feel/finger.mjs [app/src cần chấm ...]`: trên bản ghi thật, tay tựa yên mà chỉ ngón hay cổ tay cử động thì con trỏ có theo không, và cái giá: nhích trước khi bấm, lệch, trôi, lắc. **Đổi điểm dẫn thì xem cái này trước.**
+- `node tooling/research/feel/finger.mjs [app/src cần chấm ...]`: trên bản ghi thật, tay tựa yên mà chỉ ngón hay cổ tay cử động thì con trỏ có theo không, có khựng không, và cái giá: nhích trước khi bấm, lệch, trôi, lắc. **Đổi điểm dẫn thì xem cái này trước.**
+- `node tooling/research/feel/drag.mjs [app/src cũ]`: mọi cú kéo trên tay thật, tay kéo xa mà con trỏ đi được bao nhiêu, mấy lần bị nuốt đoạn đầu.
 - `node tooling/score/aiming.mjs [app/src cần chấm ...]`: một người dùng mô phỏng nhìn con trỏ trễ 170 ms rồi chỉnh tay tới đích, trên nhiễu của tay thật lúc giữ yên. Có người chỉ cử động ngón trỏ, có người đưa cả tay. Dùng số
   này để **chọn**. Đổi mẫu ngẫu nhiên thì trung bình xê dịch chừng 2–4%, nên hơn kém nhau dưới mức đó thì coi như bằng. Chỉ để so các bản, không phải thời gian của người thật.
 - `node tooling/research/feel/compare.mjs <mốc/app/src> <app/src>`: cũng người mô phỏng đó nhưng so theo cặp và có khoảng tin 95%. **Dùng cái này để kết luận hơn kém**, có cả người hay hạ tay nghỉ.

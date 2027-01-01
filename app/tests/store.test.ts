@@ -2,8 +2,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadConfig, saveConfig } from '../src/main/store';
-import { CONFIG_VERSION, defaultConfig, SPEED } from '../src/shared/config';
+import { loadConfig, saveConfig, upgradeNews } from '../src/main/store';
+import { CONFIG_VERSION, defaultConfig, SPEED, USUAL } from '../src/shared/config';
 
 let folder = '';
 let file = '';
@@ -50,7 +50,7 @@ const upgrade = (raw: object) => {
   writeFileSync(file, JSON.stringify(raw));
   return loadConfig(file);
 };
-const KEPT = { version: CONFIG_VERSION, language: 'en', hand: 'left', quality: 'low', showHud: true, signs: [], gestures: defaultConfig().gestures, cameraId: 'cam-1', displayId: 'DP-1' };
+const KEPT = { version: CONFIG_VERSION, language: 'en', hand: 'left', quality: 'low', showHud: true, signs: [], gestures: defaultConfig().gestures, wheel: defaultConfig().wheel, modes: defaultConfig().modes, cameraId: 'cam-1', displayId: 'DP-1' };
 
 describe('nâng cấp cấu hình cũ', () => {
   it.each([
@@ -66,6 +66,44 @@ describe('nâng cấp cấu hình cũ', () => {
     expect(first).toEqual({ config: expected, backup: `${file}.v${version}`, upgradedFrom: version });
     expect(readFileSync(first.backup!, 'utf8')).toBe(text);
     expect(loadConfig(file)).toEqual({ config: first.config, backup: null, upgradedFrom: null });
+  });
+
+  /** Bản 7 chưa có vòng chế độ và thế bốn ngón, bản 6 thì chưa có cả vòng chọn nhanh. */
+  const { modes, gestures: { four, ...older }, ...rest } = defaultConfig();
+  const seventh = { ...rest, version: 7, language: 'en', speed: 1.4, range: RANGE, gestures: older, signs: [{ id: 'a', action: { preset: 'copy' }, takes: [Array.from({ length: 66 }, () => 0)] }] };
+  const { wheel, ...sixth } = { ...seventh, version: 6 };
+  const ADDED = { version: CONFIG_VERSION, modes };
+  const CLOSE = { action: { preset: 'closeApp' }, takes: null };
+
+  it('từ bản 6 chưa đổi chữ V: mọi thứ còn nguyên, chữ V mở vòng chọn nhanh và người dùng được báo', () => {
+    const loaded = upgrade({ ...sixth, gestures: { ...sixth.gestures, burst: { action: { preset: 'save' }, takes: null }, victory: CLOSE } });
+    expect(loaded.config).toEqual({ ...sixth, ...ADDED, wheel, gestures: { ...older, four, burst: { action: { preset: 'save' }, takes: null }, victory: { action: USUAL.victory, takes: null } } });
+    expect(upgradeNews(loaded)).toBe('wheelAdded');
+    expect(upgradeNews(loadConfig(file))).toBeNull();
+  });
+
+  it.each([
+    ['chữ V làm việc khác', { action: { preset: 'copy' }, takes: null }],
+    ['chữ V không làm gì', { action: null, takes: null }],
+    ['đóng ứng dụng bằng thế tay riêng', { ...CLOSE, takes: [Array.from({ length: 66 }, () => 0)] }],
+  ])('từ bản 6 mà %s: giữ đúng lựa chọn đó, chỉ báo có thêm vòng chế độ', (_name, victory) => {
+    const loaded = upgrade({ ...sixth, gestures: { ...sixth.gestures, victory } });
+    expect(loaded.config.gestures.victory).toEqual(victory);
+    expect(upgradeNews(loaded)).toBe('modesAdded');
+  });
+
+  it('từ bản 7: thứ đã chỉnh còn nguyên, kể cả chữ V đang đóng ứng dụng, chỉ thêm vòng chế độ và thế bốn ngón', () => {
+    const mine = { ...seventh, wheel: [{ preset: 'save' }, null, ...wheel.slice(2)], gestures: { ...older, victory: CLOSE } };
+    const loaded = upgrade(mine);
+    expect(loaded).toEqual({ config: { ...mine, ...ADDED, gestures: { ...mine.gestures, four } }, backup: `${file}.v7`, upgradedFrom: 7 });
+    expect(upgradeNews(loaded)).toBe('modesAdded');
+    expect(upgradeNews(loadConfig(file))).toBeNull();
+  });
+
+  it('nâng cấp từ bản cũ hơn, hay file hỏng, thì báo chuyện khác', () => {
+    expect(upgradeNews(upgrade(old(5)))).toBe('configUpgraded');
+    writeFileSync(file, '{"version":');
+    expect(upgradeNews(loadConfig(file))).toBe('configReset');
   });
 
   it('nhiều màn một lúc thì về màn chính; tầm tay đo cho điểm khác thì bỏ; tay nào cũng được thì về tay phải', () => {

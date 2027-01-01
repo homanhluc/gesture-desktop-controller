@@ -37,8 +37,13 @@ export async function openWindow() {
   });
   const ui = await app.firstWindow();
   const errors = [];
-  ui.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
-  ui.on('pageerror', (error) => errors.push(String(error)));
+  // Cả lớp phủ nữa: CSP chặn một kiểu đặt sai thì trang vẫn chạy, chỉ có hình là sai chỗ.
+  const listen = (page) => {
+    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+    page.on('pageerror', (error) => errors.push(String(error)));
+  };
+  listen(ui);
+  app.on('window', (page) => { if (page !== ui) listen(page); });
   await ui.waitForSelector('.guide svg');
   await ui.evaluate(() => document.fonts.ready);
   const stub = (name, ...args) => app.evaluate((_, [method, rest]) => globalThis.stub[method](...rest), [name, args]);

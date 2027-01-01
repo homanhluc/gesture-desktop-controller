@@ -157,7 +157,7 @@ describe('giơ chữ V để đóng ứng dụng', () => {
 });
 
 describe('chữ V làm việc khác', () => {
-  const having = (victoryHold: Hold | null) => Object.assign(new Player(), { victoryHold });
+  const having = (victory: Hold | null) => Object.assign(new Player(), { holds: { victory, four: null } });
   const flick = (p: Player) => p.to('fist').hold(500).to('victory');
 
   it('đang nắm tay mà bật hai ngón ra thì ra việc ngay, giữ tiếp cũng chỉ một lần', () => {
@@ -181,6 +181,16 @@ describe('chữ V làm việc khác', () => {
     const idle = flick(having(null)).hold(CLOSE_HOLD_MS * 2);
     expect(types(idle)).toEqual([]);
     expect(idle.steps.map((s) => s.result.state.phase)).not.toContain('closing');
+  });
+});
+
+// Trên tay thật, cứ 40 cú chuột trái thì một cú là do nắm tay lại, và cú bung ngay sau đó bị bỏ qua.
+describe('nắm tay lại để nghỉ', () => {
+  it.each([[500, 120], [500, 160], [600, 100]])('ngón cái quẹt ngón trỏ rồi khép dần trong %i ms: không đè chuột trái, bung ngay sau đó vẫn nhận', (ms, touched) => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const p = new Player({ seed }).to('point').hold(700).to('pinch', 100).hold(touched).to('fist', ms).hold(600).to('burst', 100).hold(400);
+      expect(types(p), `hạt ${seed}`).toEqual(['burst']);
+    }
   });
 });
 

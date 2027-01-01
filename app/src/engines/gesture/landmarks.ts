@@ -52,6 +52,11 @@ export interface HandFeatures {
    * `thumb` là đầu ngón cái cách ngón gần nó hơn trong hai ngón gập đó bao xa, theo lòng bàn tay.
    */
   victory: { straight: number; others: number; thumb: number };
+  /**
+   * Bốn ngón giơ lên: `reach` là độ duỗi của ngón duỗi ít nhất, tay buông hờ thì ngón vẫn thẳng mà gập ở gốc nên số này thấp. `tuck` là đầu ngón cái gập vào lòng bàn tay tới đâu:
+   * 0 là dưới gốc ngón trỏ, 1 là dưới gốc ngón út, xoè ra ngoài thì âm.
+   */
+  four: { reach: number; tuck: number };
   /** Bề ngang lòng bàn tay chia bề dài trên hình: 0,5–0,9 khi giơ tay, trên 1 là tay đặt nằm hoặc chúc về phía camera. */
   flatness: number;
   /** Hướng của lòng bàn tay trong không gian: dọc từ cổ tay lên, và ngang từ gốc ngón út sang gốc ngón trỏ. Cả hai dài bằng 1. */
@@ -118,6 +123,7 @@ export function extractFeatures({ side, landmarks, world }: HandSample, aspect: 
   const knuckle = { at: scale(subtract(at(FINGERS[0].pip), { x: center.x * aspect, y: center.y, z: 0 }), 1 / palm), toThumb };
   const straightOf = (base: number) => between(base, base + 3) / bonesOf(base);
   const hollow = between(WRIST, BASE.middle);
+  const breadth = subtract(world[BASE.pinky]!, world[BASE.index]!);
   const tilt = Math.abs(Math.atan2(at(BASE.middle).x - at(WRIST).x, at(WRIST).y - at(BASE.middle).y)) * (180 / Math.PI);
   return {
     side, center, tip, pinch, knuckle, palm: { x: palm / aspect, y: palm }, gaps: gapsIn(image), reaches: [reach(FINGERS[0]), reach(FINGERS[1])],
@@ -133,6 +139,7 @@ export function extractFeatures({ side, landmarks, world }: HandSample, aspect: 
       straight: Math.min(straightOf(BASE.index), straightOf(BASE.middle)), others: Math.max(reachOf(BASE.ring), reachOf(BASE.pinky)),
       thumb: Math.min(...FOLDED_BONES.map((i) => toSegment(world[THUMB_TIP]!, world[i]!, world[i + 1]!))) / hollow,
     },
+    four: { reach: Math.min(...LONG_FINGERS.map(reachOf)), tuck: dot(subtract(world[THUMB_TIP]!, world[BASE.index]!), breadth) / Math.max(dot(breadth, breadth), 1e-12) },
     flatness: distance(at(BASE.index), at(BASE.pinky)) / Math.max(distance(at(WRIST), at(BASE.middle)), 1e-6),
     axis: unit(subtract(world[BASE.middle]!, world[WRIST]!)), across: unit(subtract(world[BASE.index]!, world[BASE.pinky]!)),
     isRaised: tilt < HANGING_DEG && center.x >= 0 && center.x <= 1 && center.y >= 0 && center.y <= 1,

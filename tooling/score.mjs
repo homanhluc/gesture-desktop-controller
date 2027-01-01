@@ -29,19 +29,27 @@ async function measure(src, { runs, scenes }) {
   return { real: measureRecordings(engine, runs), scenes: measureScenes(engine, scenes), pointer: measurePointer(engine, { runs }) };
 }
 
+/** Nhãn người ta xem từng khung hình rồi ghi. Tách theo loại, vì gộp lại thì chụm ba và lúc không làm gì chiếm hai phần ba và che mất chỗ yếu. Chưa có nhãn cho kéo, cuộn và đóng ứng dụng. */
+const LABELS = { left: 'chuột trái', double: 'bấm đúp', right: 'chuột phải', both: 'chụm ba', null: 'không làm gì' };
+const labelRow = ([act, name]) => ({
+  name: `tay thật, đã soi từng khung hình: ${name}, đúng`, isHighBetter: true, step: 1,
+  read: ({ real }) => [real.labels.filter((l) => String(l.act) === act && l.isRight).length], count: ({ real }) => real.labels.filter((l) => String(l.act) === act).length,
+});
+const lateOf = (scenes, key) => spread(scenes.filter((s) => s[key] !== null && s.slower === 1 && !['close', 'scroll'].includes(s.got)).map((s) => s[key]));
 const sceneRow = (touch) => ({ name: `tay ảo ${touch}, đúng %`, isHighBetter: true, step: 1, read: ({ scenes }) => { const all = scenes.filter((s) => s.touch === touch); return [(100 * all.filter((s) => s.result === 'đúng').length) / all.length]; }, count: ({ scenes }) => scenes.filter((s) => s.touch === touch).length });
 const timesOf = ({ real }, name) => real.steps.flatMap((steps) => steps.map((s) => s.times[name]));
 /** Mặc định nhỏ hơn là tốt hơn. `step`: đổi ít hơn mức này thì coi như không đổi. `count`: cỡ mẫu, để biết tin số đó tới đâu. */
 const TABLE = {
   Đúng: [
-    { name: 'tay thật: cú đã soi từng khung hình mà ra đúng việc', isHighBetter: true, step: 1, read: ({ real }) => [real.labels.filter((l) => l.isRight).length], count: ({ real }) => real.labels.length },
-    { name: 'tay thật: việc lọt ra lúc hạ tay nghỉ', step: 1, read: ({ real }) => [sum(real.leaks)], count: ({ real }) => real.leaks.length },
+    ...Object.entries(LABELS).map(labelRow),
+    { name: 'tay thật: việc xảy ra sát lúc tay rời đi, có thể là lọt ra', step: 1, read: ({ real }) => [sum(real.leaks)], count: ({ real }) => real.leaks.length },
     { name: 'tay ảo ra nhầm việc khác, số cú', step: 1, read: ({ scenes }) => [scenes.filter((s) => s.result === 'nhầm').length], count: ({ scenes }) => scenes.length },
     ...SCENES.map(sceneRow),
   ],
   'Con trỏ': POINTER_ROWS.map((row) => ({ ...row, read: ({ pointer }) => row.read(pointer), count: row.count && (({ pointer }) => row.count(pointer)) })),
   Nhanh: [
-    { name: 'ngón bắt đầu khép rồi bao lâu mới bấm (ms)', step: 5, read: ({ scenes }) => spread(scenes.filter((s) => s.lateMs !== null && s.slower === 1 && !['close', 'scroll'].includes(s.got)).map((s) => s.lateMs)) },
+    { name: 'từ lúc ngón bắt đầu khép tới lúc bấm (ms)', step: 5, read: ({ scenes }) => lateOf(scenes, 'wholeMs') },
+    { name: 'từ lúc ngón khép xong tới lúc bấm (ms)', step: 5, read: ({ scenes }) => lateOf(scenes, 'lateMs') },
     ...['gesture', 'pointer', 'action'].map((name) => ({ name: `engine ${name} tính mỗi khung hình (ms)`, step: 0.1, digits: 3, read: (side) => spread(timesOf(side, name)) })),
   ],
 };

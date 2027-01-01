@@ -2,6 +2,289 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 01/01/2027: con trỏ ngắm chắc hơn, bớt khựng
+
+Codex đo và đề xuất ba bước ([index-pointing.md](index-pointing.md)). Cả ba lỗi họ thấy đều có thật, đo lại ra cùng số. Đã lấy bước 1 và 3, đổi đường cong của bước 2, và thêm một luật cho thứ bản của họ còn để lại nhiều nhất là khựng.
+
+| Đổi | Trước | Nay |
+|---|---|---|
+| `PRECISION`: đưa chậm thì con trỏ đi mấy phần | 0,12 + 0,88 × tốc độ | 0,08 + 0,92 × tốc độ^1,5. Codex dùng mũ 2 và chạm mức đủ sớm hơn |
+| `PACE_SMOOTHING_S` | 0,12 giây cả hai chiều | 0,06 khi nhanh lên, 0,03 khi chậm lại: dừng tay là hết trôi |
+| `LOWERING` | nghi bấm từ 0,05 lòng bàn tay | 0,07 khi ngón còn thẳng, còn xa ngón cái và khớp giữa đi theo |
+| `hasSkipped` | bỏ một khung hình hỏng rồi đi bù ngay | chờ thêm một khung hình, hết cú văng 557 px |
+| `TRAVELLING_SPEED`, không có trong bản của Codex | nghi bấm là đứng hẳn | bàn tay đang đi nhanh thì phần của bàn tay vẫn hiện, chỉ phần của ngón là chờ |
+
+Hai phiên người dùng chê, phát lại từ sau lúc hiệu chỉnh:
+
+| | trước | Codex | nay |
+|---|---|---|---|
+| ngắm yên mà con trỏ xê dịch, p50 / p95, px | 13,8 / 62 | 6,1 / 35 | 7,1 / 38 |
+| vừa dừng tay mà còn trôi, p50 / p90, px | 51 / 246 | 27 / 287 | 30 / 229 |
+| đang trỏ mà khựng | 19 lần, 2,4 giây | 16 lần, 2,1 giây | **8 lần, 1,1 giây** |
+| bước nhảy sau khi khựng, p50, px | 162 | 184 | **87** |
+| bấm trái lệch chỗ ngắm, p50 / p90 / p95, px | 1,4 / 43 / 109 | 0,6 / 24 / 77 | 0,7 / 26 / 74 |
+| mô phỏng với tầm tay hiện tại, đích 24 / 40 / 80 px, giây | 3,18 / 2,23 / 1,54 | 2,56 / 2,03 / 1,58 | 2,55 / 1,94 / 1,54 |
+| đích phải với tay | 43% | 53% | 46% |
+
+`compare.mjs`, tầm tay cũ: đích 24 px nhanh hơn 3–5% ở cả bốn kiểu tay, khoảng tin không chạm 0. Tính mọi cỡ đích thì hơn 0,5–1,4%, chưa chắc.
+`score.mjs` so với trước: mọi nhãn và mọi việc lúc dùng thật giữ nguyên, 0 cú mất, 0 cú thêm. `stress.mjs`: nhầm 0, kéo nhầm 0, sót vẫn 14.
+
+- **Cái giá**: bấm lúc tay còn đang đi thì con trỏ tụt xa hơn một chút trước khi bấm, p95 295 → 332 px. Cú bấm vẫn rơi đúng chỗ ngắm. Đó là do `TRAVELLING_SPEED`; nâng lên 2 thì tụt còn 324 px nhưng khựng lại thành 12 lần, bỏ hẳn thì 288 px và 16 lần.
+- Đưa tay chậm thì con trỏ đi ít hơn trước, nên lia rất chậm qua cả màn sẽ thấy ì hơn.
+- Đã thử rồi bỏ: lia nhanh thì cho đi nhanh hơn tay 1,15–1,3 lần (không tới sớm hơn, thêm cú nhảy quá 300 px); chỉ giữ lại phần ngón đi về phía ngón cái (khựng còn 3 lần, nhưng con trỏ nhích 93–201 px trước khi bấm); đường cong mũ 2 (63–77% đích phải với tay).
+- Bảng trên đếm khựng bằng script tạm của Codex. Bộ đếm để lại trong `finger.mjs` tính rộng hơn, cả ba phiên: 62 lần, 10,5 giây → 40 lần, 7,0 giây; bước nhảy sau đó 198 → 140 px.
+- Một người, hai phiên. Số mô phỏng chỉ để so các bản.
+
+**Xem lại khi** người dùng nói con trỏ ì (giảm `PRECISION.curve`), hay tụt lúc bấm vội (tăng `TRAVELLING_SPEED`). Đo lại: `node tooling/research/feel/finger.mjs <mốc/app/src> app/src --since 2026-12-31T23-34`.
+
+## 01/01/2027: chỉ cú bấm mới lấy một ô, ngón trỏ thành cần gạt
+
+Người dùng thấy chọn trong vòng bị rung nhiều, và khép tay hay hất ra ngoài để lấy thì khó đoán. Nay chỉ cú bấm mới lấy. Nắm tay là thôi, như mọi lúc khác: hết chỗ ngoại lệ duy nhất mà nắm tay sinh ra thao tác.
+
+Rung là vì ô sáng tính từ một con trỏ ảo đi nhanh chậm theo tốc độ tay, nên cùng một chỗ của ngón lúc thì ra ô này, lúc thì ra ô khác. Nay hướng tính thẳng từ đầu ngón lệch khỏi giữa bao xa (`pointer/stick.ts`).
+Phát lại các lần mở vòng thật từ 23-34-27 bằng `node tooling/research/cues/wheel.mjs 2026-12-31T23`:
+
+| | trước | nay |
+|---|---|---|
+| số lần ô sáng đổi | 444 | 153 |
+| trong đó nháy, đổi lại trong 200 ms | 169 | **8** |
+
+- Chạm hờ trong vòng cũng tính (`EASY`): cứu 6 trong 29 cú chụm trước đó không ăn. Ngoài vòng thì không nới, vì ở đó bấm nhầm là bấm thật.
+- Nắm tay phải 0,8 giây mới là thôi, vì từ bốn ngón gập về một ngón thì cả bàn tay co lại một thoáng, chừng 0,3 giây.
+- Lấy xong thì con trỏ chờ ngón buông về giữa rồi mới theo (`HOMING`). Không có nó thì mỗi lần lấy một ô là con trỏ bị kéo đi 195–515 px trong bài thử, và tới 564 px trên tay thật; nay dưới 40 px. Ngón đi tiếp ra xa thì con trỏ theo ngay, không chờ.
+- Bỏ hẳn: hất ra ngoài để lấy, khép tay để lấy, `LEASH`, `STICKY`, `RESTED`.
+
+**Xem lại khi** chỉ một ô mà bấm ra ô khác, hoặc bấm trong vòng mà không ăn.
+
+## 01/01/2027: giơ bốn ngón mở vòng chế độ
+
+Người dùng muốn một vòng nữa để đổi chế độ, chọn xong thì hiện vòng việc của chế độ đó, rồi app về lại bình thường. Nay giơ bốn ngón là mở ngay.
+
+- **Không phải giữ**, vì mở nhầm chỉ cần hạ tay. Trên bản ghi thật, từ khi con trỏ theo một ngón (30/12 18-55) nó chưa tự mở lần nào. Trước đó, lúc còn dẫn bằng hai ngón, nó sẽ mở nhầm bốn lần, có lần thế đó kéo tới 1,9 giây, nên bắt giữ một thoáng cũng không tránh được. Gán cho nó việc khác thì phải giữ 1 giây, để đóng ứng dụng thì 2 giây.
+- Phân biệt với bàn tay mở bằng ngón cái: bàn tay mở thì ngón cái nằm ngoài (`tuck` p50 −0,51), gập vào thì từ 0,28. Lấy mốc 0,25 để vào và 0,12 để giữ.
+- Sáu chế độ, mỗi chế độ sáu ô đổi được. Việc có chiều thì nằm đúng chiều: tới bên phải, lui bên trái, to lên ở trên, nhỏ đi ở dưới. Chế độ không còn ô nào dùng được thì không hiện, như tua nhạc trên macOS.
+- Chưa làm: đổi tên chế độ, thêm chế độ.
+
+**Xem lại khi** vòng tự bật lúc mở bàn tay: tăng `FOUR.start.tuck`. Các lần cố ý có `tuck` giữa chừng từ 0,30, đa số từ 0,46; bốn lần nhầm là 0,15–0,40.
+
+## 01/01/2027: vòng và dấu cạnh con trỏ nhìn xuyên được
+
+Người dùng sợ chúng che mất nội dung. Nền mực nay trong 0,7, đĩa giữa vòng 0,58, chữ và hình vẫn đặc và có quầng mực.
+
+| Mực | tên việc so với nền | chữ của trang bên dưới |
+|---|---|---|
+| đặc | – | không thấy |
+| 0,78 | – | 2,0:1 |
+| **0,7** | 5,9:1 | 2,65:1 |
+| 0,6 | 4,2:1 | – |
+
+Đo trên trang trắng. Tên việc phải đọc được từ xa nên không xuống 0,6.
+
+## 01/01/2027: nắm tay nghỉ thì thôi giữ chuột, một khung hình lệch không làm mất cú bấm
+
+Codex xem lại ba bản ghi và chỉ ra bốn lỗi. Sửa trong `gesture/touch.ts`:
+
+| Lỗi | Nay |
+|---|---|
+| bấm xong nắm tay lại, chuột trái bị giữ 7,4 giây trong nắm tay, con trỏ đi 1.806 px | nắm trong 0,7 giây sau cú chạm thì buông sau 0,15 giây; chụm vững rồi mới co thì 1,2 giây (`FIST_HELD`). Cả 10 lần kẹt đã biết trong 981 lần giữ đều hết, không cắt cú kéo thật nào: cú kéo ngón cong lâu nhất là 0,92 giây |
+| cú bấm mất vì đúng một khung hình thấy bàn tay hơi nằm | đang chạm thì phải nằm hẳn mới bỏ (`LYING.stay` 1,2) |
+| co tay lại mà ra chuột phải | hai ngón cùng cuộn vào lòng thì không phải nhấc ngón (`CURLING`) |
+| bung ba ngón ngay sau cú bấm thì hụt | **không đổi**: luật nào bắt được 8 trong 11 lần đó cũng làm chậm 82 trong 1.230 cú bấm thường |
+
+Điểm của nhãn và tay ảo giữ nguyên.
+
+**Xem lại khi** kéo mà bị buông giữa chừng lúc ngón cong (tăng `FIST_HELD.lateMs`).
+
+## 01/01/2027: app tốn bao nhiêu máy, so với v1.2.0
+
+Codex chê là chưa đo CPU, RAM. Đo bằng `tooling/rigs/wayland.sh node tooling/research/rust/app-cost.mjs all`, máy 12 luồng, CPU tính theo phần trăm của một nhân:
+
+| Trạng thái | RAM (MB) | CPU % | hình/giây | trễ p50 / p95 (ms) |
+|---|---|---|---|---|
+| nghỉ, chưa bật camera | 239 → 241 | 0 → 0 | – | – |
+| đang nhận tay | 861 → 886 | 44 → 43 | 29,9 → 29,9 | 19/23 → 20/23 |
+| cửa sổ app mở to | 1090 → 1143 | 74 → 84 | 30 → 29,9 | 20/24 → 19/23 |
+| thu nhỏ | 1041 → 1088 | 37 → 39 | 30 → 30,1 | 20/24 → 20/23 |
+| tạm dừng | 1046 → 1092 | 31 → 30 | 29,9 → 30 | 20/24 → 21/25 |
+| vắng tay | 635 → 659 | 18 → 18 | 12,2 | 19/21 |
+
+- Phần thêm là cửa sổ của vòng chọn nhanh: 28 MB, 0% CPU lúc ẩn. Giữ sẵn chứ không tạo lúc cần, để giơ chữ V là hiện ngay.
+- Chỉ so được theo cột, không so RAM giữa các hàng: phần nhìn tay lên từ 500 tới 690 MB trong 45 giây đầu, ở cả hai bản. Chạy năm phút liền thì nó đứng yên ở 715 MB từ phút thứ ba, cả app khoảng 1,14 GB.
+- Tạm dừng vẫn dò tay đủ nhịp, nên vẫn tốn 30%. Hạ được, vì lúc đó chỉ cần chờ người dùng bật lại, nhưng chưa làm.
+
+**Xem lại khi** thêm một cửa sổ, một model, hoặc có người than nóng máy.
+
+## 01/01/2027: chuột phải nhận được cả khi ngón trỏ nằm ngay cạnh
+
+Codex chê chuột phải yếu nhất. Bản ghi 04-27-16, giây 396–400: người dùng bấm phải sáu lần trong bốn giây mà không lần nào ăn. Có ba lý do, mỗi lý do một luật trong `touch.ts`:
+
+| Vì sao sót | Nay |
+|---|---|
+| ngón trỏ cách ngón cái có 0,22–0,33 nên bị coi là chụm cả ba, mà chụm cả ba thì không làm gì | ngón trỏ còn chĩa, cong trung bình dưới 60°, thì là chuột phải (`AIMED`). Chụm cả ba thật thì nó cong từ 67° (39 cú đã soi), còn chuột phải mà ngón trỏ ở gần thì đa số 46–61° |
+| ngón giữa dừng ở khe 0,23–0,27, chưa tới `ON.gap` | chạm khẽ như ngón trỏ: khép rõ rồi khựng lại (`SOFT[1]`) |
+| ngón trỏ thẳng hẳn che mất ngón giữa, model tưởng ngón giữa đang co | lúc đó chịu cho ngón giữa co tới 0,75 (`HIDDEN_MIDDLE`) |
+
+| | trước | nay |
+|---|---|---|
+| cú sót trong `stress.mjs`, 104 nghìn biến thể | 1.039 | **14** |
+| ra nhầm việc, kéo nhầm trong `stress.mjs` | 0 | 0 |
+| chuột phải lúc dùng thật | 155 | 168, không mất cú nào |
+| đề ngón giữa | 18 / 29 | 20 / 29 |
+| đề ngón trỏ | 39 / 49 | 38 / 49 |
+| chụm ba đã soi | 39 / 40 | 39 / 40 |
+
+- 13 cú thêm lúc dùng thật thì 12 cú nằm trong một chuỗi bấm phải liền nhau, tức là đúng cú đang bị sót. Còn một cú đứng lẻ (30/12 19-47-32, giây 153) chưa chắc là cố ý.
+- Đề ngón trỏ mất một vì cú bấm phải phải làm lại, do engine cũ không ăn, rơi sang khoảng của đề sau. `cues.mjs` nay nói rõ đề nào lẫn như vậy: 6 trong 12 đề nhầm.
+- Còn sót: 3 đề ngón giữa. Một đề ngón cái dừng ở lưng chừng, hai đề giữ quá lâu hoặc ngón trỏ cong xuống như chụm ba.
+- Đã thử rồi bỏ: khe ngón giữa 0,28 thì mất một cú thật, vì cú chạm bắt đầu lúc tay còn đang đi. Cong tới 63° thì một cú chụm ba đã soi thành chuột phải.
+
+**Xem lại khi** menu chuột phải tự hiện lúc đổi thế tay: hạ `AIMED.bend` xuống 56, hoặc bỏ `HIDDEN_MIDDLE`. Đo lại: `node tooling/research/cues/gap.mjs middle`, `bend`, `reach`.
+
+## 01/01/2027: giơ chữ V mở vòng chọn nhanh
+
+Người dùng muốn giữ chữ V 1,2 giây thì hiện một vòng sáu việc, như vòng đổi súng của GTA. Nay đó là việc ban đầu của chữ V (`quickWheel`), còn đóng ứng dụng là một ô trong vòng. Ai đã tự đổi việc hay thế tay của chữ V thì giữ nguyên.
+Cách lấy một ô đã đổi ba lần trong một ngày: chụm để lấy và nắm để thôi, rồi khép tay để lấy, nay chỉ bấm (mục ở trên).
+
+- `WHEEL_HOLD.still` 0,25 lòng bàn tay: 0,12 như lúc đóng ứng dụng thì có lần phải chờ 2,2 giây. Trong 585 phút từ khi con trỏ theo một ngón, không chữ V tình cờ nào giữ được tới 1,2 giây.
+- `CLOSE_GRIP_MS` 1 giây, chọn bằng suy luận: đủ lâu để chạm nhầm không đóng mất cửa sổ.
+- Ô hay dùng nằm ở hướng dễ với. Tựa tay mà chỉ nhích ngón thì sang ngang và xuống cần 6–12 độ, lên cần 12–16, nên Quay lại, Enter, Sao chép, Dán ở ngang và dưới, còn Hoàn tác và Đóng ứng dụng ở trên. Không ô nào nằm thẳng bên dưới, vì đó là hướng hạ tay.
+- Bản đầu ra tay người dùng với sáu ô không có chữ: CSP của app chặn thuộc tính `style` đặt bằng `setAttribute`, còn chỗ dựng thử thì không có CSP. Nay đặt qua `styled` trong `overlay/draw.ts`, và ca `wheel` của `ui` hỏng nếu trang báo lỗi CSP.
+- Bộ chấm vẫn hiểu chữ V là đóng ứng dụng (`closingJobs` trong `score/replay.mjs`), vì lúc ghi nó là như thế.
+
+**Xem lại khi** vòng tự bật lúc đang dẫn con trỏ: tăng `WHEEL_HOLD`. Đo lại: `node tooling/research/cues/wheel.mjs`.
+
+## 01/01/2027: đổi được việc và thế tay của ba thao tác
+
+Người dùng muốn đổi shortcut của từng thao tác, ví dụ phím Win. Nay chạm ngón giữa, bung ba ngón và chữ V đều có nút Đổi: gán việc khác, hoặc giữ việc đó và giơ thế tay mới ba lần. Không ai phải nhớ gì thêm: chưa đổi thì y như cũ.
+
+- Chuột trái, di chuyển, cuộn, nghỉ không đổi được. Mất chuột trái thì tay không bấm được cả nút để đổi lại.
+- Chữ V gán việc khác thì bật ra từ nắm tay là làm ngay, giơ lên từ thế khác thì chờ 1 giây. Trong 579 phút ghi thật, chữ V bật ra từ nắm tay chưa lần nào là tình cờ.
+- Thế tay tự đặt mà để đóng ứng dụng thì cũng phải giữ 2 giây. Thế có ngón cái tựa lên ngón trỏ hay ngón giữa thì app không nhận làm mẫu, vì lúc dùng nó thành chuột trái đang đè.
+- Đang giơ thế tay tự đặt thì con trỏ đứng yên. Trước đây nó trôi 40–90 px, có lần 184, đúng lúc ra việc.
+
+## 01/01/2027: chữ V phải gập ngón cái, để ngắm chuột phải lâu không bị đóng cửa sổ
+
+Bản ghi 16-30-11, giây 98,7: người dùng duỗi ngón trỏ và giữa, chờ ngón cái chạm ngón giữa để bấm chuột phải. Trông y như chữ V, đủ 2 giây là app gửi lệnh đóng, 0,2 giây sau mới tới cú chuột phải.
+Lúc đó ngón cái cách ngón áp út 0,35–0,44 lòng bàn tay, còn các lần cố ý giơ chữ V là 0,03–0,19. Nay ngón cái phải gập lên ngón áp út mới tính là chữ V.
+
+Số lần thế chờ đó bị coi là chữ V, theo quãng giơ yên:
+
+| Luật | từ 0,3 giây | 0,6 | 1 | 1,2 | 2 |
+|---|---|---|---|---|---|
+| trước | 32 | 15 | 5 | 2 | 1 |
+| ngón cái phải xa ngón giữa | 29 | 14 | 2 | 1 | 0 |
+| ngón cái gần ngón áp út, 0,20 rồi 0,26 | 7 | 4 | 0 | 0 | 0 |
+| **0,24 rồi 0,30** | 8 | 4 | 1 | 0 | 0 |
+| 0,28 rồi 0,34 | 10 | 6 | 1 | 0 | 0 |
+
+Lấy 0,24 chứ không lấy 0,20 vì lần cố ý xa nhất đã là 0,19. Cảnh tay ảo `poised` đúng 0 → 93%.
+
+**Xem lại khi** giơ chữ V mà app không nhận: `node tooling/research/cues/victory.mjs` in ngón cái cách ngón áp út bao xa từng lần.
+
+## 01/01/2027: dấu cạnh con trỏ to gấp đôi, có hình của việc đang làm
+
+Người dùng chê dấu cũ xấu và khó nhìn từ xa: ba chấm trong một thanh cao 28 px, chữ 16 px. Nay lúc đưa tay chỉ có một giọt son 18 px, có việc thì nó nở thành con dấu 56 px mang hình của việc đó, chữ 29 px. Đó là trên màn cao 1080, màn lớn hơn thì to theo.
+
+- Ba dạng nhỏ khác nhau ở hình chứ không chỉ ở màu: vòng rỗng là chưa thấy tay, vạch ngang là thấy tay mà con trỏ đứng yên, giọt son là đang dẫn.
+- Mỗi cú bấm một vòng loang, bấm đúp hai vòng. Con dấu nán lại 0,42 giây, để cú bấm nhanh vẫn kịp thấy.
+- Luôn có viền trắng quanh mực, nên nằm trên nền tối hay sáng đều rõ. Đây là chỗ duy nhất được có viền như vậy: lớp phủ không chọn được nền của mình.
+
+## 01/01/2027: hụt khung hình thì chụm ba vẫn là chụm ba, không thành kéo chuột trái
+
+Codex tìm ra: chụm ba ngón ở 17 hình mỗi giây mà mất đúng khung hình lúc ngón khép vào thì app đè và kéo chuột trái 921 px. Mất khung đó thì engine không thấy ngón giữa khép nhanh, nên tưởng chỉ có ngón trỏ chạm.
+
+Nay `touchOf` nhớ rằng từ lúc ngón trỏ còn tách đã có lúc cả ba cùng khép vào (`hasGathered`), và quãng hụt không tính vào thời gian khép (`HOLE`). `node tooling/stress.mjs --base <bản cũ>`, 170 cảnh, 104 nghìn biến thể:
+
+| Kiểu phá | ra nhầm việc | kéo nhầm từ 24 px | bị sót |
+|---|---|---|---|
+| mất 1 khung hình | 3 → **0** | 3 → **0** | 251 → 243 |
+| mất 2 khung hình liền | 9 → **0** | 5 → **0** | 365 → 257 |
+| không thấy tay 1 khung hình | 3 → **0** | 3 → **0** | 251 → 243 |
+| mất đều 1 trong 5 | 6 → **0** | 6 → **0** | 50 → 34 |
+
+Trên tay thật chỉ 7 cú đổi: bớt 4 cú trái (2 cú là giữ nhầm trên 1 giây ngay sau khi cuộn), thêm 3 cú bấm khẽ rơi đúng lúc hụt 235–272 ms.
+
+Đã thử rồi bỏ:
+
+| Thử | Vì sao bỏ |
+|---|---|
+| ngón đang chờ xác nhận thì khỏi phải chứng minh lại là đã khép | mất 2 khung thì chụm ba nhầm 56 cảnh |
+| nhớ "ngón này vừa khép" qua mọi khung hình | 55 cú đổi trên tay thật, có ngón chỉ trôi chậm mà thành bấm |
+| lúc nào cũng xét bằng chứng đã nhớ | nuốt mất cú bấm nhanh thật (30/12 17-53-03, giây 197,9). Nay chỉ xét khi vừa hụt hình hoặc đã giữ 200 ms |
+
+**Xem lại khi** bấm nhanh bằng ngón trỏ mà không ăn lúc trời tối: nới `HOLE.frameMs`.
+
+## 01/01/2027: đổi tay điều khiển hay đổi việc giữa chừng thì nhả ngay
+
+Codex tìm ra: đổi tay trong Cài đặt lúc đang kéo thì tay cũ vẫn kéo tiếp, và chữ V đang đếm vẫn gửi Alt+F4. `configChanged` chỉ lo tầm tay và camera, còn `chooseHand` bám tay cũ tới khi nó rời khung hình.
+Nay đổi `hand`, `range`, `gestures` hay `signs` đều nhả nút đang giữ; đổi `hand` thì quên luôn bàn tay đang bám.
+
+## 01/01/2027: tổ hợp tự gõ mà đóng ứng dụng thì cũng phải giữ hai giây
+
+Codex tìm ra: chọn "Đóng ứng dụng" cho chạm ngón giữa thì bị chặn, nhưng tự gõ Alt+F4 thì được, và cửa sổ đóng sau 0,2 giây. Nay `isCloseApp` nhận cả Alt+F4, Ctrl+Q, Ctrl+Shift+Q, Cmd+Q, Cmd+Shift+Q, gõ phím bổ trợ theo thứ tự nào cũng vậy.
+Thế tay ra việc ngay (chạm ngón giữa, bung ba ngón) không gõ được các tổ hợp này. File cài đặt đã lỡ có thì app không chạy việc đó và trang Cách dùng nói rõ vì sao (`isTooQuick`).
+
+Ctrl+W không tính: nó đóng một tab, bấm Ctrl+Shift+T là lấy lại được.
+
+## 01/01/2027: kéo ở gần mép dưới không bị đứng nữa, chạm rồi kéo vụt đi cũng nhận
+
+Tìm ra lúc soi các đề kéo bị trượt. `node tooling/research/feel/drag.mjs`, mọi bản ghi tay thật:
+
+| | trước | nay |
+|---|---|---|
+| lần kéo bị nuốt mất đoạn đầu | 15 / 270 | **0** / 272 |
+| tay kéo xa hơn 0,4 lòng bàn tay mà con trỏ gần như đứng yên | 6 | **0** |
+| lúc đó con trỏ đi được bao nhiêu, p10 / p50 | 232 / 588 px | 265 / 677 px |
+
+- Bắt đầu kéo thì điểm dẫn nhảy từ đầu ngón xuống chỗ hai ngón chụm, thấp hơn nửa lòng bàn tay. Ở gần mép dưới, `aim` tưởng tay vừa đặt sang chỗ mới nên cho con trỏ đứng chờ tới 500 ms. Đang kéo thì không xét chuyện đó nữa.
+- Chạm lúc tay yên rồi kéo vụt đi thì trước đây bị bỏ, vì trông như hạ tay nghỉ. Nay đợi tay chậm lại mà ngón vẫn chụm thì mới nhấn, nhấn ở chỗ đang ngắm, rồi con trỏ đi bù quãng đã chờ (`missed`). Đề kéo trong bài mẫu: 6 → 8 trên 13, sau các mục ở trên là 9.
+
+Đã thử rồi bỏ:
+
+| Thử | Vì sao bỏ |
+|---|---|
+| nhấn ngay sau 250 ms dù tay còn lao | thêm một cú kéo nhầm 953 px lúc hạ tay chéo |
+| đi xuống cũng đợi rồi nhấn | cũng dính đúng cú kéo nhầm đó |
+| đi xuống thì cấm nhấn trước 250 ms | bỏ được 4 cú nhầm lúc hạ tay nhưng mất 5 cú kéo thật, có cú dài 4 giây |
+| nhận cả cú chụm bắt đầu khi tay đã đang đi | dùng thật chỉ khoảng 14 lần trên 1.379 cú trái, không đáng để thêm cú nhầm lúc hạ tay |
+
+**Xem lại khi** hạ tay nghỉ mà có thứ bị kéo đi: xem `LOWERED_PALMS`.
+
+## 01/01/2027: con trỏ không dính mép và không nhảy lúc đi bù
+
+Codex tìm ra: con trỏ cộng dồn quãng phải chờ rồi trả một lần, có lúc 550 px trong 32 ms. Đo trên 1 giờ đang kéo con trỏ:
+
+| | trước | nay |
+|---|---|---|
+| tay đã quay vào mà con trỏ còn dính mép | 185 lần | **0** |
+| đi bù nhanh hơn 9.000 px/giây | 404 khung hình, nhanh nhất 22.140 | nhanh nhất 9.000 |
+| bước từ 300 px trong lúc đi bù | 409 | 251 |
+
+Trả nợ là đúng: 2.724 lần chờ trên 150 px thì chỉ khoảng 9% là ngón bật về chỗ cũ. Sai ở chỗ phần nợ vượt quá mép màn vẫn được giữ, và `MAX_SPEED` chỉ tính phần tay vừa đi. Nay `payable` bỏ phần quá mép, và giới hạn tính cả phần đi bù.
+Giá phải trả: bấm lệch p95 105 → 107 px, cách chỗ tay p95 214 → 221 px.
+
+## 01/01/2027: nắm tay lại không còn dính chuột trái, bung ba ngón ngay sau đó được nhận
+
+Nắm tay lại thì ngón cái quẹt qua ngón trỏ, trông y như chạm giữ. Engine cần 302–373 ms mới biết là nắm, mà giữ 250 ms đã thành đè. Cú đè đó còn làm cú bung ngay sau bị bỏ qua, nên muốn mở chỗ chọn ứng dụng phải làm lại.
+Nay bàn tay đã gần thành nắm (`FOLDING`, ngón duỗi dưới 0,8) thì chưa nhấn vội. Lúc nhấn, ngón trỏ của cú nắm tay chỉ duỗi 0,75–0,78, còn 99% cú giữ thật từ 0,8.
+
+Trên mọi bản ghi: bớt 6 cú trái (5 cú là nắm tay hoặc hạ tay, 1 cú bấm thật bị sót), thêm 3 lần bung. Còn lại hai kiểu chưa tách được: vừa bấm xong nắm tay ngay trong nửa giây thì thành bấm đúp, và chụm giữ thật rồi mới nắm.
+
+## 01/01/2027: chấm chặt hơn, và nói rõ số nào tin được
+
+Codex chỉ ra bộ chấm khen quá lời. Đã sửa:
+
+| Trước | Nay |
+|---|---|
+| đề kéo đúng khi có lệnh chuột trái: 9/13 | phải nhấn, đi từ 24 px, rồi nhả: 5/13 với engine cũ, 9/13 với engine này |
+| đề đưa con trỏ đúng khi không có lệnh nào: 9/11 | con trỏ phải đi thật: 8/11 |
+| "ngón bắt đầu khép rồi bao lâu mới bấm" 213 ms | số đó tính từ lúc ngón đã khép xong. Từ lúc bắt đầu khép là 343 ms, p95 367 |
+| 91/92 cú đúng, gộp chung | tách theo loại: 40 cú chụm ba và 21 lúc không làm gì che mất 14 cú phải, 11 cú trái, 6 cú đúp |
+| 19 việc lọt ra lúc hạ tay | bỏ lúc tạm dừng và lúc bản ghi hết sớm quá: 11 |
+
+`cues.mjs` in thêm điểm khi giả định tay phản ứng nhanh chậm khác đi, vì con số 60% của chuột phải đổi từ 27% tới 60% theo giả định đó.
+Chưa có nhãn nào cho kéo, cuộn và đóng ứng dụng trong `labels.json`.
+
 ## 31/12/2026: hiệu chỉnh bằng ngón và cổ tay, không bằng cả cánh tay
 
 Con trỏ đã theo đầu ngón (mục dưới) mà vẫn có thể phải xê dịch cả tay, vì tầm tay được đo bằng cả cánh tay. Lời nhắc cũ là "Đưa nhẹ tay sang trái", nên mọi lần hiệu chỉnh thật đều ra 1,65 tới 2,4 lòng bàn tay,

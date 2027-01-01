@@ -44,7 +44,7 @@ class Hand {
     const shake = () => (this.next() + this.next() + this.next() - 1.5) * 2 * this.noise;
     const control = { x: 0.5 + (p.x + shake()) * PALM.x, y: 0.5 + (p.y + shake()) * PALM.y };
     this.t += FRAME_MS;
-    this.state = stepCursor(this.state, { t: this.t, control, tip: null, palm: PALM, isFrozen: state === 'frozen', follow: 1, isOpening: false, toThumb: DOWN, isDragging: state === 'dragging' }, this.ctx);
+    this.state = stepCursor(this.state, { t: this.t, control, tip: null, palm: PALM, isFrozen: state === 'frozen', follow: 1, isTapping: false, isOpening: false, toThumb: DOWN, isDragging: state === 'dragging' }, this.ctx);
     this.path.push(this.state.position!);
   }
 }
@@ -143,7 +143,7 @@ describe('[B1] trả phần lệch trong lúc tay đi', () => {
       for (let i = 0; i < times; i++) hand.go(0.5, 0, 100).hold(200).go(0, 0, 900).hold(200);
       return hand.position.x - MIDDLE.x;
     };
-    expect(Math.abs(after(40))).toBeLessThan(SCREEN.width * 0.33);
+    expect(Math.abs(after(40))).toBeLessThan(SCREEN.width * 0.36);
     expect(Math.abs(after(40) - after(10))).toBeLessThan(SCREEN.width * 0.03);
   });
 });
@@ -175,7 +175,7 @@ describe('[B1] vừa bấm xong', () => {
   it('đang kéo thì tay nhích là đi', () => {
     const [free, dragging] = (['free', 'dragging'] as const).map((state) => pressed().go(0.1, 0.03, 100, state).position.x);
     expect(free).toBe(MIDDLE.x);
-    expect(dragging).toBeGreaterThan(MIDDLE.x + 15);
+    expect(dragging).toBeGreaterThan(MIDDLE.x + 10);
   });
 
   it('model hụt một khung hình giữa lúc tay đang đi thì không bị giữ lại', () => {

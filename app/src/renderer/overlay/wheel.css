@@ -1,0 +1,63 @@
+/* Vòng chọn nhanh. Một đơn vị --u là 1/640 cạnh cửa sổ, nên cả vòng to nhỏ theo màn hình. */
+.wheel { --u: calc(100vw / 640); position: absolute; inset: 0; color: var(--on-night); }
+.wheel > :is(canvas, svg, ol) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; list-style: none; overflow: visible; }
+.wheel canvas { opacity: var(--veil); animation: spin 0.52s cubic-bezier(0.2, 0.7, 0.2, 1) var(--late) both; }
+@keyframes spin { from { rotate: -26deg; } }
+
+/* Ô ngón đang chỉ tới: đảo thành mực trên giấy, nhô ra khỏi vòng, viền ngoài quệt một nét son. */
+.wheel .face { opacity: 0; transform-origin: center; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.4, 1), opacity 0.08s linear; }
+.wheel .face path { fill: #fff; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.wheel .face .edge { fill: none; stroke: var(--seal); stroke-width: 14; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.wheel .face.lit { opacity: 1; transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)); }
+.wheel .face.lit .edge { stroke-dashoffset: 0; }
+
+.wheel li { position: absolute; display: grid; justify-items: center; gap: calc(4 * var(--u)); width: calc(150 * var(--u)); translate: -50% -50%; text-align: center; font-size: calc(25 * var(--u)); font-weight: 700; line-height: 1.05; text-wrap: balance; animation: fly 0.34s cubic-bezier(0.2, 1.45, 0.4, 1) calc(var(--late) + 60ms + var(--i) * 52ms) backwards; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.4, 1), color 0.08s; }
+/* Quầng mực tách hình và tên việc khỏi chữ của trang nằm ngay dưới. */
+.wheel li:not(.lit) { text-shadow: 0 0 calc(5 * var(--u)) var(--ink), 0 0 calc(14 * var(--u)) var(--ink); }
+.wheel li:not(.lit) .icon { filter: drop-shadow(0 0 calc(5 * var(--u)) var(--ink)); }
+@keyframes fly { from { opacity: 0; transform: translate(calc(var(--x) * -90 * var(--u)), calc(var(--y) * -90 * var(--u))) scale(0.3); } }
+.wheel li.lit { color: var(--ink); transform: translate(calc(var(--x) * 12 * var(--u)), calc(var(--y) * 12 * var(--u))) scale(1.05); }
+.wheel .icon { width: calc(68 * var(--u)); height: calc(68 * var(--u)); fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.wheel .icon .solid { fill: currentColor; stroke-width: 1; }
+
+.wheel .hub { fill: #fff; fill-opacity: 0.58; transform-origin: center; animation: bloom 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) var(--late) both; transition: transform 0.12s; }
+@keyframes bloom { from { transform: scale(0.2); } }
+.wheel.pressed .hub { transform: scale(0.95); }
+.wheel.pressed .face.lit { transform: translate(calc(var(--x) * 0.3px), calc(var(--y) * 0.3px)); }
+.wheel .hold { display: none; fill: none; stroke: var(--seal); stroke-width: 15; stroke-dasharray: 1; rotate: -90deg; transform-origin: center; animation: hold linear both; }
+.wheel.pressed.held .hold { display: block; }
+.wheel.pressed.held .finger { visibility: hidden; }
+.wheel .finger { fill: var(--seal); transform-origin: center; }
+
+.wheel .name { position: absolute; inset: 0; margin: auto; display: grid; align-content: center; justify-items: center; gap: calc(4 * var(--u)); width: calc(188 * var(--u)); height: calc(150 * var(--u)); padding-bottom: calc(26 * var(--u)); color: var(--ink); text-align: center; text-shadow: 0 0 calc(4 * var(--u)) #fff, 0 0 calc(12 * var(--u)) #fff; line-height: 1; animation: pop 0.2s 0.1s backwards; }
+.wheel .name strong { font-size: calc(35 * var(--u)); font-weight: 800; text-wrap: balance; animation: pop 0.14s; }
+.wheel .name span { font-size: calc(21 * var(--u)); }
+@keyframes pop { from { opacity: 0; scale: 0.9; } }
+
+/* Vòng của một chế độ: dấu son của chế độ nằm ở giữa cho tới khi ngón chỉ vào một ô. */
+.wheel .badge { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: calc(62 * var(--u)); height: calc(62 * var(--u)); border-radius: calc(5 * var(--u)); background: var(--seal); color: #fff; rotate: -5deg; translate: 0 calc(-56 * var(--u)); animation: settle 0.56s cubic-bezier(0.3, 0, 0.2, 1) both; transition: opacity 0.12s; }
+.wheel .badge .icon { width: calc(42 * var(--u)); height: calc(42 * var(--u)); }
+.wheel:has(li.lit) .badge { opacity: 0; }
+.wheel.titled .name { animation-delay: 0.38s; }
+.wheel.titled:not(:has(li.lit)) .name { padding: calc(56 * var(--u)) 0 0; }
+
+/* Vừa chọn một chế độ: vòng chế độ bị hút vào dấu son, dấu đóng xuống rồi thu lại thành dấu của chế độ, và vòng của nó quét ra từ đó. */
+.wheel.turned { animation: drop 0.24s cubic-bezier(0.5, 0, 0.8, 0.4) both; }
+.wheel.turned > :is(.name, .badge), .wheel.turned :is(.finger, .hold) { visibility: hidden; }
+@keyframes settle { 0% { scale: 4.6; translate: 0 0; opacity: 0; } 18% { scale: 2.3; translate: 0 0; opacity: 1; } 28%, 56% { scale: 2.45; translate: 0 0; opacity: 1; } 100% { scale: 1; translate: 0 calc(-56 * var(--u)); } }
+
+/* Lấy một ô: ô đó đỏ son, bật ra ngoài, dấu son đóng xuống giữa vòng, phần còn lại rút đi. */
+.wheel .stamp { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: calc(150 * var(--u)); height: calc(150 * var(--u)); border-radius: calc(12 * var(--u)); background: var(--seal); color: #fff; rotate: -5deg; animation: stamp 0.46s both; }
+.wheel .stamp .icon { width: calc(100 * var(--u)); height: calc(100 * var(--u)); }
+@keyframes stamp { 0% { scale: 1.9; opacity: 0; } 22% { scale: 0.94; opacity: 1; } 34%, 72% { scale: 1; opacity: 1; } 100% { scale: 1.06; opacity: 0; } }
+.wheel:is(.picked, .turned, .took) .face.lit path { fill: var(--seal); }
+.wheel:is(.picked, .turned, .took) li.lit { color: #fff; }
+.wheel.picked .face.lit { transform: translate(calc(var(--x) * 1.5px), calc(var(--y) * 1.5px)); }
+.wheel.picked li.lit { transform: translate(calc(var(--x) * 18 * var(--u)), calc(var(--y) * 18 * var(--u))) scale(1.05); }
+.wheel.picked :is(.name, .badge, .finger, .hold, li:not(.lit)) { visibility: hidden; }
+.wheel.picked > :is(canvas, svg, ol) { animation: scatter 0.3s 0.1s cubic-bezier(0.5, 0, 0.8, 0.4) both; }
+@keyframes scatter { to { scale: 1.12; opacity: 0; } }
+/* Thôi không chọn: cả vòng thu về chỗ con trỏ. */
+.wheel.dropped { animation: drop 0.16s cubic-bezier(0.5, 0, 0.8, 0.4) both; }
+@keyframes drop { to { scale: 0.55; rotate: -14deg; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wheel, .wheel :not(.hold) { animation-duration: 0.01s !important; animation-delay: 0s !important; transition: none !important; } }

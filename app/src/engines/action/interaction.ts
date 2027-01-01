@@ -1,10 +1,10 @@
 import type { Button } from '../../shared/config';
 import { clamp, palmsBetween, type Point } from '../../shared/geometry';
-import { CLOSE_HOLD, HOLD_HIDDEN_MS, type Hold, type Swappable, type Touch } from '../../shared/gestures';
+import { CLOSE_HOLD, HOLD_HIDDEN_MS, POSED, type Hold, type Posed, type Swappable, type Touch } from '../../shared/gestures';
 import type { GestureFrame } from '../gesture';
 
-/** `closing` là chữ V đang giơ, chờ đủ giờ để ra việc của nó. Tên có từ lúc chữ V chỉ dùng để đóng ứng dụng, giữ lại vì các bản ghi cũ cũng ghi vậy. */
-export type Phase = 'idle' | 'recovery' | 'tracking' | 'move' | 'pressed' | 'dragging' | 'scrolling' | 'closing' | 'paused';
+/** `closing` là chữ V hay bốn ngón đang giơ, chờ đủ giờ để ra việc của nó. Tên có từ lúc chữ V chỉ dùng để đóng ứng dụng, giữ lại vì các bản ghi cũ cũng ghi vậy. `choosing` là vòng chọn nhanh đang mở. */
+export type Phase = 'idle' | 'recovery' | 'tracking' | 'move' | 'pressed' | 'dragging' | 'scrolling' | 'closing' | 'choosing' | 'paused';
 
 export type Intent =
   | { type: 'press'; button: Button; count: number }
@@ -33,8 +33,10 @@ interface Contact {
 /** Lần nhấn chuột trái gần nhất và là lần thứ mấy liền nhau, để cú chạm kế tiếp thành double click như chuột thật. */
 interface Click { t: number; at: Point; count: number }
 
-/** Chữ V đang giơ: đứng yên quanh `origin` từ lúc `since`. Ra việc rồi thì phải hạ tay xuống giơ lại mới ra lần nữa. */
-interface Closing { since: number; origin: Point; isDone: boolean }
+/** Chữ V hay bốn ngón đang giơ: đứng yên quanh `origin` từ lúc `since`. Ra việc rồi thì phải hạ tay xuống giơ lại mới ra lần nữa. */
+interface Closing { gesture: Posed; since: number; origin: Point; isDone: boolean }
+/** Từng thế phải giơ bao lâu, null là thế đó không có việc nào. */
+export type Holds = Readonly<Record<Posed, Hold | null>>;
 
 /** Ngón cái đang giơ để cuộn. */
 interface Swipe {
@@ -65,8 +67,10 @@ export interface InteractionState {
   lastClick: Click | null;
   /** Lần cuối gửi một việc gì đó. */
   actedAt: number;
-  /** Trước lúc này thì bàn tay mở ra là để nhả cú chạm vừa làm xong việc, chưa phải bung hay bật chữ V. */
+  /** Trước lúc này thì bàn tay mở ra là để nhả cú chạm vừa làm xong việc, chưa phải bung hay bật chữ V, bật bốn ngón. */
   burstFrom: number;
+  /** Trước lúc này thì chữ V và bốn ngón đang giơ là thế còn lại từ vòng vừa đóng, chưa phải giơ lại. Còn giơ thì còn lùi. */
+  posedFrom: number;
   /** Vừa bung tay: trước lúc này thì ngón chạm nhau là tay đang khép lại, không phải bấm. */
   touchFrom: number;
   /** Khung hình gần nhất đã xét. */
@@ -87,6 +91,8 @@ export const HOLD_MS = 250;
 export const TAP_MS = 800;
 export const DOUBLE_CLICK_MS = 500;
 const LETTING_GO_MS = 500;
+/** Vòng đang mở, hoặc vừa đóng: thế đã mở nó phải hạ xuống ít nhất một lúc rồi giơ lại mới mở lần nữa. Bấm trong vòng mà ba ngón kia vẫn duỗi thì lúc nhấc ngón lên trông y như vừa giơ bốn ngón. */
+export const restedFrom = (t: number): number => t + LETTING_GO_MS;
 /** Tính từ lúc tay thôi xoè. Trong bản ghi thật, cú dính lúc khép tay bắt đầu sau 166 tới 304 ms, cú bấm có chủ ý từ 435 ms. */
 const CLOSING_HAND_MS = 350;
 const DOUBLE_CLICK_PALMS = 0.5;
@@ -95,10 +101,15 @@ const DOUBLE_CLICK_PALMS = 0.5;
  * thì tâm bàn tay không đi. Trong bản ghi thật, giữ yên thì chỗ chụm nhúc nhích dưới 0,13 ở 95% số lần.
  */
 const DRAG_PALMS = 0.15;
+/**
+ * Chạm lúc tay còn yên rồi kéo vụt đi thì tay cũng lao như lúc hạ tay nghỉ. Hạ tay thì bàn tay xuống quá chừng này: bỏ. Còn lại thì đợi tay chậm lại mà
+ * ngón vẫn chụm mới nhấn, vì có người hạ tay chéo, đưa ngang trước rồi mới xuống.
+ */
+const LOWERED_PALMS = 0.1;
+/** Trong chừng này sau cú chạm mà cả hai ngón cuộn vào lòng thì nhiều khả năng là nắm tay nghỉ: chỗ chụm đi theo ngón vào lòng bàn tay, trông y như đang kéo. Con trỏ đứng yên, và quãng đó không tính. */
+const CURLING_IN_MS = 700;
 /** Khe ngón rộng thêm chừng này so với lúc đang chụm là ngón đang mở ra để nhả: chỗ chụm dịch đi vì vậy chứ không phải vì tay kéo. */
 const LETTING_GO_PALMS = 0.1;
-/** Tay giữ yên 2 giây vẫn trôi tới chừng này. Giơ chữ V mà đi xa hơn thì đếm lại từ đầu. */
-const STILL_PALMS = 0.12;
 /**
  * Cuộn bằng ngón cái, quãng tính theo lòng bàn tay. Giơ ngón cái `armMs`, ngón khựng lại `settleMs`, rồi vuốt quá `start` thì trang bắt đầu đi theo.
  * Quay ngược quá `back` là đang đưa ngón về nên trang đứng yên; từ đó vuốt tiếp cùng chiều quá `again` là trang đi ngay.
@@ -111,7 +122,7 @@ const COAST = { palmsPerSecond: 1.5, fastest: 25, fadeS: 0.35, slowest: 2 };
 /** Hai khung hình cách nhau lâu hơn mức này thì chỉ tính chừng này, để trang không nhảy vọt khi máy khựng. */
 const LONGEST_FRAME_S = 0.1;
 
-export const initialInteraction = (): InteractionState => ({ phase: 'idle', contact: null, swipe: null, closing: null, lastClick: null, actedAt: -Infinity, burstFrom: 0, touchFrom: 0, t: 0 });
+export const initialInteraction = (): InteractionState => ({ phase: 'idle', contact: null, swipe: null, closing: null, lastClick: null, actedAt: -Infinity, burstFrom: 0, posedFrom: 0, touchFrom: 0, t: 0 });
 
 const isDown = (contact: Contact | null): contact is Contact => contact?.stage === 'pressed' || contact?.stage === 'dragging';
 /** Lệnh để buông nút đang đè, dù kết thúc bình thường hay bị cắt ngang. */
@@ -123,6 +134,13 @@ interface Moment { t: number; control: Point; pinch: Point; gap: number; palm: P
 function begin(touch: Touch, lastClick: Click | null, { t, control, palm }: Moment): Contact {
   const isAgain = touch === 'index' && lastClick !== null && t - lastClick.t <= DOUBLE_CLICK_MS && palmsBetween(lastClick.at, control, palm) <= DOUBLE_CLICK_PALMS;
   return { touch, since: t, origin: control, grip: null, count: isAgain ? lastClick.count + 1 : 1, stage: 'waiting' };
+}
+
+/** Tay đã đi bao xa (lòng bàn tay) kể từ lúc chạm, trừ quãng mà cú nào cũng phải đi mới thành kéo. Kéo từ từ thì gần bằng 0; chạm rồi vụt đi ngay thì đây là quãng con trỏ đã đứng chờ. */
+export function travelled({ origin }: Contact, control: Point, palm: Point): Point {
+  const [x, y] = [(control.x - origin.x) / palm.x, (control.y - origin.y) / palm.y];
+  const beyond = Math.max(0, 1 - DRAG_PALMS / Math.max(Math.hypot(x, y), DRAG_PALMS));
+  return { x: x * beyond, y: y * beyond };
 }
 
 type Held = { contact: Contact; intents: Intent[] };
@@ -162,8 +180,11 @@ function follow(was: Swipe, direction: 1 | -1, moved: number, seconds: number): 
   };
 }
 
+const isCurlingIn = (contact: Contact | null, { isFolding }: GestureFrame, t: number): boolean => isFolding && isDown(contact) && t - contact.since <= CURLING_IN_MS;
+
 /** Cú chạm còn đang giữ: tới lúc phải làm ngay chưa, hay chờ tới khi ngón mở ra. */
-function hold(held: Contact, frame: GestureFrame, { t, control, pinch, gap, palm }: Moment): Held {
+function hold(was: Contact, frame: GestureFrame, { t, control, pinch, gap, palm }: Moment): Held {
+  const held = isCurlingIn(was, frame, t) ? { ...was, origin: control, grip: null } : was;
   const grip = held.grip ?? (t - held.since >= HOLD_MS ? { at: pinch, gap } : null);
   const contact: Contact = { ...held, grip };
   const isMoved = palmsBetween(contact.origin, control, palm) > DRAG_PALMS;
@@ -172,7 +193,9 @@ function hold(held: Contact, frame: GestureFrame, { t, control, pinch, gap, palm
   if (contact.stage === 'dragging' || contact.stage === 'done') return wait(contact);
   if (frame.isAccidental) return wait(contact, 'done');
   const now: Contact = { ...contact, touch: frame.touch ?? contact.touch };
-  if (now.touch === 'both' || frame.isRushing) return wait(now, 'done');
+  const isLowered = (control.y - now.origin.y) / palm.y > LOWERED_PALMS;
+  if (now.touch === 'both' || (frame.isRushing && (now.touch === 'middle' || frame.isNew || isLowered))) return wait(now, 'done');
+  if (frame.isRushing || frame.isFolding) return wait(now);
   // Chuột phải không kéo được, nên tay dời đi là đang hạ tay hay đổi thế chứ không phải bấm.
   if (now.touch === 'middle') return wait(now, isMoved || t - now.since > TAP_MS ? 'done' : 'waiting');
   // Từ cú thứ hai của double click thì nhấn ngay, vì hệ điều hành tính nhịp từ lần nhấn trước.
@@ -180,11 +203,12 @@ function hold(held: Contact, frame: GestureFrame, { t, control, pinch, gap, palm
   return { contact: { ...now, stage: isMoved ? 'dragging' : 'pressed' }, intents: [{ type: 'press', button: 'left', count: now.count }] };
 }
 
-/** Chữ V còn đang giơ: đứng yên đủ `holdMs` thì ra việc của nó, đúng một lần. */
-function stepClosing(was: Closing | null, { t, control, palm }: Moment, holdMs: number): { closing: Closing; intents: Intent[] } {
+/** Thế phải giữ còn đang giơ: đứng yên đủ `holdMs` thì ra việc của nó, đúng một lần. */
+function stepClosing(before: Closing | null, gesture: Posed, { t, control, palm }: Moment, holdMs: number, still: number): { closing: Closing; intents: Intent[] } {
+  const was = before?.gesture === gesture ? before : null;
   if (was?.isDone) return { closing: was, intents: [] };
-  const closing = was && palmsBetween(was.origin, control, palm) <= STILL_PALMS ? was : { since: t, origin: control, isDone: false };
-  return t - closing.since >= holdMs ? { closing: { ...closing, isDone: true }, intents: [{ type: 'job', gesture: 'victory' }] } : { closing, intents: [] };
+  const closing = was && palmsBetween(was.origin, control, palm) <= still ? was : { gesture, since: t, origin: control, isDone: false };
+  return t - closing.since >= holdMs ? { closing: { ...closing, isDone: true }, intents: [{ type: 'job', gesture }] } : { closing, intents: [] };
 }
 
 /** Ngón vừa nhấc lên: bấm nếu là chạm nhanh, buông nếu đang đè. */
@@ -211,9 +235,8 @@ function phaseOf(contact: Contact | null, swipe: Swipe | null, closing: Closing 
 /**
  * Biến cú chạm thành ý định của chuột. `control` là chỗ điều khiển con trỏ trong khung hình đã lật gương, null khi đã mất tay.
  * Bấm nhanh thì gửi lúc ngón mở ra: tới lúc đó mới chắc là một ngón hay cả hai, và nắm tay nghỉ giữa chừng thì không gửi gì.
- * `victoryHold` là chữ V phải giơ bao lâu, null là chữ V không có việc nào.
  */
-export function stepInteraction(state: InteractionState, frame: GestureFrame, control: Point | null, isPaused: boolean, victoryHold: Hold | null = CLOSE_HOLD): InteractionResult {
+export function stepInteraction(state: InteractionState, frame: GestureFrame, control: Point | null, isPaused: boolean, holds: Holds = { victory: CLOSE_HOLD, four: null }): InteractionResult {
   const { hand, tracking, lastSeen, aiming, t } = frame.state;
   if (!hand || !control || frame.isLost || isPaused) return { state: { ...initialInteraction(), phase: isPaused ? 'paused' : 'idle' }, intents: releaseHeld(state), isFrozen: true, follow: 0 };
   // Model bỏ sót một khung hình: giữ nguyên trạng thái, không gửi gì mới.
@@ -221,7 +244,7 @@ export function stepInteraction(state: InteractionState, frame: GestureFrame, co
 
   const moment: Moment = { t, control, pinch: hand.pinch, gap: hand.gaps[0], palm: hand.palm };
   const isLifted = state.contact !== null && (frame.touch === null || frame.isNew);
-  const lifted = isLifted ? lift(state.contact!, frame.isAccidental || frame.isRushing) : [];
+  const lifted = isLifted ? lift(state.contact!, frame.isAccidental || frame.isRushing || frame.isFolding) : [];
   const clicked = clickAfter(state, isLifted, lifted, t);
   const begun = (touch: Touch): Contact => ({ ...begin(touch, clicked, moment), ...(t < state.touchFrom && { stage: 'done' }) });
   const current = frame.isNew && frame.touch ? begun(frame.touch) : isLifted ? null : state.contact;
@@ -230,8 +253,13 @@ export function stepInteraction(state: InteractionState, frame: GestureFrame, co
 
   const hasActed = isLifted && (lifted.length > 0 || state.actedAt >= state.contact!.since);
   const isFlicked = frame.isFromRest && t >= state.burstFrom;
-  const { closing, intents: raised } = victoryHold && frame.state.victory.isOn && !contact ? stepClosing(state.closing, moment, victoryHold[isFlicked ? 'flicked' : 'raised']) : { closing: null, intents: [] };
-  // Chữ V ra việc rồi thì mở cả bàn tay ra là để nghỉ, chưa phải bung.
+  const raisedPose = POSED.find((id) => frame.state[id].isOn);
+  const isLeftover = t < state.posedFrom;
+  const posedFrom = isLeftover && raisedPose ? restedFrom(t) : state.posedFrom;
+  const posed = contact || isLeftover ? undefined : POSED.find((id) => frame.state[id].isOn && holds[id]);
+  const held = posed && holds[posed];
+  const { closing, intents: raised } = posed && held ? stepClosing(state.closing, posed, moment, held[isFlicked ? 'flicked' : 'raised'], held.still) : { closing: null, intents: [] };
+  // Thế đó ra việc rồi thì mở cả bàn tay ra là để nghỉ, chưa phải bung.
   const burstFrom = hasActed || closing?.isDone ? t + LETTING_GO_MS : state.burstFrom;
   const opened: Intent[] = frame.isBurst && t >= burstFrom ? [{ type: 'job', gesture: 'burst' }] : [];
   const touchFrom = opened.length > 0 || (t < state.touchFrom && frame.state.splayed.isOn) ? t + CLOSING_HAND_MS : state.touchFrom;
@@ -242,6 +270,6 @@ export function stepInteraction(state: InteractionState, frame: GestureFrame, co
 
   // Cú chạm đã bỏ thì con trỏ đi tiếp được, trừ khi ba ngón còn chụm.
   const isFree = contact ? contact.stage === 'done' && contact.touch !== 'both' : frame.touch === null && !isLifted;
-  const canMove = tracking === 'ready' && (contact?.stage === 'dragging' || (isFree && aiming.isOn && swipe === null));
-  return { state: { phase: phaseOf(contact, swipe, closing, tracking, canMove, t), contact, swipe, closing, lastClick, actedAt: sent.length > 0 ? t : state.actedAt, burstFrom, touchFrom, t }, intents: sent, isFrozen: !canMove, follow: contact ? 1 : 1 - frame.starting };
+  const canMove = tracking === 'ready' && ((contact?.stage === 'dragging' && !isCurlingIn(contact, frame, t)) || (isFree && aiming.isOn && swipe === null));
+  return { state: { phase: phaseOf(contact, swipe, closing, tracking, canMove, t), contact, swipe, closing, lastClick, actedAt: sent.length > 0 ? t : state.actedAt, burstFrom, posedFrom, touchFrom, t }, intents: sent, isFrozen: !canMove, follow: contact ? 1 : 1 - frame.starting };
 }

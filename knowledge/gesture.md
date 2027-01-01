@@ -7,7 +7,8 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 
 - **Chụm ba đôi khi bị hiểu là đè chuột trái**, vì ngón giữa tới muộn hơn `HELD.ms`. Đã thử tách hai kiểu bằng khoảng cách ngón giữa, độ xoè và độ duỗi:
   cú chụm hỏng (0,19, 0,39, 0,80) nằm lẫn giữa những cú kéo thật (ví dụ 0,22, 0,45, 0,76), nên không có ngưỡng nào tách được.
-- **Khoảng 5 trong 110 lần hạ tay xuống nghỉ lọt ra một việc.**
+- **11 trong 271 lần tay rời khung hình có một việc xảy ra ngay sát trước đó.** Một phần là người dùng bấm xong mới hạ tay, nên đây là số nghi ngờ.
+- **Vừa bấm xong mà nắm tay ngay trong nửa giây thì thành bấm đúp**: cú thứ hai của bấm đúp phải nhấn ngay, chưa kịp biết là đang nắm.
 - Tất cả ngưỡng đo trên tay của một người.
 
 ## Thế tay
@@ -15,8 +16,14 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 - **Dẫn con trỏ** (`POINTING`): ngón trỏ thẳng theo hướng bàn tay. Đang dẫn thì được cong hơn lúc mới vào thế (`stay`), hoặc chúc hẳn xuống miễn là vẫn thẳng (`lowered`), để đưa con trỏ xuống bằng riêng ngón. Bàn tay mở cũng có ngón trỏ thẳng nên cũng dẫn.
 - **Chìa ngón cái** (`THUMB`): ngón cái thẳng, tách khỏi nắm tay, bốn ngón kia gập. Tay tựa thì ngón nghiêng 50 tới 82 độ, nên đừng bắt nó đứng thẳng.
 - **Bung ba ngón** (`SPLAY`, `BURST_MS`): từ nắm nghỉ, ngón cái, trỏ và giữa bật thẳng ra, hai ngón kia vẫn gập. Chỉ tính từ thế nghỉ: chụm rồi bung thì cú chụm đã là bấm trái. Tư thế này không bao giờ là chữ V.
-- **Chữ V** (`VICTORY`): trỏ và giữa thẳng, tách rõ, hai ngón kia gập. Hai ngón khép hờ là đang chỉ, nên ngưỡng tách mới là chỗ quyết định. Số đo ở `decisions.md`.
-- **Nghỉ** (`FIST`): nắm lại hoặc buông thõng thì mọi cú chạm bị bỏ.
+- **Chữ V** (`VICTORY`): trỏ và giữa thẳng, tách rõ, hai ngón kia gập, ngón cái gập lên ngón áp út. Hai ngón khép hờ là đang chỉ, nên phải tách rõ; ngón cái để ngoài là sắp bấm chuột phải, nên phải gập. Bỏ điều kiện ngón cái là ngắm lâu một chút thì mất cửa sổ đang dùng. Số đo ở `decisions.md`.
+- **Bốn ngón** (`FOUR`): bốn ngón dài thẳng hết, ngón cái gập vào lòng bàn tay (`tuck`). Ngón cái để ngoài là bàn tay mở bình thường, nên điều kiện ngón cái là thứ duy nhất giữ cho nó không tự ra lúc dẫn con trỏ.
+- **Nghỉ** (`FIST`): nắm lại hoặc buông thõng thì mọi cú chạm bị bỏ. Đang giữ một cú chạm mà bàn tay thành nắm nghỉ thì buông (`isFistHeld`): nắm ngay sau cú chạm thì buông sớm, chụm vững rồi mới co thì là đang kéo bằng ngón cong nên chờ lâu hơn.
+
+## Chạm ngón giữa
+
+Ngón trỏ hay nằm sát đó, nên chuột phải và chụm cả ba rất giống nhau. Phân biệt bằng ngón trỏ: còn chĩa là chuột phải (`AIMED`), cong xuống theo là chụm cả ba, và chụm cả ba thì không làm gì.
+Nhầm ở đây chỉ mở một menu, còn sót thì người ta phải bấm đi bấm lại, nên luật ngón giữa được nới hơn ngón trỏ. Ngón trỏ thì không: nhầm là kéo mất đồ.
 
 ## Tay đang làm việc khác
 
@@ -28,13 +35,18 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 
 ## Cử chỉ riêng của người dùng
 
-`shape.ts` đổi bàn tay thành dãy số không phụ thuộc chỗ đứng và cỡ tay, `signs.ts` so nó với mẫu và lo phần ghi mẫu. Việc của chuột luôn được ưu tiên: đang chạm, giơ chữ V, chìa ngón cái hay bung tay thì không xét.
+`shape.ts` đổi bàn tay thành dãy số không phụ thuộc chỗ đứng và cỡ tay, `signs.ts` so nó với mẫu và lo phần ghi mẫu. Việc của chuột luôn được ưu tiên: đang chạm, giơ chữ V hay bốn ngón, chìa ngón cái hay bung tay thì không xét.
+Thao tác có sẵn mà người dùng đổi thế tay cũng chạy ở đây, xem `action.md`.
+Lúc ghi mẫu app từ chối ba loại thế: tay vẫn làm hằng ngày (`everyday`), trùng một thao tác có sẵn (`builtin`), và thế có ngón cái tựa lên ngón trỏ hay ngón giữa (`isOnFinger`), vì lúc dùng nó thành chuột trái đang đè.
 Thêm hay đổi một cử chỉ có sẵn thì thêm thế đó vào `POSES` trong `tooling/virtual-hand/everyday.mjs` rồi chạy lại nó, không thì người dùng ghi được một mẫu trùng với cử chỉ mới.
 Đổi ngưỡng thì chạy `node tooling/research/signs/measure.mjs`.
 
 ## Chạm mà bị bỏ
 
-`isAccidental` là các ngón ở cạnh nhau vì tay đang nắm, buông, nằm ngang hay lật cổ tay. Bị bỏ một lần thì phải mở ngón ra mới được tính lại.
+`isAccidental` là các ngón ở cạnh nhau vì tay đang nắm, buông, nằm ngang hay lật cổ tay. Bị bỏ một lần thì phải mở ngón ra mới được tính lại. Đang chạm rồi thì bàn tay phải nằm hẳn mới bị bỏ (`LYING.stay`), vì số đo hay chập chờn một hai khung hình.
+`isFolding` nhẹ hơn: hai ngón cùng cuộn vào lòng (`isCurling`) thì chưa nhấn vội, chờ xem nó có nắm hẳn không, và khe rộng ra lúc đó không tính là nhấc ngón. `isRushing` là cả bàn tay đang lao: hạ xuống thì bỏ, đi ngang hay lên thì chờ tay chậm lại rồi mới tính là kéo.
+
+Webcam và model hay hụt khung hình, nên luật chạm nào cũng phải chịu được: đổi `touch.ts` xong thì chạy `node tooling/stress.mjs`, cột "nhầm" và "kéo nhầm" phải là 0.
 `node tooling/analyze.mjs` nói từng cú bị bỏ vì lý do nào.
 
 ## Thêm hoặc đổi một cử chỉ

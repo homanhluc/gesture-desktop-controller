@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { initialInteraction, stepInteraction, type Intent, type InteractionResult } from '../src/engines/action/interaction';
+import { initialInteraction, stepInteraction, type Holds, type Intent, type InteractionResult } from '../src/engines/action/interaction';
 import { initialGesture, stepGesture, type GestureFrame } from '../src/engines/gesture/gesture';
 import type { HandSample } from '../src/engines/gesture/landmarks';
 import type { Config } from '../src/shared/config';
 import { distance, type Point, type Vec3 } from '../src/shared/geometry';
-import { CLOSE_HOLD, type Hold } from '../src/shared/gestures';
+import { CLOSE_HOLD } from '../src/shared/gestures';
 import { unpackHand, type PackedHand } from '../src/shared/recording';
 import hands from './fixtures/hands.json';
 import { random } from './random';
 
 /** Thế tay có landmark thật nhìn thẳng trong fixtures/hands.json. */
-export type Shape = 'palm' | 'burst' | 'point' | 'victory' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
+export type Shape = 'palm' | 'burst' | 'point' | 'victory' | 'four' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
   /** Tay thả lỏng, rồi từng ngón chạm ngón cái. Số cuối là đã khép được mấy phần trăm. */
   | 'ready' | 'touchBoth' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`
   /** Tay nắm hờ, rồi từng ngón búng ra; `Lying` là bàn tay ngả ra như lúc nằm. */
@@ -87,6 +87,14 @@ export function swingIndex(hand: HandSample, { side, down }: Swing): HandSample 
   return { ...hand, landmarks: swing(hand.landmarks, ASPECT), world: swing(hand.world, 1) };
 }
 
+/** Cổ tay tựa yên, cả bàn tay ngả về một phía: đầu ngón trỏ đi `by` lòng bàn tay, điểm càng gần cổ tay đi càng ít. */
+export function swayHand(hand: HandSample, by: Point): HandSample {
+  const fromWrist = ({ x, y }: Vec3) => Math.hypot((x - hand.landmarks[0]!.x) * ASPECT, y - hand.landmarks[0]!.y);
+  const palm = fromWrist(hand.landmarks[9]!);
+  const share = (p: Vec3) => (palm * fromWrist(p)) / fromWrist(hand.landmarks[INDEX_TIP]!);
+  return { ...hand, landmarks: hand.landmarks.map((p) => ({ x: p.x - (by.x * share(p)) / ASPECT, y: p.y + by.y * share(p), z: p.z })) };
+}
+
 export interface Step { t: number; frame: GestureFrame; result: InteractionResult }
 export interface PlayerOptions { side?: Config['hand']; noise?: number; jitterMs?: number; seed?: number; at?: Point }
 
@@ -95,14 +103,15 @@ export class Player {
   readonly steps: Step[] = [];
   t = 1000;
   isPaused = false;
-  /** Chữ V phải giơ bao lâu, tuỳ việc đang gán cho nó. */
-  victoryHold: Hold | null = CLOSE_HOLD;
+  /** Chữ V và bốn ngón phải giơ bao lâu, tuỳ việc đang gán cho chúng. */
+  holds: Holds = { victory: CLOSE_HOLD, four: null };
   private gesture = initialGesture();
   private interaction = initialInteraction();
   private current: HandSample | null = null;
   private at: Point;
   private turn = UPRIGHT;
   private swing = STRAIGHT;
+  private swayed: Point = { x: 0, y: 0 };
   private readonly next: () => number;
   private readonly options: Required<Omit<PlayerOptions, 'at'>>;
 
@@ -140,6 +149,16 @@ export class Player {
     return this;
   }
 
+  /** Hất hay đưa cả bàn tay quanh cổ tay, đầu ngón tới chỗ cách tư thế thẳng chừng này lòng bàn tay. */
+  sway(to: Point, ms: number): this {
+    const from = this.swayed;
+    this.each(ms, (k) => {
+      this.swayed = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+      this.show(this.current!);
+    });
+    return this;
+  }
+
   hold(ms: number): this {
     this.each(ms, () => this.show(this.current!));
     return this;
@@ -167,7 +186,7 @@ export class Player {
     this.t += FRAME_MS + (this.next() - 0.5) * 2 * this.options.jitterMs;
     const noisy = hands.map((h) => ({ ...h, landmarks: h.landmarks.map((p) => ({ x: p.x + this.noise(), y: p.y + this.noise(), z: p.z })) }));
     const frame = stepGesture(this.gesture, noisy, this.t, ASPECT, this.options.side);
-    const result = stepInteraction(this.interaction, frame, frame.state.hand?.center ?? null, this.isPaused, this.victoryHold);
+    const result = stepInteraction(this.interaction, frame, frame.state.hand?.center ?? null, this.isPaused, this.holds);
     [this.gesture, this.interaction] = [frame.state, result.state];
     this.steps.push({ t: this.t, frame, result });
   }
@@ -182,7 +201,7 @@ export class Player {
     return this;
   }
 
-  private show(hand: HandSample, at: Point = this.at): void { this.feed([turnHand(swingIndex(moveTo(hand, at), this.swing), this.turn)]); }
+  private show(hand: HandSample, at: Point = this.at): void { this.feed([swayHand(turnHand(swingIndex(moveTo(hand, at), this.swing), this.turn), this.swayed)]); }
   private noise(): number { return (this.next() + this.next() + this.next() - 1.5) * this.options.noise; }
   private each(ms: number, run: (k: number) => void): void {
     const count = Math.max(1, Math.round(ms / FRAME_MS));

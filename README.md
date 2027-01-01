@@ -6,7 +6,7 @@
 
 [Tiếng Việt](README.vi.md)
 
-![A hand in the app's camera view moves the pointer, double-clicks a word, scrolls a document and opens the app chooser](docs/demo.gif)
+![A hand in the app's camera view moves the pointer, double-clicks a word, copies it from the quick wheel, scrolls and opens the app chooser](docs/demo.gif)
 
 <sub>Recorded in a test environment: the real app controlling a virtual GNOME desktop, with a 3D-rendered hand in place of the webcam.</sub>
 
@@ -15,7 +15,7 @@
 ## Why this one
 
 - **Made for comfort.** Rest your arm on a desk, a sofa or a bed. Your wrist and fingers do the work, and a short calibration fits the whole screen into the range that feels easy to you.
-- **Three fingers, one idea.** Thumb, index and middle finger do everything. There is no list of hand signs to memorise.
+- **Three fingers, one idea.** Thumb, index and middle finger do everything a mouse does. There is no list of hand signs to memorise.
 - **The pointer moves only when you ask.** Point your index finger and it follows. Curl the finger and it stays exactly where it was.
 - **Nothing leaves your computer.** The hand tracking model ships with the app, and the app makes no network calls while it runs.
 - **It lets go of the mouse.** If your hand disappears, the camera is unplugged or the app is killed in the middle of a drag, the button is released.
@@ -28,13 +28,20 @@
 | <img src="docs/hand-index.svg" width="84" alt="Thumb touching index finger"> | Thumb touches index finger | Left click. Twice for a double click, hold and move to drag |
 | <img src="docs/hand-middle.svg" width="84" alt="Thumb touching middle finger"> | Thumb touches middle finger, then lets go | Right click |
 | <img src="docs/hand-scroll.svg" width="84" alt="A fist with the thumb out, with curved arrows around the thumb"> | Make a fist with only your thumb out, pause for a beat, then rock your wrist | Scroll. Thumb up scrolls down, thumb down scrolls up. Rock slowly and the page follows; flick and it glides on. Bringing your thumb back does not move the page. To change direction, pause for half a second |
-| <img src="docs/hand-victory.svg" width="84" alt="V sign with index and middle finger, with a clock"> | Make a V sign: index and middle finger straight and wide apart, hold still for 2 seconds | Close the app you are using, same as Alt+F4 (Cmd+Q on macOS) |
+| <img src="docs/hand-victory.svg" width="84" alt="V sign with index and middle finger, with a clock"> | Make a V sign: index and middle finger straight and wide apart, thumb tucked in, hold still for just over a second | Opens the **quick wheel** around the pointer. Point at an item and tap as for a left click to pick it, or lower your hand to cancel |
+| <img src="docs/hand-four.svg" width="84" alt="Four straight fingers, thumb folded in"> | Hold up four straight fingers, thumb folded into the palm | Opens the **mode wheel** at once |
 | <img src="docs/hand-burst.svg" width="84" alt="Thumb, index and middle fingers spread, the other two curled"> | From a resting fist, flick out your thumb, index and middle fingers and keep the other two curled | Choose an app, same as the Win key (Mission Control on macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Loosely closed hand"> | Curl your index finger, make a fist or lower your hand | Nothing. The pointer stays put |
 
 **Resting your chin on your hand does nothing.** The app sees that the hand is touching your face and leaves the mouse alone. Scratching your head is not always recognised.
 
 **Several displays.** Push the pointer past an edge to reach the next display, even while dragging a window. To keep it on one display, choose that display in **Settings**.
+
+**The quick wheel** holds six everyday actions, one per direction: back, copy, paste, Enter, undo and close the app. Closing the app also needs you to hold the tap for a second. To put something else in the wheel, open the **How to use** page, press **Change** next to Quick wheel, then press the item you want to replace.
+
+**The mode wheel** holds six modes: window, slides, media, reading, editing and browser. Pick one and its six actions appear straight away; pick an action and you are back to normal. On volume or zoom, keep holding to repeat. These items can be changed with **Change** too.
+
+**Change a built-in gesture.** Right click, Choose an app, Quick wheel and the mode wheel all have a **Change** button. Give that hand shape another job, or keep the job and show a new hand shape three times. One button always puts it back.
 
 **Your own gestures.** Open **My gestures**, pick an action (volume, copy, switch tab, screenshot…) or a key combination, then show the hand shape three times. From then on, holding it still for half a second does that action. You can have six.
 
@@ -107,23 +114,23 @@ It pulls the new code, then installs and builds it. If you changed a file that t
 - **Keep your palm facing the camera** and out of the way of your face.
 - **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds. Keep your arm resting and move only your finger and wrist: from then on that much movement covers the whole screen. If you prop your elbow, lean your forearm back for up and forward for down: the app learns that instead.
 - **Hand far away or pointer shaky?** Settings → Camera picture → Sharp asks for a 1920×1080 image. Smooth asks for 60 frames per second, which helps only if your webcam can do it.
-- **Watch the badge next to the pointer.** It shrinks to one small dot while you move, lights up the fingers that click, and shows an arrow while you scroll. You can hide it in Settings.
+- **Watch the mark next to the pointer.** It is one small red drop while you move, and grows into a large stamp with a picture of what is happening, easy to read from across the room. You can hide it in Settings.
 
 ## What it costs your computer
 
-Measured on a 12-thread Intel Core laptop with Iris Xe graphics, Ubuntu 24.04, camera at 1280×720 and 30 frames per second (Standard picture, the default), before the app had face detection:
+Measured on a 12-thread Intel Core laptop with Iris Xe graphics, Ubuntu 24.04, camera at 1280×720 and 30 frames per second (Standard picture, the default):
 
 | When | CPU, % of **one** core | RAM |
 |---|---|---|
-| App open, camera off | 0% | 180–250 MB |
-| On, no hand in view for over 5 seconds | about 17% | about 550 MB |
-| Controlling, app window small or closed | 40–55% | 600–680 MB |
-| Controlling, app window open large | 65–80% | 780–840 MB |
+| App open, camera off | 0% | about 240 MB |
+| On, no hand in view for over 5 seconds | about 18% | about 660 MB |
+| Controlling, app window small or closed | 40–45% | about 1.1 GB |
+| Controlling, app window open large | 75–85% | about 1.15 GB |
 
-- 50% of one core is about 4% of the whole 12-thread machine. The graphics chip spends 15–20 ms on each 33 ms frame. Graphics load in percent and battery drain have not been measured.
+- 50% of one core is about 4% of the whole 12-thread machine. Each frame takes about 20 ms to process, out of the 33 ms until the next one. Graphics load in percent and battery drain have not been measured.
 - **Close the app window while you use it to save power.** The app keeps running in the system tray, it just stops drawing the camera picture.
 - **You can leave it on while you rest.** After 5 seconds without a hand it only looks about 10 times a second, and goes back to full speed when your hand returns.
-- These are estimates: measured in a virtual desktop, including the hand-coordinate recording that the installed app does not do. Another computer, a sharper camera picture or a hot machine gives other numbers. Measure your own: `tooling/rigs/x11.sh node tooling/research/rust/app-cost.mjs busy` (or `away`).
+- These are estimates: measured in a virtual desktop, including the hand-coordinate recording that the installed app does not do. Another computer, a sharper camera picture or a hot machine gives other numbers. Measure your own, in about two minutes: `tooling/rigs/wayland.sh node tooling/research/rust/app-cost.mjs`.
 
 ## Privacy
 

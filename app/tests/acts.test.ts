@@ -26,6 +26,8 @@ function play(hands: readonly { t: number; hand: HandSample }[]) {
 const actsOf = (steps: ReturnType<typeof play>) => steps.flatMap(({ act }): Act[] => (act ? [act] : []));
 const handsOf = ({ frames }: Scene) => frames.map(({ t, hand }) => ({ t, hand: unpackHand(hand) }));
 const named = (touch: string) => scenes.filter((s) => s.touch === touch);
+/** Lấy bớt khung hình để còn `rate` hình mỗi giây. */
+const slowed = (hands: ReturnType<typeof handsOf>, rate: number) => Array.from({ length: Math.floor((hands.at(-1)!.t * rate) / 1000) }, (_, n) => ({ t: (n * 1000) / rate, hand: hands.findLast((h) => h.t <= (n * 1000) / rate)!.hand }));
 
 describe('từng cử chỉ của tay ảo ra đúng một việc', () => {
   const EXPECTED: Record<string, Act[]> = { sword: [], swordIndex: ['left'], swordMiddle: ['middle'], swordBoth: [], swordScrollUp: [], swordScrollDown: [], thumbScrollUp: ['scroll'], thumbScrollDown: ['scroll'], victory: ['victory'], victoryMove: [] };
@@ -39,6 +41,17 @@ describe('từng cử chỉ của tay ảo ra đúng một việc', () => {
     const acts = named('poised').flatMap((s) => actsOf(play(handsOf(s))));
     expect(acts).not.toContain('victory');
     expect(acts).toContain('middle');
+  });
+
+  // Webcam thiếu sáng cho 17 hình mỗi giây và hay hụt khung hình. Hụt đúng lúc các ngón khép vào thì cú chụm từng biến thành đè và kéo chuột trái cả nghìn pixel.
+  it.each([1, 2])('17 hình mỗi giây, hụt %i khung hình ở bất kỳ chỗ nào: chụm ba vẫn không ra việc gì', (lost) => {
+    for (const touch of ['swordScrollDown', 'scrollDown', 'both']) {
+      const wrong = named(touch).flatMap((s, view) => {
+        const hands = slowed(handsOf(s), 17);
+        return hands.flatMap((_, i) => { const acts = actsOf(play(hands.toSpliced(i, lost))); return acts.length > 0 ? [`góc ${view}, hụt từ khung ${i}: ${acts}`] : []; });
+      });
+      expect(wrong, touch).toEqual([]);
+    }
   });
 
   it('bấm chuột trái thì con trỏ còn ở chỗ đang ngắm', () => {

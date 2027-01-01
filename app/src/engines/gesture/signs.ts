@@ -21,15 +21,21 @@ const MATCH = { gap: 0.26, turn: 55 };
 /** Giơ yên chừng này mới nhận: đưa tay ngang qua thế đó thì không sao. */
 export const SIGN_HOLD_MS = 500;
 /** Giữ quá chừng này nữa thì mới bắt đầu làm lại, rồi cứ mỗi nhịp một lần. */
-const REPEAT = { afterMs: 700, everyMs: 200 };
+export const REPEAT = { afterMs: 700, everyMs: 200 };
 /** Model hụt vài khung hình giữa chừng thì chưa tính là đã hạ tay. */
 const DROPOUT_MS = 100;
 const STILL_PALMS = 0.15;
 /** Con trỏ đứng lại từ lúc này, để không trôi trong lúc chờ. */
 const FREEZE_MS = 150;
+const { four, ...older } = everyday;
 const EVERYDAY: readonly HandShape[] = Object.values(everyday);
+const EVERYDAY_BUT_FOUR: readonly HandShape[] = Object.values(older);
 /** Trong đó, thế nào là một thao tác có sẵn mà người dùng đổi được việc. */
-const BUILT_IN: readonly HandShape[] = [everyday.victory, everyday.touchMiddle];
+const BUILT_IN: readonly HandShape[] = [everyday.victory, everyday.touchMiddle, four];
+/** Gần một thế thường ngày tới mức này thì lúc dùng sẽ lẫn. */
+const EVERYDAY_GAP = 0.2;
+/** Thế bốn ngón có sau khi nhiều người đã tự đặt cử chỉ: ai đã đặt đúng thế đó thì cử chỉ của họ vẫn chạy. */
+const everydayBeside = (signs: readonly Sign[]) => (signs.some(({ takes }) => takes.some((take) => shapeGap(take, four) < EVERYDAY_GAP)) ? EVERYDAY_BUT_FOUR : EVERYDAY);
 
 const nearest = (shapes: readonly HandShape[], shape: HandShape) => Math.min(...shapes.map((s) => shapeGap(s, shape)));
 
@@ -37,7 +43,7 @@ const nearest = (shapes: readonly HandShape[], shape: HandShape) => Math.min(...
 export function signAt(signs: readonly Sign[], shape: HandShape): string | null {
   const near = signs.map((sign) => ({ id: sign.id, gap: Math.min(...sign.takes.filter((take) => turnBetween(take, shape) <= MATCH.turn).map((take) => shapeGap(take, shape))) }));
   const best = near.reduce((a, b) => (b.gap < a.gap ? b : a), { id: '', gap: Infinity });
-  return best.gap <= MATCH.gap && best.gap < nearest(EVERYDAY, shape) ? best.id : null;
+  return best.gap <= MATCH.gap && best.gap < nearest(everydayBeside(signs), shape) ? best.id : null;
 }
 
 export interface SignState {
@@ -77,8 +83,6 @@ export const SAMPLE_TAKES = 3;
 /** Lệch dưới mức này trong lúc giơ vẫn là một thế; đổi quá mức này đủ lâu là đã thả tay ra. */
 const STEADY_GAP = 0.15;
 const RELEASED_MS = 150;
-/** Gần một thế thường ngày tới mức này thì lúc dùng sẽ lẫn. */
-const EVERYDAY_GAP = 0.2;
 
 /** Vì sao lần giơ vừa rồi không dùng được: giống một thế thường ngày, là một thao tác có sẵn, trùng một cử chỉ đã có, hay khác những lần giơ trước. */
 export type SamplingProblem = 'everyday' | 'builtin' | 'taken' | 'different';

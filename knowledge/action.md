@@ -1,6 +1,6 @@
 # action: cử chỉ ra ý định
 
-Biến cú chạm từ engine `gesture` thành ý định của chuột (nhấn, kéo, cuộn, chọn hay đóng ứng dụng). Chưa biết toạ độ màn hình hay hệ điều hành. Mỗi lúc chỉ giữ một thao tác.
+Biến cú chạm từ engine `gesture` thành ý định của chuột (nhấn, kéo, cuộn) và những việc người dùng đổi được (`job`). Chưa biết toạ độ màn hình hay hệ điều hành. Mỗi lúc chỉ giữ một thao tác.
 Máy trạng thái là `Contact.stage` trong `interaction.ts`: chờ, đè, kéo, đã bỏ. Cuộn không phải cú chạm nên có trạng thái riêng, `Swipe`.
 
 ## Bấm
@@ -30,21 +30,63 @@ Hằng số là `SWIPE` và `COAST` trong `interaction.ts`. Con trỏ đứng y�
 App cho hai lần nhấn cách nhau tối đa 500 ms, GNOME chỉ nhận trong 400 ms. 9 trong 13 cặp nhấn thật nằm ở 400–500 ms, nên app thấy double còn GNOME thì không.
 Đã cân nhắc chèn thêm một cú nhấn để cứu và bỏ: chèn sai là thành click thừa, còn làm lại double click thì chỉ mất một giây.
 
-## Chọn và đóng ứng dụng
+## Bốn thao tác đổi được
 
-Đang nắm nghỉ mà bung ba ngón là chọn ứng dụng: `isBurst` từ engine `gesture`. Giơ chữ V giữ yên `CLOSE_HOLD_MS` là đóng ứng dụng đang dùng, một lần cho mỗi lần giơ; tay đi quá `STILL_PALMS` thì đếm lại từ đầu. Chụm ba ngón không làm gì, nhưng vẫn phải nhận ra để nó không thành bấm.
+Chạm ngón giữa, bung ba ngón, giơ chữ V, giơ bốn ngón (`SWAPPABLE` trong `shared/gestures.ts`) chỉ ra `{ type: 'job', gesture }`. Việc là gì nằm trong cài đặt: `gestures` của `shared/config.ts`, `bind` trong `main/signs.ts` đổi nó thành lệnh của máy này, `session.ts` phát lệnh đó.
+Chưa ai đổi gì thì là chuột phải, chọn ứng dụng, mở vòng chọn nhanh, mở vòng chế độ (`USUAL`). Chuột trái không đổi được: mất nó là tay không bấm được cả nút để đổi lại.
+
+- **Đổi việc**: thế tay giữ nguyên, `action` là việc khác hoặc null (không làm gì).
+- **Đổi thế tay**: `takes` là ba lần giơ mẫu. Thao tác đó thành một cử chỉ riêng mang đúng tên của nó, và thế có sẵn không làm gì nữa.
+
+Chữ V và bốn ngón là hai thế giơ lên (`POSED`). Mỗi lần giơ chỉ ra một lần; tay đi quá mức được xê thì đếm lại từ đầu. Bao lâu là tuỳ việc và tuỳ thế (`holdFor`):
+
+| | bật ra từ nắm tay | giơ lên từ thế khác | tay được xê |
+|---|---|---|---|
+| bốn ngón mở một vòng, `AT_ONCE` | ra ngay | ra ngay | – |
+| chữ V mở một vòng, `WHEEL_HOLD` | 1,2 giây | 1,2 giây | 0,25 lòng bàn tay |
+| đóng ứng dụng, `CLOSE_HOLD` | 2 giây | 2 giây | 0,12 |
+| chữ V làm việc khác, `VICTORY_HOLD` | ra ngay | 1 giây | 0,12 |
+
+Bốn ngón mở vòng ngay vì mở nhầm một vòng thì chưa mất gì: hạ tay là hết. Gán việc khác cho nó thì phải giữ.
+
+Đóng ứng dụng bằng thế tay tự đặt cũng phải giữ 2 giây (`holdMs` của mẫu). Chạm ngón giữa và bung ba ngón ra việc tức thì nên không gán được đóng ứng dụng, kể cả tự gõ Alt+F4 (`isCloseApp`, `isTooQuick`).
+
+Bung là `isBurst` từ engine `gesture`. Chụm ba ngón không làm gì, nhưng vẫn phải nhận ra để nó không thành bấm.
 Bung xong thì ngón chạm nhau trong `CLOSING_HAND_MS` kể từ lúc tay thôi xoè bị bỏ, vì lúc khép tay lại ngón hay quệt nhau; con trỏ vẫn đi.
 Phím nào thì engine `device` chọn, xem `device.md`.
 
+## Các vòng
+
+Vòng chọn nhanh (chữ V) có sáu việc. Vòng chế độ (bốn ngón) có sáu chế độ: lấy một chế độ thì vòng việc của nó mở tiếp tại chỗ, lấy xong một việc là về lại bình thường. Không có lúc nào app "đang ở" một chế độ.
+`action/wheel.ts` là luật chọn, `pointer/stick.ts` đổi ngón trỏ thành hướng, `session.ts` lo mở, đóng và mở tiếp, `shared/wheel.ts` là hướng của sáu ô và danh sách chế độ. Hình vẽ ở `renderer/overlay/wheel.ts`.
+
+- Ngón trỏ là cần gạt: lệch khỏi giữa về phía nào là chỉ về phía đó, cùng một chỗ của ngón luôn ra cùng một ô. Ô đã sáng thì sáng luôn, buông ngón về cũng không tắt.
+- **Chỉ cú bấm mới lấy**, như chuột trái. Trong vòng thì chạm hờ cũng tính (`EASY` trong `gesture/touch.ts`), vì bấm nhầm chỉ lấy đúng ô đang sáng. Ô đóng ứng dụng phải giữ thêm `CLOSE_GRIP_MS`. Âm lượng, phóng to thì giữ ngón là làm tiếp, vòng vẫn mở.
+- Hạ tay, nắm tay nghỉ (`LEAVE_MS`), để yên `IDLE_MS`, tạm dừng, đổi cài đặt hay rút màn hình đều là thôi, không ra việc gì.
+- Lúc vòng mở thì con trỏ thật đứng yên và không cử chỉ nào ra việc riêng của nó.
+- Ngón đang khép để bấm, hay bàn tay đang gập từ bốn ngón về một ngón, thì hướng đứng yên (`CLOSING`, `FOLD`): lúc đó đầu ngón đi mà người dùng không chỉ đâu cả.
+
+| Người dùng nói | Chỗ |
+|---|---|
+| ô sáng nháy qua nháy lại | `LIT` trong `action/wheel.ts`, `FILTER` trong `pointer/stick.ts` |
+| phải nhích xa mới sáng ô, hoặc chưa nhích đã sáng | `LIT.palms` |
+| vừa mở vòng đã sáng một ô | `FOLD`, `LANDING` trong `pointer/stick.ts` |
+| chỉ một ô mà bấm thì ra ô khác | `CLOSING` trong `pointer/stick.ts` |
+| bấm trong vòng mà không ăn | `EASY` trong `gesture/touch.ts` |
+| vòng tự đóng | `LEAVE_MS`, `IDLE_MS` |
+| lấy xong thì con trỏ chạy đi, hoặc đứng ì quá lâu | `HOMING` trong `pointer/stick.ts` |
+
+Các ô nằm trong cài đặt (`wheel` và `modes` của `shared/config.ts`), ô trống là null. `bind` bỏ những ô mà máy này không làm được, chế độ không còn ô nào thì không hiện trong vòng.
+
 ## Phím tắt người dùng tự gán
 
-Không đi qua `Intent`: `session.ts` phát thẳng lệnh `keys` khi `signs.ts` nhận ra mẫu. Việc có sẵn nằm ở `PRESETS` trong `shared/actions.ts`, mỗi việc một tổ hợp cho từng hệ điều hành; thiếu hệ nào thì hệ đó không hiện.
-Tên phím ở `shared/keys.ts`, mã của từng hệ điều hành ở `engines/device/keycodes.ts`. Chỉ âm lượng làm lại khi giữ (`repeats`).
+Không đi qua `Intent`: `session.ts` phát thẳng lệnh đã gán khi `engines/gesture/signs.ts` nhận ra mẫu. Việc có sẵn nằm ở `PRESETS` trong `shared/actions.ts`, mỗi việc một tổ hợp cho từng hệ điều hành; thiếu hệ nào thì hệ đó không hiện. `native` là việc không phải bấm phím: chuột phải, chọn và đóng ứng dụng, mở một vòng (`NATIVE_JOBS` trong `session.ts`).
+Tên phím ở `shared/keys.ts`, mã của từng hệ điều hành ở `engines/device/keycodes.ts`. Âm lượng, phóng to thu nhỏ làm lại khi giữ (`repeats`).
 Ra phím xong thì trong 0,5 giây mở tay không tính là bung để chọn ứng dụng.
 
 ## Thêm một việc cho cử chỉ
 
-Thêm loại vào `Intent` trong `interaction.ts` rồi typecheck dẫn qua `session.ts` tới `engines/device/controller.ts` và từng hệ điều hành. Chỗ typecheck **không** báo:
+Việc gói gọn trong một tổ hợp phím thì chỉ cần thêm một dòng vào `PRESETS`. Còn lại thì thêm loại vào `Intent` trong `interaction.ts` rồi typecheck dẫn qua `session.ts` tới `engines/device/controller.ts` và từng hệ điều hành. Chỗ typecheck **không** báo:
 
 - `EXPECTED` trong `tooling/score/acts.mjs`, và cảnh cho tay ảo trong `tooling/virtual-hand/touches.mjs`: thiếu thì bộ chấm không biết việc mới.
 

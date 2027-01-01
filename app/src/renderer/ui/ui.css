@@ -79,7 +79,7 @@ kbd { font: inherit; font-size: var(--text); font-weight: 400; }
 .hand .idle { stroke: color-mix(in srgb, var(--ink) 34%, var(--around)); }
 .hand .sign { stroke-width: 3.4; }
 .hand .sign.for-scroll { stroke-width: 3; }
-.hand .sign.for-victory { stroke-width: 2.6; }
+.hand .sign.for-hold { stroke-width: 2.6; }
 .hand .palm { fill: var(--ink); stroke: none; }
 .hand circle { fill: var(--around); stroke: none; }
 .hand .tip { fill: var(--seal); stroke: var(--around); stroke-width: 1.2; }
@@ -97,9 +97,9 @@ kbd { font: inherit; font-size: var(--text); font-weight: 400; }
 .tabs button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -6px var(--ink); }
 
 .guide { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; margin: 0 -12px; }
-.guide li { position: relative; display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 14px; padding: 1px 12px; border-bottom: 1px solid var(--rule); }
+.guide li { position: relative; display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 14px; padding: 1px 12px; border-bottom: 1px solid var(--rule); }
 .guide li:last-child { border-bottom: 0; }
-.guide .hand { width: 58px; }
+.guide .hand { width: 52px; }
 .guide p { color: var(--ink-soft); line-height: 1.2; text-wrap: pretty; }
 /* Dòng đổi được: chữ Đổi nằm cạnh tên việc, còn chỗ bấm là cả dòng, vì tay khó bấm trúng một nút nhỏ. */
 .guide li:has(button) > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
@@ -167,6 +167,9 @@ option:checked { background: var(--ink); color: var(--paper); }
 .signs .segmented span { min-width: 0; padding: 0 4px; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choices button { min-height: 60px; padding: 4px 10px; }
+.choices button:has(.icon) { display: flex; align-items: center; gap: 10px; text-align: left; }
+.icon { flex: none; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.icon .solid { fill: currentColor; stroke-width: 1; }
 .keys { grid-column: 1 / -1; }
 .foot { display: flex; gap: 10px; margin-top: auto; }
 .takes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -176,6 +179,21 @@ option:checked { background: var(--ink); color: var(--paper); }
 .takes span { position: relative; }
 .takes .hold { background: color-mix(in srgb, var(--seal) 45%, var(--paper)); }
 .signs .problem { padding: 10px 14px; border-left: 6px solid var(--ink); background: var(--sheet); color: var(--ink); }
+
+/* Sửa vòng chọn nhanh: nền mực vẽ đúng nét bút của vòng thật, mỗi nút phủ kín cả khung rồi cắt theo hình ô của nó. */
+.ring { position: relative; flex: 0 1 auto; min-height: 0; aspect-ratio: 1; width: min(100%, 432px); margin-inline: auto; container-type: inline-size; }
+.ring > * { position: absolute; inset: 0; }
+.ring canvas { width: 100%; height: 100%; }
+.signs .ring button { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--on-night); }
+.signs .ring button:hover { background: rgb(255 255 255 / 18%); }
+.signs .ring button:is(:active, :focus-visible) { translate: none; background: var(--paper); color: var(--ink); }
+.ring span { position: absolute; display: grid; justify-items: center; gap: 0.8cqw; width: 25cqw; translate: -50% -50%; text-align: center; }
+/* Không có hình thì chữ không phải nhích lên nhường chỗ nữa. */
+.ring span:not(:has(.icon)) { margin-top: 1.25cqw; }
+.ring .icon { width: 9.4cqw; height: 9.4cqw; }
+.ring b { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: max(17px, 4cqw); line-height: 1.05; overflow-wrap: anywhere; text-wrap: balance; }
+.ring .empty { color: var(--on-night-soft); }
+.ring p { inset: auto; left: 50%; top: 50%; width: 30cqw; translate: -50% -50%; text-align: center; font-weight: 700; line-height: 1.15; text-wrap: balance; pointer-events: none; }
 
 /* Đổi một thao tác có sẵn: đang là gì, rồi tới hai cách đổi. */
 .swap header { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }

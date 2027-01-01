@@ -2,12 +2,13 @@ import type { Config } from '../../shared/config';
 import { distance, palmsBetween } from '../../shared/geometry';
 import type { Touch } from '../../shared/gestures';
 import { extractFeatures, type HandFeatures, type HandSample } from './landmarks';
-import { isCurled, isLyingFlat, isMiddleNear, isOpen, isReleased, isRolling, isRushing, touching, touchOf, type Finger, type HandTrace } from './touch';
+import { isCurled, isCurling, isFistHeld, isLyingFlat, isMiddleNear, isOpen, isReleased, isRolling, isRushing, touching, touchOf, type Finger, type HandTrace } from './touch';
 
 /** Một thế tay. `since` là lần cuối tay còn đúng như `isOn`: lệch đủ lâu mới tính là đã đổi. */
 interface Stance { isOn: boolean; since: number }
 
-interface Contact { finger: Finger; touch: Touch; since: number }
+/** `fistSince` là từ lúc nào cả bàn tay đã thành nắm nghỉ mà ngón vẫn chưa tách ra. */
+interface Contact { finger: Finger; touch: Touch; since: number; fistSince: number | null }
 
 export interface GestureState {
   tracking: 'none' | 'recovering' | 'ready';
@@ -33,6 +34,8 @@ export interface GestureState {
   thumbing: Stance;
   /** Giơ chữ V: trỏ và giữa thẳng, tách nhau, hai ngón kia gập. */
   victory: Stance;
+  /** Giơ thẳng bốn ngón, ngón cái gập vào lòng bàn tay. */
+  four: Stance;
   /** Lần cuối các ngón còn co, kể từ cú bung trước. */
   closedAt: number;
   /** Bàn tay đang nắm lại hoặc buông thõng để nghỉ. */
@@ -53,6 +56,8 @@ export interface GestureFrame {
   isFromRest: boolean;
   /** Ngón trỏ đã chạm nhưng ngón giữa cũng ở sát đó: còn chờ mới biết là một ngón hay cả hai. */
   isUnsure: boolean;
+  /** Cả hai ngón đang cuộn vào lòng: ngón cái quẹt qua ngón trỏ lúc nắm lại trông y như chạm giữ, phải chờ xem tay có nắm hẳn không. */
+  isFolding: boolean;
   /** Các ngón ở cạnh nhau vì tay đang nắm lại, buông xuống, đặt nằm hay lật cổ tay, không phải vì muốn làm gì. */
   isAccidental: boolean;
   /** Cả bàn tay đang lao đi. Lúc bấm thật thì bàn tay gần như đứng yên. */
@@ -94,7 +99,13 @@ const THUMB_MS = { start: 80, stop: 120 };
  * nhưng ngón cái chờ ở ngoài (0,35 tới 0,44); thiếu điều kiện này thì ngắm lâu một chút là mất cửa sổ đang dùng.
  */
 const VICTORY = { start: { straight: 0.9, others: 0.95, spread: 0.55, thumb: 0.24 }, stay: { straight: 0.85, others: 1.05, spread: 0.47, thumb: 0.3 } };
-const VICTORY_MS = { start: 100, stop: 120 };
+/**
+ * Bốn ngón. Tay xoè ra nghỉ thì ngón cái ở ngoài (`tuck` thường −0,5, hiếm khi quá 0,5), còn tay buông hờ thì bốn ngón gập ở gốc (`reach`). Trong 2,8 giờ ghi thật, tay tình cờ
+ * đủ cả ba điều kiện này thì lâu nhất 0,7 giây. Tay ảo gập ngón cái, nhìn từ 12 góc, thì `tuck` từ 0,28 và `reach` từ 1,26.
+ */
+const FOUR = { start: { straight: 0.85, reach: 1.2, tuck: 0.25 }, stay: { straight: 0.8, reach: 1.15, tuck: 0.12 } };
+/** Hai thế phải giữ. */
+const POSED_MS = { start: 100, stop: 120 };
 /** Ngón trỏ và ngón giữa cùng cuộn sâu hơn mức này là đang nắm tay lại để nghỉ. */
 const FIST = { on: 0.78, off: 0.86 };
 /**
@@ -108,7 +119,7 @@ const BOUNCE_MS = 200;
 
 export const initialGesture = (): GestureState => ({
   tracking: 'none', t: 0, since: 0, lastSeen: -Infinity, hand: null, trail: [], contact: null, openSince: 0, candidates: [],
-  indexLength: null, aiming: { isOn: false, since: 0 }, splayed: { isOn: false, since: 0 }, thumbing: { isOn: false, since: 0 }, victory: { isOn: false, since: 0 }, closedAt: -Infinity, resting: { isOn: true, since: 0 },
+  indexLength: null, aiming: { isOn: false, since: 0 }, splayed: { isOn: false, since: 0 }, thumbing: { isOn: false, since: 0 }, victory: { isOn: false, since: 0 }, four: { isOn: false, since: 0 }, closedAt: -Infinity, resting: { isOn: true, since: 0 },
 });
 
 function stance(was: Stance, wants: boolean, t: number, ms: { start: number; stop: number }): Stance {
@@ -141,6 +152,11 @@ function isVictory({ victory, spread }: HandFeatures, isOn: boolean): boolean {
   return victory.straight >= limit.straight && victory.others <= limit.others && spread >= limit.spread && victory.thumb <= limit.thumb;
 }
 
+function isFour({ splay, four }: HandFeatures, isOn: boolean): boolean {
+  const limit = FOUR[isOn ? 'stay' : 'start'];
+  return splay.straight >= limit.straight && four.reach >= limit.reach && four.tuck >= limit.tuck;
+}
+
 /** Đang bám tay nào thì giữ tay đó, kể cả khi nhãn trái/phải chập chờn; chỉ dùng nhãn lúc bắt đầu. */
 function chooseHand(hands: readonly HandFeatures[], previous: HandFeatures | null, side: Config['hand']): HandFeatures | null {
   const isRight = (h: HandFeatures) => h.side.toLowerCase() === side;
@@ -154,23 +170,24 @@ function chooseHand(hands: readonly HandFeatures[], previous: HandFeatures | nul
 type Step = Pick<GestureState, 'contact' | 'openSince' | 'candidates'> & { isNew: boolean };
 
 /** Cú chạm sau thêm một khung hình: chạm mới, giữ tiếp, thành cả hai ngón, hay đã nhả. */
-function stepContact({ contact, openSince, candidates }: GestureState, hand: HandFeatures, trail: readonly HandTrace[], t: number): Step {
-  if (contact && !(contact.touch === 'both' ? isReleased(contact.since, trail) : isOpen(contact.finger, contact.since, trail))) {
+function stepContact({ contact, openSince, candidates }: GestureState, hand: HandFeatures, trail: readonly HandTrace[], isResting: boolean, t: number, isEasy: boolean): Step {
+  const fistSince = contact && isResting ? (contact.fistSince ?? t) : null;
+  if (contact && !isFistHeld(contact.since, fistSince, t) && !(contact.touch === 'both' ? isReleased(contact.since, trail) : isOpen(contact.finger, contact.since, trail))) {
     const touch = contact.touch === 'both' ? 'both' : touchOf(contact.finger, hand, trail, contact.since);
-    return { contact: { ...contact, touch }, openSince, candidates: [], isNew: false };
+    return { contact: { ...contact, touch, fistSince }, openSince, candidates: [], isNew: false };
   }
   // Nhả rồi thì ngón nào cũng phải tách ra lại mới được chạm tiếp. Thả cú chụm ba thì các ngón còn nảy vào nhau thêm một lúc.
   const from = contact ? t + (contact.touch === 'both' ? BOUNCE_MS : 0) : openSince;
-  const fingersOn = touching(hand, trail, from);
+  const fingersOn = touching(hand, trail, from, isEasy);
   const [finger] = fingersOn.filter((f) => candidates.includes(f)).sort((a, b) => hand.gaps[a] - hand.gaps[b]);
   if (finger === undefined) return { contact: null, openSince: from, candidates: fingersOn, isNew: false };
-  return { contact: { finger, touch: touchOf(finger, hand, trail, t), since: t }, openSince: from, candidates: [], isNew: true };
+  return { contact: { finger, touch: touchOf(finger, hand, trail, t), since: t, fistSince: null }, openSince: from, candidates: [], isNew: true };
 }
 
-/** Bước của máy trạng thái cử chỉ cho một khung hình. Hàm thuần: cùng đầu vào cho cùng đầu ra. */
-export function stepGesture(state: GestureState, hands: readonly HandSample[], t: number, aspect: number, side: Config['hand']): GestureFrame {
+/** Bước của máy trạng thái cử chỉ cho một khung hình. Hàm thuần: cùng đầu vào cho cùng đầu ra. `isEasy` là chạm hờ cũng tính, vì đang chọn trong vòng. */
+export function stepGesture(state: GestureState, hands: readonly HandSample[], t: number, aspect: number, side: Config['hand'], isEasy = false): GestureFrame {
   const hand = chooseHand(hands.map((h) => extractFeatures(h, aspect)), state.tracking === 'none' ? null : state.hand, side);
-  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isBurst: false, isFromRest: false, isUnsure: false, isAccidental: false, isRushing: false, starting: 0 };
+  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isBurst: false, isFromRest: false, isUnsure: false, isFolding: false, isAccidental: false, isRushing: false, starting: 0 };
   if (!hand) {
     const isLost = state.tracking !== 'none' && t - state.lastSeen >= LOST_MS;
     return isLost ? { ...quiet, state: { ...initialGesture(), indexLength: state.indexLength, t }, isLost, touch: null } : { ...quiet, state: { ...state, t } };
@@ -178,27 +195,30 @@ export function stepGesture(state: GestureState, hands: readonly HandSample[], t
   if (state.tracking === 'none') return { ...quiet, state: { ...initialGesture(), indexLength: state.indexLength, tracking: 'recovering', t, since: t, lastSeen: t, hand } };
 
   const isReady = state.tracking === 'ready' || t - state.since >= RECOVERY_MS;
-  const trail = [...state.trail.filter((p) => t - p.t <= TRAIL_MS), { t, center: hand.center, gaps: hand.gaps, reaches: hand.reaches, spread: hand.spread, across: hand.across }];
+  const trail = [...state.trail.filter((p) => t - p.t <= TRAIL_MS), { t, center: hand.center, gaps: hand.gaps, reaches: hand.reaches, spread: hand.spread, bend: hand.bend, across: hand.across }];
   const isFist = Math.max(...hand.reaches) < (state.resting.isOn ? FIST.off : FIST.on);
   const resting = stance(state.resting, isFist || !hand.isRaised, t, RESTING_MS);
   const indexLength = learnLength(state.indexLength, hand, Math.min(t - state.lastSeen, LOST_MS) / 1000);
   const aiming = stance(state.aiming, hand.isRaised && isPointing(hand, indexLength, state.aiming.isOn), t, AIMING_MS);
-  const { isNew, ...step } = isReady ? stepContact(state, hand, trail, t) : { contact: null, openSince: t, candidates: [], isNew: false };
+  const { isNew, ...step } = isReady ? stepContact(state, hand, trail, resting.isOn, t, isEasy) : { contact: null, openSince: t, candidates: [], isNew: false };
   const { contact } = step;
   const isForming = contact !== null && t - contact.since <= FORMING_MS;
   const splayed = stance(state.splayed, isSplayed(hand), t, SPLAY_MS);
   const thumbing = stance(state.thumbing, isReady && hand.isRaised && contact === null && isThumbUp(hand, state.thumbing.isOn), t, THUMB_MS);
-  const victory = stance(state.victory, isReady && hand.isRaised && contact === null && !isSplayed(hand) && isVictory(hand, state.victory.isOn), t, VICTORY_MS);
+  const isPosing = isReady && hand.isRaised && contact === null;
+  const victory = stance(state.victory, isPosing && !isSplayed(hand) && isVictory(hand, state.victory.isOn), t, POSED_MS);
+  const four = stance(state.four, isPosing && isFour(hand, state.four.isOn), t, POSED_MS);
   const isFromRest = t - state.closedAt <= BURST_MS;
   const isBurst = isReady && splayed.isOn && !state.splayed.isOn && hand.isRaised && contact === null && isFromRest;
   const closedAt = isBurst ? -Infinity : isReady && resting.isOn ? t : state.closedAt;
   return {
     state: {
-      tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, thumbing, victory, closedAt, resting,
+      tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, thumbing, victory, four, closedAt, resting,
     },
     isLost: false, touch: contact?.touch ?? null, isNew, isBurst, isFromRest,
     isUnsure: contact?.touch === 'index' && isMiddleNear(hand),
-    isAccidental: resting.isOn || isLyingFlat(hand) || (isForming && (isRolling(hand, trail) || (contact.touch === 'both' && isCurled(hand)))),
+    isFolding: isCurling((contact ?? state.contact)?.finger ?? 0, hand),
+    isAccidental: resting.isOn || isLyingFlat(hand, state.contact !== null) || (isForming && (isRolling(hand, trail) || (contact.touch === 'both' && isCurled(hand)))),
     isRushing: isRushing(hand, trail),
     starting: step.candidates.length > 0 ? 1 : 0,
   };

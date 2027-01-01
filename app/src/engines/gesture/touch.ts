@@ -3,7 +3,7 @@ import type { Touch } from '../../shared/gestures';
 import { rollBetween, type HandFeatures, type Pair } from './landmarks';
 
 /** Những gì cần nhớ về bàn tay ở một khung hình. */
-export interface HandTrace { t: number; center: Point; gaps: Pair; reaches: Pair; spread: number; across: Vec3 }
+export interface HandTrace { t: number; center: Point; gaps: Pair; reaches: Pair; spread: number; bend: number; across: Vec3 }
 /** Ngón chạm tới ngón cái: 0 là trỏ, 1 là giữa. */
 export type Finger = 0 | 1;
 
@@ -17,11 +17,20 @@ const ON = { gap: 0.22, reach: 0.85 };
  * nên phải đi xa hơn. Riêng ngón trỏ khép từ từ mà đã sát `firmGap` thì vẫn tính, vì người ta hay giữ nhẹ rồi mới kéo.
  */
 const CLOSING = { near: 0.1, far: 0.25, withinMs: 200, firmGap: 0.12 };
+/** Hai khung hình cách nhau quá `frameMs` là có quãng hụt. Ngón khép đúng lúc đó thì không ai thấy nó nhanh, nên quãng hụt không tính vào `withinMs`, tối đa `ms`. */
+const HOLE = { frameMs: 70, ms: 150 };
 /**
- * Chạm khẽ bằng ngón trỏ: ngón khép vào rồi dừng ở `gap`, chưa sát tới `ON.gap`. Phải đợi ngón dừng (`still`) chứ không nới `ON.gap`: nới thì cú chạm sâu
+ * Chạm khẽ, trỏ rồi giữa: ngón khép vào rồi dừng ở `gap`, chưa sát tới `ON.gap`. Phải đợi ngón dừng (`still`) chứ không nới `ON.gap`: nới thì cú chạm sâu
  * bắt đầu sớm hơn, đúng lúc tay còn đang đi, và bị bỏ.
  */
-const SOFT = { gap: 0.25, still: 0.02, closed: 0.15 };
+const SOFT = [{ gap: 0.25, still: 0.02, closed: 0.15 }, { gap: 0.27, still: 0.03, closed: CLOSING.far }] as const;
+/**
+ * Chạm ngón giữa mà ngón trỏ nằm gần đó. Chụm cả ba thật thì ngón trỏ phải cong xuống tới ngón cái, trung bình từ 67° trong mọi cú đã soi; dưới `bend` là nó vẫn đang chĩa,
+ * nên là chuột phải. Hai đầu ngón cách nhau quá `spread` là ngón giữa đang cuộn vào lòng chứ không phải đưa ra chạm.
+ */
+const AIMED = { bend: 60, spread: 0.9 };
+/** Ngón trỏ thẳng hẳn thì từ vài góc camera ngón giữa bị khuất, và model tưởng nó co tới chừng này dù đang chạm thật. */
+const HIDDEN_MIDDLE = { bend: 40, reach: 0.75 };
 /** Chụm cả ba: ngón giữa vừa khép vào chạm thật, ngón trỏ cũng ở ngay đó, và hai đầu ngón sát nhau. */
 const BOTH = { index: 0.3, spread: 0.3, reach: 0.8 };
 /**
@@ -42,36 +51,73 @@ const READY = { reach: 0.9, withinMs: 800 };
 const OPENING = { rise: 0.12, curl: 0.04, wide: 0.36, drifted: 0.42, withinMs: 400, heldMs: 300 };
 
 /** Ngón đã khép vào từ `palms` lòng bàn tay trở lên, tính từ lúc xa nhất trong khoảng `withinMs` trước `since`. */
-function hasClosed(finger: Finger, palms: number, trail: readonly HandTrace[], since: number): boolean {
-  const before = trail.filter((p) => since - p.t <= CLOSING.withinMs).map((p) => p.gaps[finger]);
-  return Math.max(...before) - trail.at(-1)!.gaps[finger] >= palms;
+function hasClosed(finger: Finger, palms: number, trail: readonly HandTrace[], since: number, withinMs: number = CLOSING.withinMs): boolean {
+  let [farthest, hole] = [0, 0];
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const { t, gaps } = trail[i]!;
+    if (since - t - Math.min(hole, HOLE.ms) > withinMs) break;
+    farthest = Math.max(farthest, gaps[finger]);
+    if (t <= since) hole += Math.max(0, t - (trail[i - 1]?.t ?? t) - HOLE.frameMs);
+  }
+  return farthest - trail.at(-1)!.gaps[finger] >= palms;
 }
 
 /** Ba đầu ngón đang ở cạnh nhau trên hình, dù là chụm thật hay chỉ thẳng hàng. */
-const isTogether = ({ gaps, reaches, spread }: HandFeatures) => gaps[1] <= ON.gap && gaps[0] <= BOTH.index && spread <= BOTH.spread && Math.min(...reaches) >= BOTH.reach;
+const isTogether = ({ gaps, reaches, spread }: Pick<HandTrace, 'gaps' | 'reaches' | 'spread'>) => gaps[1] <= ON.gap && gaps[0] <= BOTH.index && spread <= BOTH.spread && Math.min(...reaches) >= BOTH.reach;
 
 /** Thế tay mà ngón cái tựa sẵn lên ngón trỏ, hoặc lên ngón giữa đang duỗi: đang chỉ mà đổi sang thế này thì ra cú bấm. */
-export const isOnFinger = ({ gaps, reaches }: Pick<HandFeatures, 'gaps' | 'reaches'>): boolean => gaps[0] <= ON.gap || (gaps[1] <= ON.gap && reaches[1] >= ON.reach);
+export const isOnFinger = ({ gaps, reaches }: Pick<HandFeatures, 'gaps' | 'reaches'>): boolean => gaps[0] <= SOFT[0].gap || (gaps[1] <= SOFT[1].gap && reaches[1] >= ON.reach);
+
+/**
+ * Lúc vòng chọn đang mở thì ngón trỏ khép hờ hay khép chậm cũng là chạm: khi đó không có gì để kéo hay bấm nhầm, và người dùng vừa nhìn ô vừa chạm nên ngón khép nhẹ hơn.
+ * Trong bản ghi thật, luật thường bỏ mất 6 cú như vậy trên 29 cú.
+ */
+const EASY = { gap: 0.3, closed: 0.2, withinMs: 400 };
 
 /** Những ngón vừa chạm tới. Ngón chưa từng tách ra kể từ `since` thì không tính. */
-export function touching(hand: HandFeatures, trail: readonly HandTrace[], since: number): Finger[] {
+export function touching(hand: HandFeatures, trail: readonly HandTrace[], since: number, isEasy = false): Finger[] {
   const { t } = trail.at(-1)!;
   const wasApart = (finger: Finger) => trail.some((p) => p.t >= since && t - p.t <= READY.withinMs && p.gaps[finger] >= APART_GAP && p.reaches[finger] >= READY.reach);
   const isMeant = (finger: Finger) => (finger === 1 || isTogether(hand) ? hasClosed(finger, CLOSING.far, trail, t) : hand.gaps[0] <= CLOSING.firmGap || hasClosed(0, CLOSING.near, trail, t));
-  const isSoft = hand.gaps[0] <= SOFT.gap && Math.abs(trail.at(-1)!.gaps[0] - (trail.at(-2)?.gaps[0] ?? Infinity)) <= SOFT.still && hasClosed(0, SOFT.closed, trail, t);
-  const isNear = (finger: Finger) => hand.gaps[finger] <= ON.gap || (finger === 0 && isSoft);
-  return ([0, 1] as const).filter((finger) => isNear(finger) && hand.reaches[finger] >= ON.reach && wasApart(finger) && isMeant(finger));
+  const hasStopped = (finger: Finger) => Math.abs(trail.at(-1)!.gaps[finger] - (trail.at(-2)?.gaps[finger] ?? Infinity)) <= SOFT[finger].still;
+  const isSoft = (finger: Finger) => hand.gaps[finger] <= SOFT[finger].gap && hasStopped(finger) && hasClosed(finger, SOFT[finger].closed, trail, t)
+    && (finger === 0 || (hand.bend < AIMED.bend && hand.spread <= AIMED.spread));
+  const isExtended = (finger: Finger) => hand.reaches[finger] >= (finger === 1 && hand.bend < HIDDEN_MIDDLE.bend ? HIDDEN_MIDDLE.reach : ON.reach);
+  const isLight = (finger: Finger) => isEasy && finger === 0 && hand.gaps[0] <= EASY.gap && hasClosed(0, EASY.closed, trail, t, EASY.withinMs);
+  return ([0, 1] as const).filter((finger) => isExtended(finger) && wasApart(finger) && (isLight(finger) || ((hand.gaps[finger] <= ON.gap || isSoft(finger)) && isMeant(finger))));
 }
 
 const mean = (values: readonly number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
-function isHeldTogether(trail: readonly HandTrace[], since: number): boolean {
-  const held = trail.filter((p) => p.t >= since);
-  return trail.at(-1)!.t - since >= HELD.ms && mean(held.map((p) => p.gaps[1])) <= HELD.gap && mean(held.map((p) => p.spread)) <= HELD.spread;
+const isHeldTogether = (held: readonly HandTrace[]) => mean(held.map((p) => p.gaps[1])) <= HELD.gap && mean(held.map((p) => p.spread)) <= HELD.spread;
+/** Suốt cú chạm, ngón trỏ vẫn chĩa và không chạm ngón cái. Lấy trung bình, vì lúc nhả thì ngón cái hay lướt qua ngón trỏ một khung hình. */
+const isIndexAimed = (held: readonly HandTrace[]) => mean(held.map((p) => p.gaps[0])) > ON.gap && mean(held.map((p) => p.bend)) < AIMED.bend;
+
+/**
+ * Kể từ lúc ngón trỏ còn tách, có lúc nó và ngón giữa cùng khép vào tới khi ba đầu ngón ở cạnh nhau. Phải cùng khép: đang giữ ngón trỏ mà model đoán
+ * ngón giữa nhảy lung tung thì không phải chụm cả ba.
+ */
+function hasGathered(trail: readonly HandTrace[], since: number): boolean {
+  return trail.some((p, i) => {
+    if (!isTogether(p)) return false;
+    const [until, from] = [trail.slice(0, i + 1), Math.min(p.t, since)];
+    return hasClosed(1, CLOSING.far, until, from) && hasClosed(0, CLOSING.near, until, from);
+  });
 }
 
-/** Cú chạm bắt đầu bằng `finger` từ lúc `since` là cú chạm gì. Chạm nhanh mà ngón giữa vốn đã ở gần đó thì vẫn là bấm bằng ngón trỏ. */
+/**
+ * Cú chạm bắt đầu bằng `finger` từ lúc `since` là cú chạm gì. Chạm nhanh mà ngón giữa vốn đã ở gần đó thì vẫn là bấm bằng ngón trỏ.
+ * Sắp thành giữ, hoặc vừa hụt khung hình, thì xét cả lúc trước đó: đã chụm cả ba mà ngón giữa hơi bật ra trên hình thì vẫn là chụm. Không nhớ điều đó
+ * thì cú chụm biến thành đè và kéo chuột trái.
+ */
 export function touchOf(finger: Finger, hand: HandFeatures, trail: readonly HandTrace[], since: number): Touch {
-  const isBoth = (isTogether(hand) && hasClosed(1, CLOSING.far, trail, since)) || isHeldTogether(trail, since);
+  const held = trail.filter((p) => p.t >= since);
+  if (finger === 1 && isIndexAimed(held)) return 'middle';
+  const isHeld = trail.at(-1)!.t - since >= HELD.ms;
+  const sinceApart = trail.slice(trail.findLastIndex((p) => p.gaps[0] > BOTH.index));
+  const hasHole = sinceApart.some((p, i) => i > 0 && p.t - sinceApart[i - 1]!.t > HOLE.frameMs);
+  const isBoth = (isTogether(hand) && hasClosed(1, CLOSING.far, trail, since))
+    || ((isHeld || hasHole) && (finger === 0 || isTogether(hand)) && hasGathered(sinceApart, since))
+    || (isHeld && isHeldTogether(held));
   return isBoth ? 'both' : finger === 0 ? 'index' : 'middle';
 }
 
@@ -85,6 +131,21 @@ function isFolded(finger: Finger, since: number, trail: readonly HandTrace[]): b
   return t - since >= FOLDED.ms && trail.filter((p) => t - p.t <= FOLDED.ms).every((p) => p.gaps[finger] >= APART_GAP && Math.max(...p.reaches) < FOLDED.reach);
 }
 
+/**
+ * Cả hai ngón còn co tới chừng này thì khe rộng ra là vì ngón đang cuộn vào lòng để nắm tay, chưa phải nhấc lên. Bấm trái thật mà model đoán ngón co thì một hai khung hình sau nó đã duỗi lại;
+ * còn chuột phải thì ngón trỏ lúc nào cũng duỗi từ 0,9.
+ */
+const CURLING: Pair = [0.8, 0.86];
+export const isCurling = (finger: Finger, { reaches }: Pick<HandTrace, 'reaches'>): boolean => Math.max(...reaches) < CURLING[finger];
+
+/**
+ * Đang chạm mà cả bàn tay thành nắm nghỉ từ lúc `fistSince`. Nắm ngay trong `soonMs` sau cú chạm là bấm xong rồi co tay về, hoặc ngón cái quẹt ngón trỏ lúc nắm lại: sau `ms` là buông.
+ * Chụm vững rồi mới co thì là đang kéo bằng ngón cong, trong bản ghi thật lâu nhất 0,9 giây; quá `lateMs` thì không còn là kéo.
+ */
+const FIST_HELD = { soonMs: 700, ms: 150, lateMs: 1200 };
+export const isFistHeld = (since: number, fistSince: number | null, t: number): boolean =>
+  fistSince !== null && t - fistSince >= (fistSince - since <= FIST_HELD.soonMs ? FIST_HELD.ms : FIST_HELD.lateMs);
+
 /** Ngón đang chạm từ lúc `since` đã mở ra chưa. */
 export function isOpen(finger: Finger, since: number, trail: readonly HandTrace[]): boolean {
   if (isFolded(finger, since, trail)) return true;
@@ -92,6 +153,7 @@ export function isOpen(finger: Finger, since: number, trail: readonly HandTrace[
   const recent = trail.filter((p) => p.t >= since && t - p.t <= OPENING.withinMs);
   const tightest = recent.reduce((a, b) => (b.gaps[finger] < a.gaps[finger] ? b : a));
   const hasOpened = ({ gaps, reaches }: HandTrace) => {
+    if (isCurling(finger, { reaches })) return false;
     const hasRisen = gaps[finger] - tightest.gaps[finger] >= OPENING.rise;
     if (gaps[finger] >= OPENING.wide) return hasRisen || t - since < OPENING.heldMs || gaps[finger] >= OPENING.drifted;
     return gaps[finger] >= APART_GAP && hasRisen && reaches[finger] >= tightest.reaches[finger] - OPENING.curl;
@@ -127,6 +189,6 @@ export function isRolling(hand: HandFeatures, trail: readonly HandTrace[]): bool
 const CURLED = 0.86;
 export const isCurled = ({ reaches }: HandFeatures): boolean => (reaches[0] + reaches[1]) / 2 < CURLED;
 
-/** Bàn tay đặt nằm hoặc chúc về phía camera: các ngón chồng lên nhau trên hình, chạm hay không cũng giống nhau. */
-const LYING_FLATNESS = 1.05;
-export const isLyingFlat = ({ flatness }: HandFeatures): boolean => flatness > LYING_FLATNESS;
+/** Bàn tay đặt nằm hoặc chúc về phía camera: các ngón chồng lên nhau trên hình, chạm hay không cũng giống nhau. Cú chạm bắt đầu lúc tay còn thấy rõ thì số đo chập chờn qua ngưỡng một hai khung hình không làm mất nó. */
+const LYING = { start: 1.05, stay: 1.2 };
+export const isLyingFlat = ({ flatness }: HandFeatures, isTouching: boolean): boolean => flatness > LYING[isTouching ? 'stay' : 'start'];

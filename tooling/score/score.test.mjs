@@ -26,7 +26,9 @@ test('việc xảy ra ngay trước khi tay rời khung hình là việc lọt r
   const hand = scenes[0].frames[0].hands[0];
   const frames = Array.from({ length: 60 }, (_, i) => ({ t: i * 100, s: i / 10, aspect: 16 / 9, hands: i < 20 ? [hand] : [] }));
   const actAt = (n) => ({ play: () => frames.map((f, i) => ({ t: f.t, acts: i === n ? ['left'] : [] })) });
-  const leaks = (n) => measureRecordings(actAt(n), [{ name: '', frames }]).leaks;
+  const leaks = (n, of = frames) => measureRecordings(actAt(n), [{ name: '', frames: of }]).leaks;
   assert.deepEqual([leaks(18), leaks(5)], [[1], [0]]);
+  assert.deepEqual(leaks(18, frames.slice(0, 25)), [], 'bản ghi hết sớm quá thì chưa biết tay có rời đi không');
+  assert.deepEqual(leaks(18, frames.map((f) => ({ ...f, mode: 'paused' }))), [], 'đang tạm dừng thì không có việc nào ra thật');
   assert.ok(ACTS.includes('left'));
 });

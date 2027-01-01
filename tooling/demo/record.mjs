@@ -15,14 +15,18 @@ const [VIDEO, CAST] = [join(CACHE, 'hand.mjpeg'), join(CACHE, 'cast.webm')];
 const REST = 'point';
 const touch = (pose, ...during) => [{ pose, ms: 130 }, ...during, { pose: REST, ms: 130 }];
 const tap = touch('touchIndex', { ms: 130 });
-const ENTER = [{ pose: null, ms: 1500 }, { pose: 'palm', x: 0.5, y: 1, ms: 33 }, { y: 0.8, ms: 400 }, { pose: REST, ms: 200 }, { ms: 900 }, { x: 0.53, y: 0.86, ms: 700 }, { ms: 900 }];
-/** Phần được quay: dẫn con trỏ tới một chữ, bấm đúp chọn nó, cuộn trang, chụm ba ngón rồi bung tay để mở chỗ chọn ứng dụng, rồi bấm chọn cửa sổ. */
+const ENTER = [{ pose: null, ms: 1500 }, { pose: 'palm', x: 0.5, y: 1, ms: 33 }, { y: 0.8, ms: 400 }, { pose: REST, ms: 200 }, { ms: 900 }, { x: 0.512, y: 0.845, ms: 700 }, { ms: 900 }];
+/** Chỗ bàn tay để con trỏ nằm trên chữ sẽ chọn, ở giữa văn bản, và trên hình thu nhỏ của cửa sổ văn bản. Đổi cách dẫn con trỏ thì chỉnh lại theo `lives.json`. */
+const [WORD, PREVIEW] = [{ x: 0.5044, y: 0.8305 }, { x: 0.5, y: 0.852 }];
+/** Phần được quay: dẫn con trỏ tới một chữ, bấm đúp chọn nó, sao chép bằng vòng chọn nhanh, cuộn trang, bung ba ngón để mở chỗ chọn ứng dụng, rồi bấm chọn cửa sổ. */
 const SHOWN = [
-  { x: 0.518, y: 0.8175, ms: 1000 }, { ms: 400 },
+  { ...WORD, ms: 1000 }, { ms: 400 },
   ...tap, { ms: 80 }, ...tap, { ms: 900 },
+  // Ô Sao chép nằm phía dưới bên trái vòng: chỉ vào rồi bấm.
+  { pose: 'victory', ms: 130 }, { ms: 1700 }, { pose: REST, ms: 150 }, { ms: 450 }, { x: WORD.x - 0.025, y: WORD.y + 0.077, ms: 350 }, { ms: 700 }, ...tap, { ms: 600 }, { ...WORD, ms: 500 },
   { pose: 'thumb', roll: -20, ms: 350 }, { ms: 1250 }, { roll: 20, ms: 300 }, { ms: 1100 }, { pose: 'fist', ms: 150 }, { ms: 200 }, { pose: REST, roll: 0, ms: 400 }, { ms: 500 },
-  { pose: 'touchBoth', ms: 130 }, { ms: 300 }, { pose: 'palm', ms: 130 }, { ms: 900 }, { pose: REST, ms: 200 }, { ms: 500 },
-  { x: 0.473, y: 0.845, ms: 700 }, { ms: 500 }, ...tap, { ms: 1200 },
+  { pose: 'fist', ms: 200 }, { ms: 400 }, { pose: 'burst', ms: 130 }, { ms: 900 }, { pose: REST, ms: 200 }, { ms: 500 },
+  { ...PREVIEW, ms: 700 }, { ms: 500 }, ...tap, { ms: 1200 },
 ];
 const lengthOf = (steps) => steps.reduce((sum, { ms }) => sum + ms, 0);
 
@@ -47,7 +51,8 @@ for i in range(6): palette.paste(frames[i * (len(frames) - 1) // 5], (0, 563 * i
 for i, red in enumerate(['#c22a18', '#ff5a3c']): palette.paste(red, (0, 563 * 6 + 100 * i, 900, 563 * 6 + 100 * (i + 1)))
 palette = palette.quantize(255, method=Image.Quantize.MEDIANCUT)
 frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
-frames[0].save(sys.argv[2], save_all=True, append_images=frames[1:], duration=80, loop=0, optimize=False)
+# optimize=True thì chỗ không đổi không phải ghi lại: 17 MB còn 5.
+frames[0].save(sys.argv[2], save_all=True, append_images=frames[1:], duration=80, loop=0, optimize=True)
 print(f'{len(frames) * 0.08:.1f} giây')
 `;
 

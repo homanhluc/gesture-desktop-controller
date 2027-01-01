@@ -31,12 +31,15 @@ export const isClosing = (trail: readonly Trail[], gaps: Pair): boolean => trail
  * Hạ ngón để đưa con trỏ xuống thì khớp giữa cũng đi về phía ngón cái; bấm thì khớp giữa gần như ở yên, đầu ngón cong xuống còn ngón cái đi lên.
  */
 const TAPPING = { withinMs: 75, palms: 0.05 };
+/** Ngón còn thẳng, còn xa ngón cái mà khớp giữa cũng đang đi xuống thì gần như chắc là hạ ngón để trỏ xuống: phải khép nhiều hơn, tới `palms`, mới ngờ là bấm. */
+const LOWERING = { gap: 0.33, straight: 0.9, knuckle: 0.02, palms: 0.07 };
 export type Finger = Pick<Trail, 't' | 'gaps' | 'straight' | 'knuckle'>;
 export function isTapping(trail: readonly Trail[], { t, gaps, straight, knuckle: { at, toThumb } }: Finger): boolean {
   const before = trail.find((p) => t - p.t <= TAPPING.withinMs);
   if (!before) return false;
   const lowered = Math.max(0, (at.x - before.knuckle.at.x) * toThumb.x + (at.y - before.knuckle.at.y) * toThumb.y);
-  return before.gaps[0] - gaps[0] + (before.straight - straight) - lowered > TAPPING.palms;
+  const isLowering = gaps[0] > LOWERING.gap && straight > LOWERING.straight && lowered > LOWERING.knuckle;
+  return before.gaps[0] - gaps[0] + (before.straight - straight) - lowered > (isLowering ? LOWERING : TAPPING).palms;
 }
 
 /** Ngón giữa đang duỗi ra lấy đà hay đang khép lại để bấm chuột phải. Nó kéo ngón trỏ theo, mà nó thì không bao giờ dùng để trỏ. */

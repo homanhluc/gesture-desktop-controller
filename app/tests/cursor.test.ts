@@ -9,7 +9,7 @@ import { LAYOUTS } from './displays';
 const FRAME_MS = 33;
 const PALM = { x: 0.1, y: 0.18 };
 /** Con trỏ được đi thoải mái: không bấm, không kéo, ngón cái nằm dưới ngón trỏ. */
-const FREE = { isFrozen: false, follow: 1, isOpening: false, toThumb: { x: 0, y: 1 }, isDragging: false };
+const FREE = { isFrozen: false, follow: 1, isTapping: false, isOpening: false, toThumb: { x: 0, y: 1 }, isDragging: false };
 /** Tầm tay phủ hết màn hình, theo lòng bàn tay. Tay nghỉ ở giữa khung hình. */
 const RANGE: Range = { right: { x: 2, y: 0 }, down: { x: 0, y: 1.3 }, rest: { x: 0.5, y: 0.5 } };
 /** Chỗ tay ở phần (u, v) của tầm tay. */
@@ -110,6 +110,65 @@ describe('con trỏ theo đầu ngón trỏ', () => {
     expect(distance(late, play([...flick, ...settled], ready()).positions.at(-1)!)).toBeLessThan(5);
   });
 
+  it('nhích chậm thì con trỏ đi ít hẳn để ngắm nút nhỏ, lia nhanh thì đi đủ quãng', () => {
+    /** Con trỏ đi được mấy phần quãng mà đầu ngón đi 0,3 lòng bàn tay trong chừng này khung hình. */
+    const share = (frames: number) => {
+      const path = line(above(rest), { x: above(rest).x + PALM.x * 0.3, y: above(rest).y }, frames).map((tip) => ({ control: rest, tip }));
+      return spanX(play([...path, ...settled], ready()).positions) / ((0.3 / RANGE.right.x) * ctx.screen.width);
+    };
+    expect(share(60)).toBeLessThan(0.25);
+    expect(share(6)).toBeGreaterThan(0.7);
+  });
+
+  it('ngờ là sắp bấm: chỉ ngón đi thì con trỏ chờ, còn cả bàn tay đang đi nhanh thì nó đi theo chứ không khựng', () => {
+    const start = play(swing.slice(0, 8).map((control) => ({ control, tip: above(control) })), ready()).state;
+    const from = swing[7]!;
+    const fast = line(from, { x: from.x + PALM.x * 0.5, y: from.y }, 4);
+    const travelled = (frames: { control: Point; tip: Point }[]) => distance(play(frames.map((f) => ({ ...f, isTapping: true })), start).positions.at(-1)!, start.position!);
+    expect(travelled(fast.map((control) => ({ control, tip: above(control) })))).toBeGreaterThan(200);
+    expect(travelled(fast.map((control) => ({ control: from, tip: above(control) })))).toBeLessThan(1);
+  });
+
+  // Trên tay thật đã có lần con trỏ văng 613 px rồi quay về trong 33 ms: đang nợ, bỏ một khung hình, khung hình sau trả hết nợ rồi mới biết là ngón đổi thế.
+  it('vừa bỏ một khung hình vô lý thì chưa trả nợ ngay, khung hình sau ngón còn chỉ mới trả', () => {
+    const waiting = play(flick.map((frame) => ({ ...frame, follow: 0 })), ready()).state;
+    const tip = flick.at(-1)!.tip;
+    const skipped = play([{ control: rest, tip: { x: tip.x, y: tip.y + PALM.y * 0.8 } }], waiting);
+    const [first, second] = play(hold(tip, 2).map((p) => ({ control: rest, tip: p })), skipped.state).positions as [Point, Point];
+    expect(distance(first, waiting.position!)).toBe(0);
+    expect(distance(second, waiting.position!)).toBeGreaterThan(10);
+  });
+
+  // Trước đây 6% số lần kéo trên tay thật bị nuốt mất khoảng 200 ms đầu.
+  it('bắt đầu kéo ở sát mép dưới: điểm dẫn nhảy xuống chỗ hai ngón chụm mà con trỏ vẫn đi ngay theo tay', () => {
+    const { screen } = ctx;
+    const low = { ...ready(), position: { x: screen.x + 600, y: screen.y + screen.height - 1 } };
+    const pinch = ({ x, y }: Point): Point => ({ x, y: y - PALM.y * 0.35 });
+    const lowered = play(line(rest, at(0.5, 1), 20).map((control) => ({ control, tip: above(control) })), low).state;
+    const pressed = play(hold(at(0.5, 1), 2).map((control) => ({ control, tip: null, isFrozen: true })), lowered).state;
+    // Hai khung hình đầu là lúc nhấn xuống: điểm dẫn đã đổi mà con trỏ còn đứng.
+    const dragged = play(line(at(0.5, 1), at(0.8, 1), 10).map((control, i) => ({ control, tip: pinch(control), isDragging: true, isFrozen: i < 2 })), pressed);
+    expect(spanX(dragged.positions)).toBeGreaterThan(200);
+  });
+
+  it('đẩy quá mép trong lúc phải chờ thì phần quá mép bị bỏ: tay quay lại là con trỏ đi ngay, không dính mép', () => {
+    const start = ready();
+    const beyond = line(above(rest), { x: above(rest).x + PALM.x * 3, y: above(rest).y }, 12).map((tip) => ({ control: rest, tip, follow: 0 }));
+    const waiting = play(beyond, start).state;
+    expect(waiting.position!.x + waiting.owed.x).toBeLessThanOrEqual(ctx.screen.x + ctx.screen.width);
+    const back = line(beyond.at(-1)!.tip, { x: beyond.at(-1)!.tip.x - PALM.x * 1.2, y: beyond.at(-1)!.tip.y }, 12).map((tip) => ({ control: rest, tip }));
+    expect(play(back, waiting).positions.at(-1)!.x).toBeLessThan(ctx.screen.x + ctx.screen.width - 200);
+  });
+
+  it('nợ bao nhiêu thì con trỏ cũng không đi nhanh hơn mức nhanh nhất', () => {
+    const waiting = play(flick.map((frame) => ({ ...frame, follow: 0 })), ready()).state;
+    const inDebt = { ...waiting, position: { x: ctx.screen.x + 5, y: waiting.position!.y }, owed: { x: ctx.screen.width - 10, y: 0 } };
+    const { positions } = play(settled, inDebt);
+    const steps = [inDebt.position, ...positions].slice(1).map((p, i) => distance(p, [inDebt.position, ...positions][i]!));
+    expect(Math.max(...steps)).toBeLessThanOrEqual(9 * FRAME_MS + 1);
+    expect(positions.at(-1)!.x).toBeGreaterThan(ctx.screen.x + ctx.screen.width - 60);
+  });
+
   it('đầu ngón đi về phía ngón cái thì con trỏ theo trễ đúng một khung hình, để kịp nhận ra là bấm; đi ngang thì theo ngay', () => {
     const to = (dx: number, dy: number) => line(above(rest), { x: above(rest).x + PALM.x * dx, y: above(rest).y + PALM.y * dy }, 6).map((tip) => ({ control: rest, tip }));
     const start = ready();
@@ -187,6 +246,12 @@ describe('đoán ngón sắp bấm hay chỉ đang đưa con trỏ đi', () => {
 
   it('hạ cả ngón thẳng để đưa con trỏ xuống: khe hẹp lại y như vậy nhưng không phải bấm', () => {
     expect(isTapping(before, finger(2, { gap: 0.7, lowered: 0.08 }))).toBe(false);
+  });
+
+  it('khớp giữa đi xuống một chút mà ngón còn thẳng, còn xa ngón cái thì vẫn là hạ ngón; gần ngón cái rồi thì vẫn ngờ là bấm', () => {
+    expect(isTapping(before, finger(2, { gap: 0.72, lowered: 0.025 }))).toBe(false);
+    const near = [finger(0, { gap: 0.38 }), finger(1, { gap: 0.38 })];
+    expect(isTapping(near, finger(2, { gap: 0.3, lowered: 0.025 }))).toBe(true);
   });
 
   it('ngón yên, chỉ có nhiễu của model thì không phải bấm', () => {

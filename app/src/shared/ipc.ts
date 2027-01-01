@@ -1,12 +1,13 @@
 import type { Phase } from '../engines/action';
 import type { HandSample } from '../engines/gesture';
 import type { CalibrationProblem, CalibrationStep, Display } from '../engines/pointer';
-import type { Act } from '../engines/session';
+import type { Act, Picked, WheelView } from '../engines/session';
 import type { Config, Quality, ShortcutName } from './config';
 import type { Action } from './actions';
 import type { Point, Rect, Vec3 } from './geometry';
 import type { Touch } from './gestures';
 import type { Lesson } from './lesson';
+import type { Mode } from './wheel';
 
 /** off: camera tắt. paused: camera còn mở nhưng không gửi thao tác nào. */
 export type ControlMode = 'off' | 'on' | 'paused' | 'calibrating' | 'sampling' | 'drilling';
@@ -48,7 +49,7 @@ export interface InputState {
 }
 
 export interface PlatformInfo { os: 'win32' | 'darwin' | 'linux'; session: 'x11' | 'wayland' | null; desktop: string | null; release: string; version: string }
-export type NoticeCode = 'targetLost' | 'configReset' | 'configUpgraded' | 'screenLocked';
+export type NoticeCode = 'targetLost' | 'configReset' | 'configUpgraded' | 'wheelAdded' | 'modesAdded' | 'screenLocked';
 export interface Notice { id: number; code: NoticeCode; detail: string | null }
 
 export interface AppState {
@@ -75,12 +76,16 @@ export interface Live {
   touch: Touch | null;
   /** Việc vừa làm ở đúng khung hình này. */
   act: Act | null;
-  /** Thế tay tự đặt đang giơ: id của cử chỉ riêng, hoặc tên thao tác có sẵn đã đổi thế tay. */
+  /** Thế đang giơ chờ ra việc: tên thao tác có sẵn, hoặc id của cử chỉ riêng. */
   sign: string | null;
   /** Tay đang chống cằm, gãi đầu: không ra lệnh gì. */
   isAway: boolean;
   /** Trang đang cuộn chiều nào: 1 là xuống, -1 là lên, 0 là chưa cuộn. */
   scroll: 0 | 1 | -1;
+  /** Vòng đang mở, null là không có vòng nào. */
+  wheel: WheelView | null;
+  /** Ô vừa lấy ở đúng khung hình này. */
+  picked: Picked | null;
   hand: readonly Vec3[] | null;
   /** Điểm trên bàn tay mà con trỏ đi theo, trong khung hình đã lật gương. */
   control: Point | null;
@@ -121,11 +126,17 @@ export type ConfigResult = { ok: true } | { ok: false; problems: { path: string;
 export const CONTROL_ACTIONS = ['start', 'stop', 'pause', 'resume', 'calibrate', 'cancelCalibration', 'drill', 'cancelLesson', 'quit'] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 
-/** Nội dung cửa sổ phủ: dấu nhỏ đi cạnh con trỏ, hoặc hướng dẫn hiệu chỉnh tầm tay. `job` là tên việc sắp ra nếu giơ tiếp, `holdMs` là vòng chờ chạy bao lâu. */
+/** Một ô của vòng để vẽ. `job` là việc của ô, hoặc chế độ mà ô mở ra. Tên đã theo ngôn ngữ đang dùng; `isHeld` là phải khép tay rồi giữ mới ra việc. */
+export interface ShownSlot { job: Action | Mode; name: string; isHeld: boolean }
+
+/** Nội dung cửa sổ phủ: dấu cạnh con trỏ, vòng đang mở, hoặc hướng dẫn hiệu chỉnh tầm tay. */
 export type OverlayView =
-  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null; scroll: Live['scroll']; job: string | null; holdMs: number | null }
-  /** Dấu đang nằm bên trái hay bên phải con trỏ. */
-  | { type: 'side'; isLeft: boolean }
+  /** `action` là việc của thế tay đang giơ hay vừa làm, `name` là tên nó nếu cần nói ra, `holdMs` là vòng chờ chạy bao lâu. */
+  | { type: 'hud'; language: Config['language']; status: AppStatus; camera: CameraStatus; phase: Phase; touch: Touch | null; act: Act | null; scroll: Live['scroll']; action: Action | null; name: string; holdMs: number | null }
+  /** Dấu đang nằm bên nào của con trỏ. */
+  | { type: 'side'; isLeft: boolean; isAbove: boolean }
+  /** Một vòng. `wheel` null là đóng lại, `picked` là ô vừa lấy. `title` là tên chế độ mà vòng này thuộc về, null là vòng không cần tên. */
+  | { type: 'wheel'; language: Config['language']; title: string | null; slots: readonly (ShownSlot | null)[]; wheel: WheelView | null; picked: Picked | null }
   | ({ type: 'calibration'; language: Config['language'] } & CalibrationView);
 
 export const API_METHODS = ['getState', 'control', 'saveConfig', 'setupShortcuts', 'openCameraSettings', 'dismissNotice', 'markProblem', 'recordSign'] as const;

@@ -7,7 +7,7 @@ import { Controller, STALL_MS } from '../src/main/controller';
 import { MetricsWindow } from '../src/main/metrics';
 import { defaultConfig, type Config, type Range } from '../src/shared/config';
 import type { Point } from '../src/shared/geometry';
-import type { CalibrationView, EngineCommand } from '../src/shared/ipc';
+import type { CalibrationView, EngineCommand, Live } from '../src/shared/ipc';
 import { layout, LAYOUTS } from './displays';
 import { shape } from './player';
 import { CLOSE_HOLD_MS } from '../src/shared/gestures';
@@ -45,12 +45,17 @@ function handAt(pose: Pose, at: Point): HandSample {
   };
 }
 
+/** Chữ V làm việc cũ của nó. */
+const V_CLOSES: Config['gestures'] = { ...defaultConfig().gestures, victory: { action: { preset: 'closeApp' }, takes: null } };
+
 /** Hệ điều hành giả ghi lại đúng những gì app gửi ra; đồng hồ đi theo khung hình. */
 class Rig {
   readonly sent: string[] = [];
   readonly guarded: string[][] = [];
   readonly engine: EngineCommand[] = [];
   readonly cues: [Cue, number][] = [];
+  /** Vòng chọn nhanh mà lớp phủ đang được bảo vẽ. */
+  wheel: Live['wheel'] = null;
   calibration: CalibrationView | null = null;
   config: Config = defaultConfig();
   displays: readonly Display[] = REAL;
@@ -77,7 +82,7 @@ class Rig {
     this.controller = new Controller({
       input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (next) => this.apply(next), displays: () => this.displays, bound: () => bind(this.config, 'linux'), pointer: () => null, now: () => Date.now(),
       out: {
-        engine: (c) => { this.engine.push(c); }, stateChanged: () => {}, live: () => {}, frame: () => {},
+        engine: (c) => { this.engine.push(c); }, stateChanged: () => {}, live: ({ wheel }) => { this.wheel = wheel; }, frame: () => {},
         calibration: (v) => { this.calibration = v; }, cue: (call, t) => { this.cues.push([call.cue, t]); }, log: () => {},
       },
     });
@@ -162,8 +167,30 @@ describe('[A1] bật và tắt', () => {
     expect(rig.buttons).toEqual([]);
   });
 
-  it('giơ chữ V giữ yên quá hai giây thì đóng ứng dụng đúng một lần', async () => {
+  it('chụm lúc tay yên rồi kéo vụt đi ngay: nhấn đúng chỗ đang ngắm, con trỏ theo kịp tay', async () => {
     const rig = await new Rig().on();
+    rig.move({ x: 0.45, y: 0.75 }, 300).hold(500);
+    const aimed = rig.mouse;
+    // Ngón mới chạm được hai khung hình thì tay đã vụt đi 0,8 lòng bàn tay trong 200 ms rồi dừng.
+    rig.show('index', 70).show('index', 200, { x: 0.45 + (0.8 * PALM) / ASPECT, y: 0.75 });
+    for (let n = 0; n < 10 && rig.buttons.length === 0; n++) rig.hold(FRAME_MS);
+    expect(rig.buttons).toEqual(['left:xuống']);
+    expect(Math.hypot(rig.mouse.x - aimed.x, rig.mouse.y - aimed.y)).toBeLessThan(12);
+    rig.hold(500);
+    expect(rig.mouse.x - aimed.x).toBeGreaterThan(500);
+    expect(rig.show('open', 200).buttons).toEqual(['left:xuống', 'left:lên']);
+  });
+
+  it('các ngón khép lại trong lúc cả bàn tay hạ xuống nghỉ thì không phải kéo', async () => {
+    const rig = await new Rig().on();
+    rig.move({ x: 0.45, y: 0.5 }, 300).hold(200);
+    rig.show('index', 70).show('index', 200, { x: 0.47, y: 0.95 }).hold(600).lose(500);
+    expect(rig.buttons).toEqual([]);
+  });
+
+  it('gán đóng ứng dụng cho chữ V: giữ yên quá hai giây thì đóng đúng một lần', async () => {
+    const rig = await new Rig().on();
+    rig.change({ gestures: V_CLOSES });
     rig.hold(200).show('victory', CLOSE_HOLD_MS + 2000).show('open', 200);
     expect(rig.buttons).toEqual(['đóng ứng dụng']);
   });
@@ -369,6 +396,57 @@ describe('đổi cài đặt khi đang chạy', () => {
     expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
     rig.show('open', 600);
     expect(Math.hypot(rig.mouse.x - before.x, rig.mouse.y - before.y)).toBeLessThan(60);
+  });
+
+  // Codex tìm ra: đổi tay giữa lúc kéo thì tay cũ vẫn kéo tiếp, và chữ V đang đếm vẫn gửi Alt+F4.
+  it('đổi tay điều khiển giữa lúc kéo: nhả ngay, tay cũ không còn làm được gì', async () => {
+    const rig = await new Rig().on();
+    rig.drag({ x: 0.6, y: 0.75 });
+    rig.change({ hand: 'left' });
+    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    rig.sent.length = 0;
+    rig.show('index', 400, { x: 0.5, y: 0.75 }).move({ x: 0.4, y: 0.75 }, 400).tap('index');
+    expect(rig.sent).toEqual([]);
+  });
+
+  it('đổi tay điều khiển lúc chữ V đang đếm: không đóng ứng dụng nào', async () => {
+    const rig = await new Rig().on();
+    rig.change({ gestures: V_CLOSES });
+    rig.hold(200).show('victory', CLOSE_HOLD_MS - 700);
+    rig.change({ hand: 'left' });
+    rig.hold(CLOSE_HOLD_MS + 1000);
+    expect(rig.buttons).toEqual([]);
+  });
+
+  it.each<[string, (rig: Rig) => unknown]>([
+    ['tạm dừng', (rig) => rig.controller.pause()],
+    ['đổi tay điều khiển', (rig) => rig.change({ hand: 'left' })],
+    ['đổi một ô của vòng', (rig) => rig.change({ wheel: [null, ...rig.config.wheel.slice(1)] })],
+    ['mất tay', (rig) => rig.lose(1500)],
+  ])('vòng chọn nhanh đang mở mà %s: vòng đóng, không ra việc nào', async (_, interrupt) => {
+    const rig = await new Rig().on();
+    rig.hold(200).show('victory', 1500);
+    expect(rig.wheel).not.toBeNull();
+    interrupt(rig);
+    rig.hold(FRAME_MS);
+    expect(rig.wheel).toBeNull();
+    rig.tap('index');
+    expect(rig.buttons.filter((sent) => !sent.startsWith('left'))).toEqual([]);
+  });
+
+  it('vòng chọn nhanh đang mở mà tắt điều khiển: không còn gì chạy tiếp', async () => {
+    const rig = await new Rig().on();
+    rig.hold(200).show('victory', 1500);
+    await rig.controller.stop();
+    rig.hold(500);
+    expect([rig.buttons, rig.controller.mode]).toEqual([[], 'off']);
+  });
+
+  it('đổi việc của một thao tác giữa lúc đang giữ: nhả nút, không làm nốt việc cũ', async () => {
+    const rig = await new Rig().on();
+    rig.drag({ x: 0.6, y: 0.75 });
+    rig.change({ gestures: { ...rig.config.gestures, middle: { action: null, takes: null } } });
+    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
   });
 
   it('đổi camera thì mở lại camera, đang tắt thì thôi', async () => {

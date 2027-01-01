@@ -1,3 +1,5 @@
+import { chance, onCircle } from './ink';
+
 /** Vòng bút lông của logo, vẽ như bút thật: nhiều sợi lông đi cùng một đường, sợi nào hết mực trước thì đứt trước. */
 const BRISTLES = 46;
 const CENTER = 200;
@@ -5,9 +7,7 @@ const RING = { inner: 136, outer: 186 };
 /** Góc đặt bút và góc nhấc bút, tính bằng độ, đi theo chiều kim đồng hồ. */
 const SWEEP = { from: 128, to: 398 };
 
-/** Số cố định trong [0, 1) cho sợi thứ `n`, để hình lần nào cũng như nhau. */
-const chance = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
-const spot = (radius: number, degrees: number) => { const a = (degrees * Math.PI) / 180; return `${(CENTER + radius * Math.cos(a)).toFixed(1)} ${(CENTER + radius * Math.sin(a)).toFixed(1)}`; };
+const spot = (radius: number, degrees: number) => { const { x, y } = onCircle(CENTER, radius, degrees); return `${x.toFixed(1)} ${y.toFixed(1)}`; };
 function arc(from: number, to: number, [r1, r2]: readonly [number, number]): string {
   // Bán kính thu dần nên phải nối nhiều cung ngắn.
   const steps = Math.ceil((to - from) / 12);

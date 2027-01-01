@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { SAMPLE_HOLD_MS } from '../../engines/gesture';
-import { actionName, GROUPS, isCloseApp, keysOf, presetsIn, type Action } from '../../shared/actions';
+import { actionName, GROUPS, isCloseApp, keysOf, presetsIn, ringOf, type Action } from '../../shared/actions';
 import { MAX_SIGNS } from '../../shared/config';
 import { chordOf, printChord, type Key } from '../../shared/keys';
 import type { Lesson } from '../../shared/lesson';
 import { OwnHand } from './Hand';
+import { IconMark } from './IconMark';
+import { iconOf } from './icons';
 import { Segmented } from './Settings';
 import { useApp, useLive } from './store';
 
@@ -12,7 +14,7 @@ import { useApp, useLive } from './store';
 const SURE_MS = 3000;
 
 /** Nghe một tổ hợp trên bàn phím thật. Chỉ cần cho việc không có sẵn trong danh sách. */
-function KeyPicker({ onPick }: { onPick: (action: Action) => void }) {
+function KeyPicker({ isInstant, onPick }: Required<Pick<PickerProps, 'isInstant' | 'onPick'>>) {
   const { state: { platform }, t } = useApp();
   const [isListening, setListening] = useState(false);
   const [keys, setKeys] = useState<Key[] | null>(null);
@@ -31,7 +33,9 @@ function KeyPicker({ onPick }: { onPick: (action: Action) => void }) {
   return (
     <>
       <button type="button" className="keys" aria-pressed={isListening} onClick={() => setListening(!isListening)}>{t(isListening ? 'signs.listening' : 'signs.keys')}</button>
-      {keys && !isListening && <button type="button" className="keys sure" onClick={() => onPick({ keys })}>{t('signs.use', { keys: printChord(keys, platform.os) })}</button>}
+      {keys && !isListening && (isInstant && isCloseApp({ keys })
+        ? <p role="status" className="keys problem">{t('signs.tooQuick', { keys: printChord(keys, platform.os) })}</p>
+        : <button type="button" className="keys sure" onClick={() => onPick({ keys })}>{t('signs.use', { keys: printChord(keys, platform.os) })}</button>)}
     </>
   );
 }
@@ -40,24 +44,27 @@ interface PickerProps {
   title: string;
   /** Thế tay này ra việc ngay lúc làm, không có quãng giữ nào để kịp dừng lại: không cho nó đóng ứng dụng. */
   isInstant?: boolean;
+  /** Chỉ các thao tác ở Cách dùng mở được vòng, vì chỗ sửa các ô nằm ở đó. */
+  canOpenWheel?: boolean;
   onPick: (action: Action) => void;
   onBack: () => void;
+  onClear?: () => void;
 }
 
-export function Picker({ title, isInstant = false, onPick, onBack }: PickerProps) {
+export function Picker({ title, isInstant = false, canOpenWheel = false, onPick, onBack, onClear }: PickerProps) {
   const { state: { platform }, t } = useApp();
   const groups = GROUPS.filter((group) => presetsIn(group, platform.os).length > 0);
   const [group, setGroup] = useState(groups[0]!);
-  const presets = presetsIn(group, platform.os).filter((preset) => !isInstant || !isCloseApp({ preset }));
+  const presets = presetsIn(group, platform.os).filter((preset) => !(isInstant && isCloseApp({ preset })) && (canOpenWheel || !ringOf({ preset })));
   return (
     <div className="signs">
       <h2>{title}</h2>
       <Segmented label={title} value={group} options={groups.map((g) => [g, t(`group.${g}`)] as const)} onChange={setGroup} />
       <div className="choices">
-        {presets.map((preset) => <button key={preset} type="button" onClick={() => onPick({ preset })}>{t(`do.${preset}`)}</button>)}
-        {group === 'press' && <KeyPicker onPick={onPick} />}
+        {presets.map((preset) => <button key={preset} type="button" onClick={() => onPick({ preset })}><IconMark icon={iconOf({ preset })} />{t(`do.${preset}`)}</button>)}
+        {group === 'press' && <KeyPicker isInstant={isInstant} onPick={onPick} />}
       </div>
-      <div className="foot"><button type="button" onClick={onBack}>{t('action.back')}</button></div>
+      <div className="foot"><button type="button" onClick={onBack}>{t('action.back')}</button>{onClear && <button type="button" onClick={onClear}>{t('wheel.clear')}</button>}</div>
     </div>
   );
 }

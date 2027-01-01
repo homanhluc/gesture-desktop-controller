@@ -8,7 +8,7 @@ Người dùng tựa lưng hoặc nằm, vừa thư giãn vừa thao tác máy n
 
 - Tay được tựa, kể cả khi nằm. Chỉ cổ tay và ngón cử động, biên độ nhỏ.
 - Chạm khẽ là nhận. Không bắt giữ lâu, không bắt làm lại.
-- Nghỉ lúc nào cũng được: nắm tay hay hạ tay xuống không sinh ra thao tác nào.
+- Nghỉ lúc nào cũng được: nắm tay hay hạ tay xuống không sinh ra thao tác nào. Lúc một vòng đang mở cũng vậy: nắm hay hạ tay là thôi, chỉ cú bấm mới lấy ô đang sáng.
 - Phải chọn giữa sót và nhầm thì chọn sót. Cú sót chỉ phải làm lại, cú nhầm có thể đóng mất thứ đang làm.
 
 ## Bản đồ
@@ -18,9 +18,9 @@ Người dùng tựa lưng hoặc nằm, vừa thư giãn vừa thao tác máy n
 | giật, fps thấp, tối là mất tay | `vision`: webcam ra landmark | `knowledge/vision.md` |
 | chạm hụt, nhận nhầm, vuốt lạc, chống cằm mà bị bấm, cử chỉ riêng | `gesture`: landmark ra cử chỉ | `knowledge/gesture.md` |
 | con trỏ rung, trễ, bấm lệch, phải với tay | `pointer`: chỗ bàn tay ra chỗ con trỏ | `knowledge/pointer.md` |
-| cuộn gắt, kéo thả, double click, đổi app, thêm việc cho cử chỉ | `action`: cử chỉ ra ý định, theo mapping | `knowledge/action.md` |
+| cuộn gắt, kéo thả, double click, đổi app, thêm việc cho cử chỉ, vòng chọn nhanh, vòng chế độ | `action`: cử chỉ ra ý định, theo mapping | `knowledge/action.md` |
 | phím kẹt, sai màn, xin quyền, Windows, macOS, Wayland | `device`: ý định ra hệ điều hành, và webcam | `knowledge/device.md` |
-| giao diện, lời văn, màn hiệu chỉnh, thanh trạng thái | không phải engine: `app/src/renderer/` | `knowledge/ui.md` |
+| giao diện, lời văn, màn hiệu chỉnh, dấu cạnh con trỏ, hình của các vòng | không phải engine: `app/src/renderer/` | `knowledge/ui.md` |
 
 `engines/session.ts` ghép năm engine cho từng khung hình. `app/src/shared/` giữ kiểu dữ liệu, cấu hình, mapping mặc định, lời văn.
 `app/src/main/` là cửa sổ, IPC, cài đặt, ghi dữ liệu. `app/src/renderer/` có `engine/` (cửa sổ ẩn chạy vision), `ui/`, `overlay/`.
@@ -38,6 +38,7 @@ node tooling/cues.mjs                         # người dùng vừa làm Ghi b�
 node tooling/score.mjs                        # khoảng 15 giây: đúng, con trỏ, nhanh, so với mốc
 node tooling/score.mjs --show right           # từng ca khác nhau, kèm ảnh; chưa sửa gì thì là mọi ca
 node tooling/score.mjs --since 2026-12-30T13  # chỉ các lần dùng gần đây, theo đầu tên file trong recordings
+node tooling/stress.mjs                       # khoảng 25 giây: hụt khung hình, rung, tay trái có làm ra việc nhầm không; "nhầm" và "kéo nhầm" phải là 0
 npm --prefix app test -- tests/gesture.test.ts
 npm --prefix app run typecheck && npm --prefix app test
 npm --prefix tooling run e2e:x11              # app thật trong desktop ảo; có cả e2e:wayland
@@ -45,7 +46,7 @@ npm --prefix tooling run ui                   # mọi trạng thái giao diện,
 node tooling/check.mjs                        # tài liệu còn khớp code không: đổi mặc định, đổi tên file hay hằng số xong thì chạy
 ```
 
-- Sửa `gesture`, `pointer`, `action`: score và file test của phần đó, rồi typecheck và cả bộ test một lần ở cuối.
+- Sửa `gesture`, `pointer`, `action`: score, stress và file test của phần đó, rồi typecheck và cả bộ test một lần ở cuối.
 - Sửa `vision`, `device`, `main`: thêm e2e, vì unit test không thấy camera và hệ điều hành thật.
 - Sửa giao diện: `ui`, rồi mở ảnh ra xem.
 - Nâng Electron hay thư viện chạy trong app: cả hai e2e và `ui`. Unit test không mở Electron nên vẫn xanh dù app không lên được.

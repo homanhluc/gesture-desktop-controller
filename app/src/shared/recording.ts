@@ -1,12 +1,13 @@
 import type { Phase } from '../engines/action';
 import type { HandSample } from '../engines/gesture';
-import type { Command } from '../engines/session';
+import type { Command, Picked } from '../engines/session';
 import type { Display } from '../engines/pointer';
 import type { Config } from './config';
 import type { Point, Rect, Vec3 } from './geometry';
 import type { Touch } from './gestures';
 import type { Cue } from './lesson';
 import type { CameraStatus, ControlMode, NoticeCode, PlatformInfo } from './ipc';
+import type { RingId } from './wheel';
 
 /** Bàn tay nén gọn: toạ độ nhân 10 000 rồi làm tròn, đủ chính xác tới 0,1 px ở 1280×720. */
 export interface PackedHand { side: 'Left' | 'Right'; label: string; score: number; points: number[]; world: number[] }
@@ -26,6 +27,10 @@ export type RecordEntry =
   | {
     type: 'frame'; t: number; aspect: number; inferenceMs: number; latencyMs: number; brightness: number | null; hands: PackedHand[]; head?: Rect | null;
     phase: Phase; touch: Touch | null; cursor: Point | null; commands: readonly Command[];
+    /** Vòng đang mở và ô đang sáng. */
+    ring?: RingId; lit?: number | null;
+    /** Ô vừa lấy. Trước khi có vòng chế độ thì chỉ là số ô của vòng chọn nhanh. */
+    picked?: Picked | number;
   };
 
 const SCALE = 1e4;

@@ -6,7 +6,7 @@
 
 [English](README.md)
 
-![Bàn tay trong khung hình của app dẫn con trỏ, bấm đúp một chữ, cuộn văn bản rồi mở chỗ chọn ứng dụng](docs/demo.gif)
+![Bàn tay trong khung hình của app dẫn con trỏ, bấm đúp một chữ, sao chép nó bằng vòng chọn nhanh, cuộn rồi mở chỗ chọn ứng dụng](docs/demo.gif)
 
 <sub>Quay trong môi trường thử: app thật điều khiển một desktop GNOME ảo, bàn tay dựng 3D đóng vai webcam.</sub>
 
@@ -15,7 +15,7 @@
 ## Có gì khác
 
 - **Làm ra để thoải mái.** Tay tựa lên bàn, ghế hay giường đều được. Chỉ cổ tay và ngón tay cử động, và một lần hiệu chỉnh ngắn thu cả màn hình vào đúng tầm tay dễ chịu của bạn.
-- **Ba ngón là đủ.** Ngón cái, trỏ và giữa làm mọi việc. Không phải nhớ một danh sách thế tay.
+- **Ba ngón là đủ.** Ngón cái, trỏ và giữa làm mọi việc của chuột. Không phải nhớ một danh sách thế tay.
 - **Con trỏ chỉ đi khi bạn muốn.** Duỗi thẳng ngón trỏ thì nó đi theo. Co ngón lại thì nó đứng yên tại chỗ.
 - **Không gửi gì ra ngoài.** Model nhận bàn tay đi kèm app, và app không gọi mạng khi chạy.
 - **Biết buông chuột.** Đang kéo mà tay biến mất, camera bị rút hay app bị tắt ngang thì nút chuột vẫn được nhả.
@@ -28,13 +28,20 @@
 | <img src="docs/hand-index.svg" width="84" alt="Ngón cái chạm ngón trỏ"> | Ngón cái chạm ngón trỏ | Chuột trái. Chạm hai lần là bấm đúp, chạm giữ rồi đưa tay là kéo |
 | <img src="docs/hand-middle.svg" width="84" alt="Ngón cái chạm ngón giữa"> | Ngón cái chạm ngón giữa rồi thả | Chuột phải |
 | <img src="docs/hand-scroll.svg" width="84" alt="Nắm tay chìa ngón cái, có mũi tên cong quanh đầu ngón"> | Nắm tay, chìa ngón cái ra, dừng một nhịp rồi lắc cổ tay | Cuộn. Ngón cái lên thì cuộn xuống, xuống thì cuộn lên. Lắc chậm thì trang đi theo, lắc nhanh thì trang trôi tiếp. Đưa ngón về thì trang không lùi. Muốn đổi chiều thì dừng nửa giây |
-| <img src="docs/hand-victory.svg" width="84" alt="Chữ V bằng ngón trỏ và ngón giữa, có đồng hồ"> | Giơ chữ V: ngón trỏ và ngón giữa thẳng, tách rộng, giữ yên 2 giây | Đóng ứng dụng đang dùng, giống Alt+F4 (Cmd+Q trên macOS) |
+| <img src="docs/hand-victory.svg" width="84" alt="Chữ V bằng ngón trỏ và ngón giữa, có đồng hồ"> | Giơ chữ V: ngón trỏ và ngón giữa thẳng, tách rộng, ngón cái gập vào, giữ yên hơn một giây | Mở **vòng chọn nhanh** quanh con trỏ. Chỉ về một ô rồi bấm như chuột trái là lấy, hạ tay là thôi |
+| <img src="docs/hand-four.svg" width="84" alt="Bốn ngón giơ thẳng, ngón cái gập vào"> | Giơ thẳng bốn ngón, ngón cái gập vào lòng bàn tay | Mở ngay **vòng chế độ** |
 | <img src="docs/hand-burst.svg" width="84" alt="Ngón cái, trỏ và giữa xoè ra, hai ngón kia co"> | Đang nắm tay nghỉ thì bung ngón cái, trỏ và giữa ra, hai ngón kia vẫn co | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Bàn tay nắm hờ"> | Co ngón trỏ, nắm tay hoặc hạ tay | Không gì cả. Con trỏ đứng yên |
 
 **Tay chống cằm thì app để yên.** Nó thấy tay đang chạm mặt nên không coi đó là lệnh. Gãi đầu thì chưa chắc lúc nào cũng nhận ra.
 
 **Nhiều màn hình.** Đẩy con trỏ qua mép là sang màn bên cạnh, kéo cửa sổ theo cũng được. Muốn nó ở yên một màn thì chọn màn đó trong **Cài đặt**.
+
+**Vòng chọn nhanh** có sáu việc hay dùng, mỗi việc một hướng: quay lại, sao chép, dán, Enter, hoàn tác và đóng ứng dụng. Riêng ô đóng ứng dụng phải chạm rồi giữ một giây. Muốn ô nào làm việc khác thì ở trang **Cách dùng**, bấm **Đổi** cạnh Vòng chọn nhanh rồi bấm ô đó.
+
+**Vòng chế độ** có sáu chế độ: Cửa sổ, Thuyết trình, Media, Đọc, Soạn thảo, Trình duyệt. Chọn một chế độ thì sáu việc của nó hiện ra ngay, chọn một việc nữa là xong và app về lại bình thường. Ở ô âm lượng hay phóng to thì giữ ngón là làm tiếp. Các ô cũng đổi được bằng nút **Đổi**.
+
+**Đổi thao tác có sẵn.** Chuột phải, Chọn ứng dụng, Vòng chọn nhanh và Đổi chế độ đều có nút **Đổi**. Bạn gán việc khác cho thế tay đó, hoặc giữ nguyên việc và giơ một thế tay mới ba lần. Lúc nào cũng có nút đưa về như ban đầu.
 
 **Cử chỉ của riêng bạn.** Mở **Cử chỉ riêng**, chọn một việc có sẵn (âm lượng, sao chép, đổi tab, chụp màn hình…) hay một tổ hợp phím, rồi giơ thế tay ba lần. Từ đó giơ yên nửa giây là ra việc đó. Đặt được sáu cái.
 
@@ -105,23 +112,23 @@ Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một
 - **Lòng bàn tay hướng về camera**, đừng che mặt.
 - **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây. Cánh tay cứ tựa yên, chỉ đưa ngón trỏ và cổ tay: từ đó chừng ấy cử động là đi hết màn hình. Hay chống khuỷu tay thì ở bước lên, xuống cứ ngả cẳng tay ra sau, tới trước: app sẽ nhận kiểu đó.
 - **Tay ở xa hay con trỏ rung?** Vào Cài đặt → Hình camera, chọn Nét để xin hình 1920×1080. Mượt thì xin 60 hình mỗi giây, chỉ có ích khi webcam làm được.
-- **Nhìn dấu cạnh con trỏ.** Đang đưa tay thì chỉ có một chấm nhỏ, bấm thì các ngón đang chạm đổi sang màu son, cuộn thì có mũi tên. Không thích thì ẩn đi trong Cài đặt.
+- **Nhìn dấu cạnh con trỏ.** Đang đưa tay thì chỉ có một giọt son nhỏ. Có việc thì nó nở thành con dấu to mang hình của việc đó, nhìn từ xa vẫn rõ. Không thích thì ẩn đi trong Cài đặt.
 
 ## Tốn bao nhiêu máy
 
-Đo trên laptop Intel Core 12 luồng, đồ hoạ Iris Xe, Ubuntu 24.04, camera 1280×720 ở 30 hình mỗi giây (hình Thường, mặc định). Đo trước khi app có phần dò khuôn mặt:
+Đo trên laptop Intel Core 12 luồng, đồ hoạ Iris Xe, Ubuntu 24.04, camera 1280×720 ở 30 hình mỗi giây (hình Thường, mặc định):
 
 | Lúc | CPU, % của **một** nhân | RAM |
 |---|---|---|
-| App mở, chưa bật camera | 0% | 180–250 MB |
-| Đã bật, không thấy tay quá 5 giây | khoảng 17% | khoảng 550 MB |
-| Đang điều khiển, cửa sổ app thu nhỏ hoặc đóng | 40–55% | 600–680 MB |
-| Đang điều khiển, cửa sổ app mở to | 65–80% | 780–840 MB |
+| App mở, chưa bật camera | 0% | khoảng 240 MB |
+| Đã bật, không thấy tay quá 5 giây | khoảng 18% | khoảng 660 MB |
+| Đang điều khiển, cửa sổ app thu nhỏ hoặc đóng | 40–45% | khoảng 1,1 GB |
+| Đang điều khiển, cửa sổ app mở to | 75–85% | khoảng 1,15 GB |
 
-- 50% của một nhân là chừng 4% cả máy 12 luồng. Card đồ hoạ mất 15–20 ms cho mỗi khung hình 33 ms. Chưa đo phần trăm card đồ hoạ và lượng pin.
+- 50% của một nhân là chừng 4% cả máy 12 luồng. Mỗi khung hình xử lý mất khoảng 20 ms, trong 33 ms tới khung hình sau. Chưa đo phần trăm card đồ hoạ và lượng pin.
 - **Đóng cửa sổ app khi dùng cho nhẹ máy.** App vẫn chạy ở khay hệ thống, chỉ không phải vẽ hình camera nữa.
 - **Cứ để app bật khi nghỉ tay.** Vắng tay quá 5 giây thì app chỉ dò khoảng 10 lần mỗi giây, tay giơ lên là chạy đủ nhịp lại.
-- Đây là ước tính: đo trong desktop ảo, có kèm phần ghi toạ độ tay mà bản cài không làm. Máy khác, camera nét hơn hay máy đang nóng sẽ ra số khác. Tự đo: `tooling/rigs/x11.sh node tooling/research/rust/app-cost.mjs busy` (hoặc `away`).
+- Đây là ước tính: đo trong desktop ảo, có kèm phần ghi toạ độ tay mà bản cài không làm. Máy khác, camera nét hơn hay máy đang nóng sẽ ra số khác. Tự đo trong khoảng hai phút: `tooling/rigs/wayland.sh node tooling/research/rust/app-cost.mjs`.
 
 ## Riêng tư
 

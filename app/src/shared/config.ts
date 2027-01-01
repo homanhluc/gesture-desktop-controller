@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { actionSchema, holdFor, isCloseApp, type Action } from './actions';
+import { actionSchema, holdFor, isCloseApp, type Action, type PresetId } from './actions';
 import type { Point } from './geometry';
-import { CLOSE_HOLD_MS, HOLD_HIDDEN_MS, isSwappable, type Swappable } from './gestures';
+import { CLOSE_HOLD_MS, HOLD_HIDDEN_MS, isPosed, isSwappable, type Swappable } from './gestures';
+import { WHEEL_SLOTS, type Mode, type RingId } from './wheel';
 
 /** Tăng khi hình dạng file cài đặt đổi; file cũ hơn được nâng cấp lúc mở app. */
-export const CONFIG_VERSION = 6;
+export const CONFIG_VERSION = 8;
 /** Tốc độ con trỏ, nhân vào quãng con trỏ đi được khi tay đi hết tầm. */
 export const SPEED = { min: 0.5, max: 2, step: 0.1 } as const;
 /** Phím tắt toàn hệ thống. */
@@ -49,9 +50,27 @@ const takes = z.array(z.array(z.number().min(-10).max(10)).length(SHAPE_LENGTH))
 /** Cử chỉ người dùng tự đặt: vài lần giơ mẫu và việc phải làm. */
 const signSchema = z.object({ id: z.string().min(1).max(60), action: actionSchema, takes });
 
-/** Việc của ba thao tác đổi được, khi người dùng chưa đổi gì. */
-export const USUAL: Readonly<Record<Swappable, Action>> = { middle: { preset: 'rightClick' }, burst: { preset: 'chooseApp' }, victory: { preset: 'closeApp' } };
+/** Việc của các thao tác đổi được, khi người dùng chưa đổi gì. */
+export const USUAL: Readonly<Record<Swappable, Action>> = { middle: { preset: 'rightClick' }, burst: { preset: 'chooseApp' }, victory: { preset: 'quickWheel' }, four: { preset: 'modeWheel' } };
+/** Các ô của một vòng. */
+export type Slots = readonly (Action | null)[];
+const presets = (...ids: readonly PresetId[]): Slots => ids.map((preset) => ({ preset }));
+/**
+ * Sáu việc của vòng chọn nhanh khi người dùng chưa đổi gì, theo thứ tự ô ở `slotAngle`. Chép, dán rồi Enter là đủ một lượt không cần bàn phím; dán nhầm thì hoàn tác.
+ * Đưa ngón ngang dễ nhất nên hay dùng thì nằm hai bên. Đóng ứng dụng nằm phía trên, xa hướng hạ tay.
+ */
+export const USUAL_WHEEL: Slots = presets('undo', 'closeApp', 'enter', 'paste', 'copy', 'back');
+/** Việc của từng chế độ. Thứ gì có chiều thì nằm đúng chiều đó: tới bên phải, lui bên trái, to lên ở trên, nhỏ đi ở dưới. */
+export const USUAL_MODES: Readonly<Record<Mode, Slots>> = {
+  window: presets('switchApp', 'maximize', 'snapRight', 'minimize', 'showDesktop', 'snapLeft'),
+  slides: presets('resumeSlides', 'startSlides', 'nextPage', 'blackScreen', 'escape', 'previousPage'),
+  media: presets('playPause', 'volumeUp', 'nextTrack', 'volumeDown', 'mute', 'previousTrack'),
+  read: presets('previousPage', 'zoomIn', 'fullscreen', 'zoomOut', 'nextPage', 'zoomReset'),
+  edit: presets('cut', 'selectAll', 'redo', 'save', 'find', 'undo'),
+  web: presets('newTab', 'closeTab', 'nextTab', 'reload', 'reopenTab', 'previousTab'),
+};
 /** `action` null là không làm gì. `takes` là thế tay người dùng tự đặt để thay thế có sẵn, null là vẫn dùng thế có sẵn. */
+const ring = (usual: Slots) => z.array(actionSchema.nullable()).length(WHEEL_SLOTS).default([...usual]);
 const swappable = (usual: Action) => z.object({ action: actionSchema.nullable().default(usual), takes: takes.nullable().default(null) }).prefault({});
 
 /** Chỉ giữ những gì mỗi người mỗi khác. Thứ gì đo được một mức hợp cho mọi người thì là hằng số trong engine, không thành cài đặt. */
@@ -70,19 +89,40 @@ export const configSchema = z.object({
   /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
   range: range.nullable().default(null),
   signs: z.array(signSchema).max(MAX_SIGNS).default([]),
-  gestures: z.object({ middle: swappable(USUAL.middle), burst: swappable(USUAL.burst), victory: swappable(USUAL.victory) }).prefault({}),
+  gestures: z.object({ middle: swappable(USUAL.middle), burst: swappable(USUAL.burst), victory: swappable(USUAL.victory), four: swappable(USUAL.four) }).prefault({}),
+  /** Việc của từng ô trong vòng chọn nhanh, null là ô để trống. */
+  wheel: ring(USUAL_WHEEL),
+  /** Vòng việc của từng chế độ. Bỏ trống cả sáu ô thì chế độ đó không còn trong vòng chế độ. */
+  modes: z.object({ window: ring(USUAL_MODES.window), slides: ring(USUAL_MODES.slides), media: ring(USUAL_MODES.media), read: ring(USUAL_MODES.read), edit: ring(USUAL_MODES.edit), web: ring(USUAL_MODES.web) }).prefault({}),
 });
 export type Config = z.infer<typeof configSchema>;
 
+/** Các ô của vòng chọn nhanh, hay của vòng việc trong một chế độ. */
+export const slotsOf = ({ wheel, modes }: Pick<Config, 'wheel' | 'modes'>, ring: Exclude<RingId, 'modes'>): Slots => (ring === 'quick' ? wheel : modes[ring]);
+
 type Jobs = Pick<Config, 'gestures' | 'signs'>;
-/** Việc đang gán cho một thao tác đổi được, hoặc cho một cử chỉ riêng. null là không làm gì. */
-export const jobOf = ({ gestures, signs }: Jobs, id: string | null): Action | null => (isSwappable(id) ? gestures[id].action : (signs.find((s) => s.id === id)?.action ?? null));
+/**
+ * Chạm ngón giữa và bung ba ngón ra việc ngay lúc làm, không có quãng giữ nào để kịp dừng lại. Việc đóng cả ứng dụng mà gán cho hai thế đó thì không chạy:
+ * giao diện không cho chọn, nhưng file cài đặt có thể đã có sẵn.
+ */
+export const isTooQuick = ({ gestures }: Pick<Config, 'gestures'>, id: Swappable): boolean => {
+  const { action, takes } = gestures[id];
+  return !isPosed(id) && takes === null && action !== null && isCloseApp(action);
+};
+/** Việc sẽ ra khi làm một thao tác đổi được, hoặc giơ một cử chỉ riêng. null là không làm gì. */
+export function jobOf(config: Jobs, id: string | null): Action | null {
+  if (!isSwappable(id)) return config.signs.find((s) => s.id === id)?.action ?? null;
+  return isTooQuick(config, id) ? null : config.gestures[id].action;
+}
 
 /** Đang giơ `id` thì vạch chờ chạy bao lâu, tính từ lúc nó hiện ra. null là việc ra gần như ngay nên không cần vạch. */
 export function waitMs(config: Jobs, id: string | null): number | null {
   const action = jobOf(config, id);
   if (!action) return null;
-  if (id === 'victory' && !config.gestures.victory.takes) return holdFor(action).raised - HOLD_HIDDEN_MS;
+  if (isPosed(id) && !config.gestures[id].takes) {
+    const { raised } = holdFor(action, id);
+    return raised > HOLD_HIDDEN_MS ? raised - HOLD_HIDDEN_MS : null;
+  }
   return isCloseApp(action) ? CLOSE_HOLD_MS : null;
 }
 

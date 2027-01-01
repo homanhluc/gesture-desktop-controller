@@ -8,28 +8,15 @@ import type { OverlayBridge } from '../../preload/overlay';
 import type { Point } from '../../shared/geometry';
 import { translate } from '../../shared/i18n';
 import type { OverlayView } from '../../shared/ipc';
+import { setText } from './draw';
+import { renderHud } from './hud';
+import { renderWheel } from './wheel';
 
 declare global {
   interface Window { overlay: OverlayBridge }
 }
 
 const root = document.getElementById('root')!;
-/** Ba chấm là đầu ngón cái, trỏ và giữa, đặt đúng chỗ như trên bàn tay giơ lên. */
-const HUD = `<div class="hud"><svg viewBox="0 0 32 28" aria-hidden="true"><circle class="hold" cx="15.5" cy="13.5" r="17" pathLength="1"/><circle class="thumb" cx="6" cy="20" r="5"/><circle class="index" cx="14" cy="7" r="5"/><circle class="middle" cx="27" cy="6" r="5"/></svg><svg class="arrows" viewBox="0 0 14 28" aria-hidden="true"><path class="up" d="M2 10L7 5L12 10"/><path class="down" d="M2 18L7 23L12 18"/></svg><span></span></div>`;
-
-/** Giữ nguyên phần tử cũ để ba chấm trôi êm tới chỗ mới. */
-function renderHud({ language, status, camera, phase, touch, scroll, job, holdMs }: Extract<OverlayView, { type: 'hud' }>): void {
-  if (!root.querySelector('.hud')) root.innerHTML = HUD;
-  // Thế tay tự đặt có khi vẫn duỗi ngón trỏ như lúc dẫn con trỏ. Dáng một chấm của lúc đó không có nền, chữ đặt lên sẽ khó đọc.
-  const look = job && phase !== 'closing' ? '' : phase;
-  root.querySelector('.hud')!.className = `hud ${status} ${touch ?? ''} ${look} ${holdMs === null ? '' : 'holding'} ${scroll > 0 ? 'to-down' : scroll < 0 ? 'to-up' : ''}`;
-  if (holdMs !== null) root.querySelector<SVGElement>('.hold')!.style.animationDuration = `${holdMs}ms`;
-  // Ba chấm tự nói đã thấy tay chưa và ngón nào đang làm việc. Chữ chỉ hiện khi đang giơ một thế tay chờ ra việc, hoặc có chuyện người dùng phải xử lý.
-  const isQuiet = status === 'noHand' || status === 'paused';
-  const key = camera === 'starting' ? 'title.starting' : isQuiet ? null : `status.${status}`;
-  setText(root.querySelector('span')!, status === 'active' ? (job ?? '') : key ? translate(language, key) : '');
-}
-
 /** Một lòng bàn tay vẽ dài chừng này, theo cạnh ngắn của màn hình. Tay đi xa hơn khung vẽ thì hình tự thu nhỏ lại. */
 const PALM_SHARE = 0.12;
 const EDGE = 80;
@@ -92,12 +79,10 @@ function renderCalibration(view: Calibrating): void {
   stage.querySelectorAll('li').forEach((item, i) => { item.className = i < at ? 'past' : i === at ? 'now' : ''; });
 }
 
-/** Chỉ ghi khi chữ đổi, để trình đọc màn hình không đọc lại cùng một câu ở mỗi khung hình. */
-const setText = (node: HTMLElement, text: string) => { if (node.textContent !== text) node.textContent = text; };
-
 window.overlay.onView((view) => {
-  if (view.type === 'hud') renderHud(view);
-  else if (view.type === 'side') root.classList.toggle('left', view.isLeft);
+  if (view.type === 'hud') renderHud(root, view);
+  else if (view.type === 'side') { root.classList.toggle('left', view.isLeft); root.classList.toggle('above', view.isAbove); }
+  else if (view.type === 'wheel') renderWheel(root, view);
   else renderCalibration(view);
 });
 window.addEventListener('keydown', (event) => { if (event.key === 'Escape') window.overlay.cancel(); });

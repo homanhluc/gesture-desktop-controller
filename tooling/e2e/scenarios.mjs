@@ -19,17 +19,29 @@ const doubleTap = [1, 2].flatMap((n) => [{ pose: 'touchIndex', ms: 100 }, { ms: 
 /** Chạm ngón trỏ, giữ tới lúc app nhấn xuống, rồi mới đưa tay đi. */
 const startDrag = [...AIM, { pose: 'touchIndex', ms: 130 }, { ms: 400 }, { x: 0.47, y: 0.81, ms: 900 }];
 
+/** Đưa tay vào, di chuyển, click, double click, kéo thả, chuột phải. */
+const basics = [
+  ...enter,
+  ...AIM,
+  ...tap('touchIndex'), { ms: 900 },
+  ...doubleTap, { ms: 900 },
+  ...hold('touchIndex', { ms: 400 }, { x: 0.47, y: 0.81, ms: 900 }, { ms: 200 }), { ms: 700 },
+  ...tap('touchMiddle'), { ms: 900 },
+  ...END,
+];
+/** Giơ chữ V tới khi vòng chọn nhanh mở ra (1,2 giây) và người dùng kịp nhìn, rồi gập về chỉ một ngón. */
+const openWheel = [{ pose: 'victory', ms: 130 }, { ms: 1900 }, { pose: 'point', ms: 150 }, { ms: 500 }];
+/** Giơ bốn ngón là vòng chế độ mở ngay, rồi gập về chỉ một ngón. */
+const openModes = [{ pose: 'four', ms: 130 }, { ms: 900 }, { pose: 'point', ms: 150 }, { ms: 500 }];
+/** Đang chỉ vào một ô thì bấm, giữ chừng này. */
+const press = (ms) => [{ pose: 'touchIndex', ms: 130 }, { ms }, { pose: 'point', ms: 130 }, { ms: 700 }];
+
+/** Các kịch bản quay lật gương để thành tay trái. */
+export const LEFT_HANDED = ['leftBasics'];
 export const SCENARIOS = {
-  // Đưa tay vào, di chuyển, click, double click, kéo thả, chuột phải.
-  basics: [
-    ...enter,
-    ...AIM,
-    ...tap('touchIndex'), { ms: 900 },
-    ...doubleTap, { ms: 900 },
-    ...hold('touchIndex', { ms: 400 }, { x: 0.47, y: 0.81, ms: 900 }, { ms: 200 }), { ms: 700 },
-    ...tap('touchMiddle'), { ms: 900 },
-    ...END,
-  ],
+  basics,
+  // Bàn tay trái đi đúng đường của basics: video sẽ lật gương nên đường đi phải lật trước.
+  leftBasics: basics.map((step) => (step.x === undefined ? step : { ...step, x: 1 - step.x })),
   // Đang kéo thì đưa tay sang phải hẳn, qua mép màn, rồi mới thả.
   roam: [...enter, ...AIM, { pose: 'touchIndex', ms: 130 }, { ms: 400 }, { x: 0.85, ms: 1100 }, { ms: 400 }, { pose: REST, ms: 130 }, { ms: 900 }, ...END],
   // Giơ ngón cái, lắc cổ tay lên, đưa về, chờ, rồi lắc xuống, đưa về: chỉ hai lần vuốt làm trang chạy.
@@ -53,6 +65,22 @@ export const SCENARIOS = {
   ],
   // Giơ chữ V giữ yên để đóng ứng dụng. Giữ lâu gấp đôi mức cần: vẫn chỉ được ra một lần.
   close: [...enter, ...AIM, ...hold('victory', { ms: 4200 }), { ms: 1500 }, ...END],
+  // Vòng chọn nhanh bốn lần: sang trái rồi bấm; nắm tay nghỉ lúc đang sáng một ô; sáng một ô rồi hạ tay; sang phải, bấm và giữ.
+  wheel: [
+    ...enter, ...AIM,
+    ...openWheel, { x: 0.5, ms: 300 }, { ms: 600 }, ...press(150), { pose: REST, x: 0.55, ms: 300 }, { ms: 600 },
+    ...openWheel, { x: 0.5, ms: 300 }, { ms: 500 }, { pose: 'fist', ms: 150 }, { ms: 1300 }, { pose: REST, x: 0.55, ms: 300 }, { ms: 800 },
+    ...openWheel, { x: 0.5, ms: 300 }, { ms: 500 }, { y: 1.35, ms: 400 },
+    ...enter, ...AIM,
+    ...openWheel, { x: 0.6, ms: 300 }, { ms: 600 }, ...press(1600), { pose: REST, ms: 200 }, { ms: 900 },
+    ...END,
+  ],
+  // Bốn ngón mở vòng chế độ: sang phải bấm Media, vòng Media mở tiếp, đưa sang trái bấm Bài trước, rồi chỉ và bấm chuột như thường.
+  modes: [
+    ...enter, ...AIM,
+    ...openModes, { x: 0.6, ms: 300 }, { ms: 600 }, ...press(150), { x: 0.5, ms: 400 }, { ms: 600 }, ...press(150),
+    { pose: REST, ms: 200 }, { ms: 900 }, ...tap('touchIndex'), { ms: 900 }, ...END,
+  ],
   // Giơ ngón cái, trỏ, út ba lần làm mẫu, rồi giơ lần thứ tư để dùng.
   sign: [...enter, { ms: 2500 }, ...[1, 2, 3].flatMap(() => [...hold('ily', { ms: 1700 }), { ms: 500 }]), { ms: 500 }, ...AIM, ...hold('ily', { ms: 1500 }), { ms: 700 }, ...END],
   // Chụm ba ngón, thả ngay hay giữ lâu: không ra gì.

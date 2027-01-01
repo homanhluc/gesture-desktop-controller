@@ -24,9 +24,24 @@ export const loadModule = async (src, path) => (await runnerImport(join(src, pat
 const now = () => performance.now();
 /** Chỉ chấm trên màn chính, vì lúc ghi con trỏ không sang được màn khác: tay cứ đẩy thoải mái vào mép. */
 export const mainOf = (displays) => (displays.find((d) => d.isPrimary) ?? displays[0])?.id ?? null;
+/**
+ * Mọi cảnh tay ảo, và gần hết bản ghi tay thật, làm lúc giữ chữ V còn là đóng ứng dụng. Bản engine mở vòng chọn nhanh cũng được chấm theo nghĩa đó,
+ * không thì hai bản so với nhau bằng hai bài khác nhau. Vòng chọn nhanh có bài riêng ở tests/wheel.test.ts và research/cues/wheel.mjs.
+ */
+export async function closingJobs(src) {
+  const { NATIVE_JOBS, USUAL_JOBS } = await loadModule(src, 'engines/session.ts');
+  if (!NATIVE_JOBS?.quickWheel) return {};
+  const { CLOSE_HOLD } = await loadModule(src, 'shared/gestures.ts');
+  // `hold` là của bản chỉ có chữ V phải giữ. Bốn ngón thì lúc quay chưa có việc gì.
+  return { jobs: { ...USUAL_JOBS, victory: NATIVE_JOBS.closeApp, hold: CLOSE_HOLD, four: [], holds: { victory: CLOSE_HOLD, four: null } } };
+}
+
 /** Bản có nhiều chế độ (trước cấu hình bản 6) chạy bằng chế độ mặc định, kiểu chạm ngón cái. */
 async function contextOf(src) {
-  if (!existsSync(join(src, 'shared/defaults.ts'))) return ({ side, range, displays, aspect, head }) => ({ config: { hand: side, speed: 1, displayId: mainOf(displays), range }, displays, aspect, head, isPaused: false, now });
+  if (!existsSync(join(src, 'shared/defaults.ts'))) {
+    const jobs = await closingJobs(src);
+    return ({ side, range, displays, aspect, head, mode }) => ({ config: { hand: side, speed: 1, displayId: mainOf(displays), range }, displays, aspect, head, isPaused: mode === 'paused', now, ...jobs });
+  }
   const { createProfiles } = await loadModule(src, 'shared/defaults.ts');
   const profile = { ...createProfiles()[0], fingers: 'touch' };
   return ({ side, range, displays, aspect }) => ({ profile, displays, calibrations: range ? [{ point: 'palm', ...range }] : [], displaySensitivity: {}, hand: side, cameraId: '', aspect, isPaused: false, now });
@@ -41,18 +56,18 @@ export const actsOf = (commands) => commands.flatMap((c) => {
   return c.button === 'left' ? [c.clicks > 1 ? 'double' : 'left'] : [c.button];
 });
 
-/** `play` chạy một đoạn khung hình từ trạng thái trống và trả về phản ứng ở từng khung hình. */
+/** `play` chạy một đoạn khung hình từ trạng thái trống, hoặc chạy tiếp từ `after` của một khung hình trước đó, và trả về phản ứng ở từng khung hình. */
 export async function loadEngine(src) {
   const [{ initialSession, stepSession }, { unpackHand }, toContext] = await Promise.all([loadModule(src, 'engines/session.ts'), loadModule(src, 'shared/recording.ts'), contextOf(src)]);
-  const play = (frames) => {
-    let [state, wasScrolling] = [initialSession(), false];
+  const play = (frames, { from = [initialSession(), false], isKept = false } = {}) => {
+    let [state, wasScrolling] = from;
     return frames.map((frame) => {
       const { state: next, commands, view, times } = stepSession(state, frame.hands, frame.t, toContext(frame));
       const isScrolling = view.phase === 'scrolling';
       // Một lần cuộn là nhiều lệnh nhỏ, có thể dừng giữa chừng: chỉ tính lúc bắt đầu.
       const acts = [...actsOf(commands), ...(isScroll(commands) && !wasScrolling ? ['scroll'] : [])];
       [state, wasScrolling] = [next, isScrolling && (wasScrolling || isScroll(commands))];
-      return { t: frame.t, commands, acts, phase: view.phase, touch: view.touch, times, cursor: next.cursor.position };
+      return { t: frame.t, commands, acts, phase: view.phase, touch: view.touch, times, cursor: next.cursor.position, ...(isKept && { after: [state, wasScrolling] }) };
     });
   };
   return { play, unpackHand };
@@ -88,7 +103,7 @@ function runsOf(name, entries, unpackHand, drills) {
     if (e.type !== 'frame' || (drills ? mode !== 'drilling' : GUIDED.has(mode))) continue;
     if (last === null || e.t <= last || e.t - last > BREAK_MS) runs.push({ name, frames: [] });
     last = e.t;
-    runs.at(-1).frames.push({ t: e.t, s: (e.at - entries[0].at) / 1000, hands: e.hands.map(unpackHand), aspect: e.aspect, head: e.head, displays, ...habits, ...(drills && { cue }), inferenceMs: e.inferenceMs });
+    runs.at(-1).frames.push({ mode, t: e.t, s: (e.at - entries[0].at) / 1000, hands: e.hands.map(unpackHand), aspect: e.aspect, head: e.head, displays, ...habits, ...(drills && { cue }), inferenceMs: e.inferenceMs });
   }
   return runs;
 }
@@ -120,6 +135,12 @@ const scenes = () => JSON.parse(gunzipSync(readFileSync(join(import.meta.dirname
 export const readActs = (unpackHand) => scenes().flatMap(({ touch, view, actsAt, frames }) => {
   const hands = frames.map((f) => ({ t: f.t, hand: unpackHand(f.hand) }));
   return SLOWER.flatMap((slower) => RATES.map((rate) => ({ touch, view, slower, rate, actsAt: actsAt * slower, frames: retime(hands, slower, rate) })));
+});
+
+/** Cùng cử động đó bằng tay kia: ảnh lật ngang, và cài đặt chọn đúng tay đó. */
+export const mirrored = (frame) => ({
+  ...frame, side: frame.side === 'left' ? 'right' : 'left',
+  hands: frame.hands.map((h) => ({ ...h, side: h.side === 'Left' ? 'Right' : 'Left', landmarks: h.landmarks.map((p) => ({ ...p, x: 1 - p.x })), world: h.world.map((p) => ({ ...p, x: -p.x })) })),
 });
 
 /** Bàn tay ảo ở thế dẫn con trỏ (kiếm quyết), để dời đi theo ý muốn. */
