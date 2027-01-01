@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { ringOf } from '../shared/actions';
-import { CONFIG_VERSION, configSchema, defaultConfig, SPEED, USUAL, type Config } from '../shared/config';
+import { CONFIG_VERSION, configSchema, defaultConfig, OLD_WHEEL, SPEED, USUAL, USUAL_WHEEL, type Config } from '../shared/config';
 import { clamp } from '../shared/geometry';
 import type { NoticeCode } from '../shared/ipc';
 
@@ -33,9 +33,16 @@ const oldSchema = z.object({
 
 /** Bản cài đặt cuối cùng chưa có vòng chọn nhanh. */
 const BEFORE_WHEEL = 6;
-/** Bản 6 và 7 giữ nguyên mọi thứ, chỉ thêm phần mới. Riêng chữ V ở bản 6 có sẵn việc đóng ứng dụng: chưa đổi gì thì giờ nó mở vòng chọn nhanh, và đóng ứng dụng là một ô trong vòng. */
+/** Và bản cuối cùng chưa có vòng chế độ. */
+const BEFORE_MODES = 7;
+const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * Từ bản 6 giữ nguyên mọi thứ, chỉ thêm phần mới. Vòng chọn nhanh chưa sửa gì thì theo bộ việc mới. Riêng chữ V ở bản 6 có sẵn việc đóng ứng dụng:
+ * chưa đổi gì thì giờ nó mở vòng chọn nhanh, và đóng ứng dụng là một ô trong vòng.
+ */
 function addWheels(raw: object, version: number): Config {
-  const config = configSchema.parse({ ...raw, version: CONFIG_VERSION });
+  const saved = configSchema.parse({ ...raw, version: CONFIG_VERSION });
+  const config: Config = isSame(saved.wheel, OLD_WHEEL) ? { ...saved, wheel: [...USUAL_WHEEL] } : saved;
   if (version > BEFORE_WHEEL) return config;
   const { action, takes } = config.gestures.victory;
   const isUsual = takes === null && action !== null && 'preset' in action && action.preset === 'closeApp';
@@ -62,6 +69,7 @@ export function upgradeNews({ config, backup, upgradedFrom }: LoadedConfig): Not
   if (!backup) return null;
   if (upgradedFrom === null) return 'configReset';
   if (upgradedFrom < BEFORE_WHEEL) return 'configUpgraded';
+  if (upgradedFrom > BEFORE_MODES) return null;
   return upgradedFrom === BEFORE_WHEEL && ringOf(config.gestures.victory.action) === 'quick' ? 'wheelAdded' : 'modesAdded';
 }
 

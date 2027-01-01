@@ -17,13 +17,13 @@ const touch = (pose, ...during) => [{ pose, ms: 130 }, ...during, { pose: REST, 
 const tap = touch('touchIndex', { ms: 130 });
 const ENTER = [{ pose: null, ms: 1500 }, { pose: 'palm', x: 0.5, y: 1, ms: 33 }, { y: 0.8, ms: 400 }, { pose: REST, ms: 200 }, { ms: 900 }, { x: 0.512, y: 0.845, ms: 700 }, { ms: 900 }];
 /** Chỗ bàn tay để con trỏ nằm trên chữ sẽ chọn, ở giữa văn bản, và trên hình thu nhỏ của cửa sổ văn bản. Đổi cách dẫn con trỏ thì chỉnh lại theo `lives.json`. */
-const [WORD, PREVIEW] = [{ x: 0.5044, y: 0.8305 }, { x: 0.5, y: 0.852 }];
+const [WORD, PREVIEW] = [{ x: 0.525, y: 0.862 }, { x: 0.495, y: 0.862 }];
 /** Phần được quay: dẫn con trỏ tới một chữ, bấm đúp chọn nó, sao chép bằng vòng chọn nhanh, cuộn trang, bung ba ngón để mở chỗ chọn ứng dụng, rồi bấm chọn cửa sổ. */
 const SHOWN = [
   { ...WORD, ms: 1000 }, { ms: 400 },
   ...tap, { ms: 80 }, ...tap, { ms: 900 },
-  // Ô Sao chép nằm phía dưới bên trái vòng: chỉ vào rồi bấm.
-  { pose: 'victory', ms: 130 }, { ms: 1700 }, { pose: REST, ms: 150 }, { ms: 450 }, { x: WORD.x - 0.025, y: WORD.y + 0.077, ms: 350 }, { ms: 700 }, ...tap, { ms: 600 }, { ...WORD, ms: 500 },
+  // Ô Sao chép nằm phía dưới bên trái vòng: chỉ vào rồi bấm. Xong thì ngón về ngay, như tay thật: về muộn quá một giây là con trỏ coi như được đưa đi.
+  { pose: 'victory', ms: 130 }, { ms: 600 }, { pose: REST, ms: 150 }, { ms: 450 }, { x: WORD.x - 0.025, y: WORD.y + 0.077, ms: 350 }, { ms: 700 }, ...tap, { ms: 150 }, { ...WORD, ms: 400 }, { ms: 600 },
   { pose: 'thumb', roll: -20, ms: 350 }, { ms: 1250 }, { roll: 20, ms: 300 }, { ms: 1100 }, { pose: 'fist', ms: 150 }, { ms: 200 }, { pose: REST, roll: 0, ms: 400 }, { ms: 500 },
   { pose: 'fist', ms: 200 }, { ms: 400 }, { pose: 'burst', ms: 130 }, { ms: 900 }, { pose: REST, ms: 200 }, { ms: 500 },
   { ...PREVIEW, ms: 700 }, { ms: 500 }, ...tap, { ms: 1200 },

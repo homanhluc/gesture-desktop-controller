@@ -29,7 +29,7 @@ const basics = [
   ...tap('touchMiddle'), { ms: 900 },
   ...END,
 ];
-/** Giơ chữ V tới khi vòng chọn nhanh mở ra (1,2 giây) và người dùng kịp nhìn, rồi gập về chỉ một ngón. */
+/** Giơ chữ V là vòng chọn nhanh mở ngay. Giữ thêm cho người dùng kịp nhìn, rồi gập về chỉ một ngón. */
 const openWheel = [{ pose: 'victory', ms: 130 }, { ms: 1900 }, { pose: 'point', ms: 150 }, { ms: 500 }];
 /** Giơ bốn ngón là vòng chế độ mở ngay, rồi gập về chỉ một ngón. */
 const openModes = [{ pose: 'four', ms: 130 }, { ms: 900 }, { pose: 'point', ms: 150 }, { ms: 500 }];

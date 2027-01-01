@@ -10,7 +10,7 @@ import {
   type GestureFrame, type GestureState, type HandSample, type PresenceState, type Sign, type SignState,
 } from './gesture';
 import {
-  DEFAULT_RANGE, distanceTo, evened, handZone, initialCursor, initialLean, isClosing, isOpening, isReaching, isStickHeld, isTapping, landOn, layoutSignature, LEAN_HOLD_MS, LEAN_SLACK, reachOn, settle, startHoming, startStick, stepCursor, stepHoming, stepLean, stepStick, targetOf, TRAIL_MS, usable,
+  DEFAULT_RANGE, distanceTo, evened, handZone, initialCursor, initialLean, isClosing, isExtending, isOpening, isReaching, isStickHeld, isTapping, landOn, layoutSignature, LEAN_HOLD_MS, LEAN_SLACK, reachOn, settle, startHoming, startStick, stepCursor, stepHoming, stepLean, stepStick, targetOf, TRAIL_MS, usable,
   type CursorContext, type CursorState, type Display, type HomingState, type LeanState, type Shift, type StickInput, type StickState, type Trail,
   NO_AIM, stepAim, type Aim,
 } from './pointer';
@@ -187,12 +187,14 @@ function actOf(intents: readonly Intent[], jobs: Jobs, isScrollStart: boolean): 
 }
 
 const NOWHERE: Point = { x: 0, y: 0 };
+/** Dài hơn `HOLD.ms` của con trỏ một chút, để cú bấm nào cũng được giữ trọn lúc ngón còn đung đưa. */
+const AFTER_ACT_MS = 700;
 
 /**
  * Tự động focus. Tay chậm dưới `pace` lòng bàn tay mỗi giây là đang ngắm, lúc đó mới tìm vật; nhanh hơn thì giữ vật cũ, vì ngón vừa khép để bấm cũng là đi nhanh.
  * Vừa làm gì xong thì con dấu cạnh con trỏ còn nằm đó thêm gần nửa giây, mà hình màn hình thì thấy cả nó: chờ `quietMs`.
  */
-const AIMING = { pace: 0.5, quietMs: 700 };
+const AIMING = { pace: 0.7, quietMs: 700 };
 function stepFocus(was: Aim, { gesture: { hand, resting }, interaction: { phase, actedAt, contact }, cursor: { position, pace } }: Pick<SessionState, 'gesture' | 'interaction' | 'cursor'>, t: number, reach: number, targetAt: SessionContext['targetAt']): Aim {
   // Ngón cong lại để bấm thì thôi dẫn con trỏ (`tracking`) trước khi chạm: viền vẫn phải còn tới lúc đó.
   const canTap = phase === 'move' || phase === 'tracking' || contact?.stage === 'waiting';
@@ -242,14 +244,15 @@ function stepDesk(state: SessionState, hands: readonly HandSample[], t: number, 
   // Kéo bắt đầu khi tay đã đi một quãng: nhấn xuống ở chỗ đang ngắm trước, khung hình sau con trỏ mới đi.
   const isPressing = intents.some((i) => i.type === 'press');
   const isDragging = interaction.phase === 'dragging';
-  const finger = isSeen ? { t, gaps: hand.gaps, knuckle: hand.knuckle, center: lifted(hand.center), straight: hand.index.reach / (frame.state.indexLength ?? hand.index.bones) } : null;
+  const finger = isSeen ? { t, gaps: hand.gaps, middleGap: hand.middleGap, bend: hand.bend, knuckle: hand.knuckle, center: lifted(hand.center), straight: hand.index.reach / (frame.state.indexLength ?? hand.index.bones) } : null;
+  const isAfterAct = t - interaction.actedAt <= AFTER_ACT_MS;
   const homing = isSeen && base.homing ? stepHoming(base.homing, { t, tip: hand.tip, palm: hand.palm, isTouching: frame.touch !== null }) : base.homing;
   // Mất tay thì giữ nguyên chỗ đặt tay, thấy lại sớm là con trỏ đi tiếp.
   // Chờ ngón về giữa thì chỗ neo đi theo ngón, không thì vừa về tới nơi con trỏ đã tưởng là tay rời hẳn đi.
   const cursor = isSeen && finger && cursorCtx ? stepCursor(homing ? { ...base.cursor, held: null } : base.cursor, {
     t, control: lifted(hand.center), palm: hand.palm, isFrozen: isFrozen || isPressing || homing !== null, isDragging,
     tip: isDragging ? lifted(hand.pinch) : frame.state.aiming.isOn && frame.touch === null ? lifted(hand.tip) : null,
-    follow: !isDragging && isReaching(recent, finger) ? 0 : follow, isTapping: !isDragging && isTapping(recent, finger), isOpening: isOpening(recent, finger), toThumb: finger.knuckle.toThumb,
+    follow, isTapping: !isDragging && (isTapping(recent, finger) || isReaching(recent, finger)), isOpening: (isAfterAct ? isOpening : isExtending)(recent, finger), isAfterAct, toThumb: finger.knuckle.toThumb,
     ...(isDragging && !isPressing && base.cursor.isFrozen && interaction.contact && { missed: travelled(interaction.contact, lifted(hand.center), hand.palm) }),
   }, cursorCtx) : { ...base.cursor, isFrozen: true };
   const trail = cursor.position && cursor.steady && finger ? [...recent, { ...finger, at: cursor.position, steady: cursor.steady }] : hand ? base.trail : [];

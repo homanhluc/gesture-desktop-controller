@@ -48,6 +48,18 @@ describe('[W1] chọn ô theo hướng ngón trỏ', () => {
     expect(step(folding, { t: 500 }).wheel?.restsSince).toBeNull();
   });
 
+  it('chụm ngón kéo sang ô khác ngay trước lúc chạm thì lấy ô mắt đã thấy; ô mới đã sáng đủ lâu, hay trước đó chưa ô nào sáng, thì lấy ô mới', () => {
+    const press = (wheel: Wheel, t: number) => {
+      const touched = step(wheel, { t, pressedSince: t }).wheel!;
+      return [touched.lit, step(touched, { t: t + 60, isClicked: true }).picked];
+    };
+    const slid = at(slotAngle(4), 1.5, litOn(5), { t: 1000 }).wheel!;
+    expect(slid.lit).toBe(4);
+    expect(press(slid, 1100)).toEqual([5, 5]);
+    expect(press(slid, 1300)).toEqual([4, 4]);
+    expect(press(at(0, 1.5).wheel!, 150)).toEqual([2, 2]);
+  });
+
   it('ô phải giữ thì bấm nhanh chưa lấy, giữ đủ lâu mới lấy', () => {
     const slots = SLOTS.map((slot) => (slot === 1 ? CLOSE_GRIP_MS : 0));
     expect(step(litOn(1), { slots, isClicked: true })).toMatchObject({ wheel: { lit: 1 }, picked: null });
@@ -56,20 +68,30 @@ describe('[W1] chọn ô theo hướng ngón trỏ', () => {
   });
 });
 
-const openByV = (p: Player) => p.to('point').hold(500).to('victory').hold(WHEEL_HOLD.raised + 200);
+const openByV = (p: Player) => p.to('point').hold(500).to('victory').hold(500);
 const opened = (): Desk => new Desk([]).play(openByV);
 
 describe('[W2] vòng chọn nhanh trong cả phiên', () => {
-  it('giơ chữ V đủ 1,2 giây mới mở, và chỉ mở thôi thì chưa ra việc nào', () => {
-    const desk = new Desk([]).play((p) => p.to('point').hold(500).to('victory').hold(WHEEL_HOLD.raised - 200));
-    expect(isOpen(desk)).toBe(false);
-    desk.play((p) => p.hold(400));
+  it.each(['point', 'fist'] as const)('từ thế %s mà bật chữ V lên thì vòng mở ngay, và chỉ mở thôi thì chưa ra việc nào', (from) => {
+    const desk = new Desk([]).play((p) => p.to(from).hold(500).to('victory').hold(250));
     expect(isOpen(desk)).toBe(true);
     expect(desk.views.at(-1)?.phase).toBe('choosing');
     expect(desk.done).toEqual([]);
   });
 
-  const JOBS = [[0, 'Ctrl+Z'], [2, 'Enter'], [3, 'Ctrl+V'], [4, 'Ctrl+C'], [5, 'Alt+Left']] as const;
+  it('hai ngón đã giơ sẵn, chỉ có ngón cái mới khép vào: phải giữ yên thêm mới mở, vì đó có thể chỉ là ngón cái trôi vào', () => {
+    const desk = new Desk([]).play((p) => p.to('poised').hold(1000).to('victory').hold(WHEEL_HOLD.raised - 200));
+    expect(isOpen(desk)).toBe(false);
+    expect(isOpen(desk.play((p) => p.hold(400)))).toBe(true);
+  });
+
+  // Ngón giữa gập lại để thôi cũng là "mới đây còn gập". Trên tay thật vòng đã mở đúng lúc người dùng bỏ chữ V.
+  it.each(['point', 'fist'] as const)('hai ngón giơ sẵn, chưa giữ đủ đã thôi về thế %s: vòng không mở', (to) => {
+    const desk = new Desk([]).play((p) => p.to('poised').hold(1000).to('victory').hold(WHEEL_HOLD.raised - 300).to(to).hold(600));
+    expect(desk.views.some((view) => view.wheel !== null)).toBe(false);
+  });
+
+  const JOBS = [[0, 'Escape'], [2, 'Enter'], [3, 'Ctrl+V'], [4, 'Ctrl+C'], [5, 'Alt+Left']] as const;
   it.each(JOBS)('chỉ một ngón về ô %i rồi chạm ngón cái: ra đúng việc của ô đó, không bấm chuột, con trỏ thật không nhúc nhích', (slot, job) => {
     const desk = opened();
     const { from } = desk.state.wheel!;
@@ -95,10 +117,19 @@ describe('[W2] vòng chọn nhanh trong cả phiên', () => {
     expect([lowered.done, isOpen(lowered)]).toEqual([[], false]);
   });
 
-  it('đưa tay quá đà thì giữa vòng đi theo, nên quay lại nửa quãng là sang được ô bên kia', () => {
+  it('đưa tay quá đà thì giữa vòng đi theo, nên chưa về tới giữa là đã sang được ô bên kia', () => {
     const desk = opened().play((p) => p.to('point').hold(300).move(out(0, 0.3), 300).hold(300));
     expect(lit(desk)).toBe(2);
-    expect(lit(desk.play((p) => p.move(out(0, 0.15), 200).hold(200)))).toBe(5);
+    expect(lit(desk.play((p) => p.move(out(0, 0.1), 200).hold(200)))).toBe(5);
+  });
+
+  it('đưa xa rồi thả lỏng tay về thì ô vừa chỉ vẫn sáng, không nhảy sang ô đối diện', () => {
+    for (const slot of SLOTS) {
+      const desk = opened().play((p) => p.to('point').hold(300).move(out(slotAngle(slot), 0.14), 250).hold(200));
+      const before = desk.views.length;
+      desk.play((p) => p.move(out(slotAngle(slot), 0.01), 300).hold(300));
+      expect(new Set(desk.views.slice(before).map((v) => v.wheel?.lit))).toEqual(new Set([slot]));
+    }
   });
 
   it('chỉ một ô rồi buông ngón về giữa thì ô đó vẫn sáng, không nhảy sang ô đối diện', () => {
@@ -116,6 +147,15 @@ describe('[W2] vòng chọn nhanh trong cả phiên', () => {
       const before = desk.views.length;
       desk.play((p) => p.to('point', ms).hold(600));
       expect(desk.views.slice(before).map((v) => v.wheel?.lit), `${ms} ms`).toEqual(desk.views.slice(before).map(() => null));
+    }
+  });
+
+  it('gập ngón giữa xong chỉ ngay thì ô đó sáng luôn, và chỉ ô đó sáng, kể cả khi lúc gập bàn tay trôi ngược lại', () => {
+    for (const slot of SLOTS) {
+      const desk = opened();
+      const before = desk.views.length;
+      desk.play((p) => p.to('point', 130, out(slotAngle(slot) + 180, 0.04)).hold(33).move(out(slotAngle(slot), 0.01), 150).hold(200));
+      expect(new Set(desk.views.slice(before).map((v) => v.wheel?.lit)), `ô ${slot}`).toEqual(new Set([null, slot]));
     }
   });
 

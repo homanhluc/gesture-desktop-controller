@@ -100,6 +100,17 @@ describe('nâng cấp cấu hình cũ', () => {
     expect(upgradeNews(loadConfig(file))).toBeNull();
   });
 
+  it('từ bản 8: vòng chọn nhanh chưa đổi gì thì ô Hoàn tác thành Esc, đã sửa thì giữ nguyên; không báo gì', () => {
+    const usual = ['undo', 'closeApp', 'enter', 'paste', 'copy', 'back'].map((preset) => ({ preset }));
+    const eighth = { ...defaultConfig(), version: 8, speed: 1.4 };
+    const loaded = upgrade({ ...eighth, wheel: usual });
+    expect(loaded.config).toEqual({ ...defaultConfig(), speed: 1.4 });
+    expect(loaded.config.wheel[0]).toEqual({ preset: 'escape' });
+    expect(upgradeNews(loaded)).toBeNull();
+    const mine = [usual[0], { preset: 'save' }, ...usual.slice(2)];
+    expect(upgrade({ ...eighth, wheel: mine }).config.wheel).toEqual(mine);
+  });
+
   it('nâng cấp từ bản cũ hơn, hay file hỏng, thì báo chuyện khác', () => {
     expect(upgradeNews(upgrade(old(5)))).toBe('configUpgraded');
     writeFileSync(file, '{"version":');

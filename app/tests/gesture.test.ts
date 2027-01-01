@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { initialGesture, stepGesture } from '../src/engines/gesture/gesture';
 import type { HandSample } from '../src/engines/gesture/landmarks';
 import { isCurling, isFistHeld, isLyingFlat, isOpen, touching, touchOf, type HandTrace } from '../src/engines/gesture/touch';
-import { ASPECT, FRAME_MS, Player, shape, type Shape } from './player';
+import { ASPECT, FRAME_MS, Player, shape, swingIndex, type Shape } from './player';
 
 const pointing = () => new Player().to('point').hold(500).reset();
 const relaxed = () => new Player().to('ready').hold(500).reset();
@@ -176,6 +176,37 @@ describe('[B1] đang chỉ thì không bị coi là thôi chỉ vì những xáo
 
   it('[S6] bàn tay buông thõng thì không phải đang chỉ, dù ngón trỏ có duỗi', () => {
     expect(isAiming(pointing().bend({ roll: 165 }, 300).hold(200).reset().hold(500))).not.toContain(true);
+  });
+});
+
+describe('[B1] ngón chúc 50 độ: góc khớp đứng yên là đang chỉ, góc còn đổi là đang duỗi hay gập dở', () => {
+  const TILTED = { down: 36 };
+  /** Ngón đã gập hẳn xuống, không còn là đang chỉ. */
+  const dropped = () => pointing().aim({ down: 80 }, 200).hold(300).reset();
+
+  it('ngón giữ nguyên góc thì nhận, dù cả bàn tay đang lật và đang được đưa đi', () => {
+    const p = dropped().aim(TILTED, 100).bend({ twist: 30 }, 200).move({ x: 0.7, y: 0.5 }, 200);
+    expect(p.last.frame.state.hand!.bend).toBeCloseTo(50, 0);
+    expect(p.last.frame.state.aiming.isOn).toBe(true);
+  });
+
+  it('ngón còn đang duỗi ra thì chưa', () => {
+    expect(isAiming(dropped().aim({ down: 32 }, 600))).not.toContain(true);
+  });
+
+  it('vừa nhả cú bấm thì chờ thêm nửa giây, kẻo con trỏ trôi khỏi chỗ vừa bấm', () => {
+    const p = pointing().to('pinch').hold(200).reset().to('point', FRAME_MS).aim(TILTED, FRAME_MS).hold(900);
+    const [released, aimed] = [p.steps.find((s) => s.frame.touch === null)!, p.steps.find((s) => s.frame.state.aiming.isOn)!];
+    expect(p.last.frame.state.hand!.bend).toBeCloseTo(50, 0);
+    expect(aimed.t - released.t).toBeGreaterThanOrEqual(500);
+  });
+
+  it('còn đang giữ cú chạm thì chưa nhận, không thì vừa nhả ra con trỏ đã chạy ngay', () => {
+    const { steps } = dropped().aim(TILTED, 100).hold(500);
+    const before = steps[steps.findIndex((s) => s.frame.state.aiming.isOn) - 1]!.frame.state;
+    const aimsWith = (contact: typeof before.contact) => stepGesture({ ...before, contact }, [swingIndex(shape('point'), { side: 0, ...TILTED })], before.t + FRAME_MS, ASPECT, 'right').state.aiming.isOn;
+    expect(aimsWith(null)).toBe(true);
+    expect(aimsWith({ finger: 1, touch: 'middle', since: before.t - 900, fistSince: null })).toBe(false);
   });
 });
 

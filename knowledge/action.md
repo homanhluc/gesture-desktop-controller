@@ -41,14 +41,15 @@ Chưa ai đổi gì thì là chuột phải, chọn ứng dụng, mở vòng ch�
 
 Chữ V và bốn ngón là hai thế giơ lên (`POSED`). Mỗi lần giơ chỉ ra một lần; tay đi quá mức được xê thì đếm lại từ đầu. Bao lâu là tuỳ việc và tuỳ thế (`holdFor`):
 
-| | bật ra từ nắm tay | giơ lên từ thế khác | tay được xê |
-|---|---|---|---|
-| bốn ngón mở một vòng, `AT_ONCE` | ra ngay | ra ngay | – |
-| chữ V mở một vòng, `WHEEL_HOLD` | 1,2 giây | 1,2 giây | 0,25 lòng bàn tay |
-| đóng ứng dụng, `CLOSE_HOLD` | 2 giây | 2 giây | 0,12 |
-| chữ V làm việc khác, `VICTORY_HOLD` | ra ngay | 1 giây | 0,12 |
+| | bật ra từ nắm tay (`flicked`) | ngón giữa vừa bật lên (`sprung`) | các ngón giơ sẵn từ trước (`raised`) | tay được xê |
+|---|---|---|---|---|
+| bốn ngón mở một vòng, `AT_ONCE` | ra ngay | ra ngay | ra ngay | – |
+| chữ V mở một vòng, `WHEEL_HOLD` | ra ngay | ra ngay | 0,7 giây | 0,25 lòng bàn tay |
+| đóng ứng dụng, `CLOSE_HOLD` | 2 giây | 2 giây | 2 giây | 0,12 |
+| chữ V làm việc khác, `VICTORY_HOLD` | ra ngay | 1 giây | 1 giây | 0,12 |
 
-Bốn ngón mở vòng ngay vì mở nhầm một vòng thì chưa mất gì: hạ tay là hết. Gán việc khác cho nó thì phải giữ.
+Vòng mở ngay vì mở nhầm một vòng thì chưa mất gì: hạ tay là hết. Gán việc khác thì phải giữ.
+Giơ kiểu nào thì xét **đúng lúc thế đó hiện ra** (`Closing.how`): gập ngón giữa lại để thôi chữ V cũng là "mới đây còn gập", xét muộn là vòng mở ngay lúc người dùng bỏ.
 
 Đóng ứng dụng bằng thế tay tự đặt cũng phải giữ 2 giây (`holdMs` của mẫu). Chạm ngón giữa và bung ba ngón ra việc tức thì nên không gán được đóng ứng dụng, kể cả tự gõ Alt+F4 (`isCloseApp`, `isTooQuick`).
 
@@ -61,21 +62,25 @@ Phím nào thì engine `device` chọn, xem `device.md`.
 Vòng chọn nhanh (chữ V) có sáu việc. Vòng chế độ (bốn ngón) có sáu chế độ: lấy một chế độ thì vòng việc của nó mở tiếp tại chỗ, lấy xong một việc là về lại bình thường. Không có lúc nào app "đang ở" một chế độ.
 `action/wheel.ts` là luật chọn, `pointer/stick.ts` đổi ngón trỏ thành hướng, `session.ts` lo mở, đóng và mở tiếp, `shared/wheel.ts` là hướng của sáu ô và danh sách chế độ. Hình vẽ ở `renderer/overlay/wheel.ts`.
 
-- Ngón trỏ là cần gạt: lệch khỏi giữa về phía nào là chỉ về phía đó, cùng một chỗ của ngón luôn ra cùng một ô. Ô đã sáng thì sáng luôn, buông ngón về cũng không tắt.
+- Ngón trỏ là cần gạt: lệch khỏi giữa về phía nào là chỉ về phía đó. Ô đã sáng thì sáng luôn, buông ngón về cũng không tắt.
+- Giữa vòng là chỗ tay chậm nhất sau khi gập ngón giữa (`FOLD`), vì lúc gập cả bàn tay trôi theo. Đưa xa thì giữa vòng bị kéo theo, nhưng phần đã kéo được nhớ (`LEASH`): thả lỏng tay không làm sáng ô đối diện.
 - **Chỉ cú bấm mới lấy**, như chuột trái. Trong vòng thì chạm hờ cũng tính (`EASY` trong `gesture/touch.ts`), vì bấm nhầm chỉ lấy đúng ô đang sáng. Ô đóng ứng dụng phải giữ thêm `CLOSE_GRIP_MS`. Âm lượng, phóng to thì giữ ngón là làm tiếp, vòng vẫn mở.
 - Hạ tay, nắm tay nghỉ (`LEAVE_MS`), để yên `IDLE_MS`, tạm dừng, đổi cài đặt hay rút màn hình đều là thôi, không ra việc gì.
 - Lúc vòng mở thì con trỏ thật đứng yên và không cử chỉ nào ra việc riêng của nó.
-- Ngón đang khép để bấm, hay bàn tay đang gập từ bốn ngón về một ngón, thì hướng đứng yên (`CLOSING`, `FOLD`): lúc đó đầu ngón đi mà người dùng không chỉ đâu cả.
+- Ngón đang khép để bấm thì hướng đứng yên (`CLOSING`), vì đầu ngón đi mà người dùng không chỉ đâu cả. Cú chụm kéo ngón từ trước cả lúc nhận ra nó, nên lúc chạm, ô mới sáng chưa đủ `SEEN_MS` thì bị bỏ, lấy ô mắt đã thấy trước đó.
 
 | Người dùng nói | Chỗ |
 |---|---|
 | ô sáng nháy qua nháy lại | `LIT` trong `action/wheel.ts`, `FILTER` trong `pointer/stick.ts` |
 | phải nhích xa mới sáng ô, hoặc chưa nhích đã sáng | `LIT.palms` |
-| vừa mở vòng đã sáng một ô | `FOLD`, `LANDING` trong `pointer/stick.ts` |
-| chỉ một ô mà bấm thì ra ô khác | `CLOSING` trong `pointer/stick.ts` |
+| vừa mở vòng đã sáng một ô, hoặc nét đầu sáng sai ô | `FOLD`, `LANDING` trong `pointer/stick.ts` |
+| thả lỏng tay thì nhảy sang ô đối diện, hoặc quay lại mà ô không đổi | `LEASH.back` trong `pointer/stick.ts` |
+| chỉ một ô mà bấm thì ra ô khác | `SEEN_MS` trong `action/wheel.ts`, `CLOSING` trong `pointer/stick.ts` |
 | bấm trong vòng mà không ăn | `EASY` trong `gesture/touch.ts` |
 | vòng tự đóng | `LEAVE_MS`, `IDLE_MS` |
 | lấy xong thì con trỏ chạy đi, hoặc đứng ì quá lâu | `HOMING` trong `pointer/stick.ts` |
+
+Đo: `node tooling/research/cues/ring.mjs <bản cũ> app/src` (nét đầu, lấy nhầm, từng cú bấm thật đổi ô) và `wheel.mjs` (mỗi lần vòng mở trong bản ghi).
 
 Các ô nằm trong cài đặt (`wheel` và `modes` của `shared/config.ts`), ô trống là null. `bind` bỏ những ô mà máy này không làm được, chế độ không còn ô nào thì không hiện trong vòng.
 

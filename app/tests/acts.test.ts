@@ -112,7 +112,7 @@ describe('đang nghỉ thì bung ba ngón để chọn ứng dụng', () => {
   it.each(['ready', 'point', 'pinch'])('từ %s bung ra thì không tính, vì chưa nghỉ', (from) => { expect(perform([from, 700], ['burst', 2000])).not.toContain('burst'); });
   it('nghỉ xong mở cả bàn tay ra, hay giơ chữ V, thì không phải bung', () => {
     expect(perform(['fist', 700], ['palm', 2000])).toEqual([]);
-    expect(perform(['fist', 700], ['victory', 1000])).toEqual([]);
+    expect(perform(['fist', 700], ['victory', 1000])).toEqual(['victory']);
   });
   it('bung rồi để nguyên thì không bị hiểu là giơ chữ V để đóng ứng dụng', () => { expect(perform(['point', 700], ['burst', 4000])).toEqual([]); });
   it('giơ sẵn ba ngón vào khung hình thì không tính', () => { expect(perform(['burst', 2000])).toEqual([]); });

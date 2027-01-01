@@ -47,6 +47,18 @@ describe('hình học', () => {
     expect(new Set(samples.filter((s) => !s.photo).map((s) => s.features.side))).toEqual(new Set(['Right']));
   });
 
+  it('xoay bàn tay quanh trục đứng: khe ngón giữa trên hình đổi, khe trong không gian thì không', () => {
+    const solid = (hands as Sample[]).find((s) => s.name === 'ready')!.world.map(vec);
+    const turned = (degrees: number) => {
+      const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+      const world = solid.map(({ x, y, z }) => ({ x: x * cos + z * sin, y, z: z * cos - x * sin }));
+      return extractFeatures({ side: 'Right', landmarks: world, world, label: '', score: 1 }, 1);
+    };
+    const [front, aside] = [turned(0), turned(-30)];
+    expect(front.gaps[1] - aside.gaps[1]).toBeGreaterThan(0.3);
+    expect(aside.middleGap).toBeCloseTo(front.middleGap, 9);
+  });
+
   it('cỡ lòng bàn tay thay đổi theo khoảng cách, khoảng cách ngón thì không', () => {
     const pinches = named('pinch').sort((a, b) => a.palm.y - b.palm.y);
     const [far, near] = [pinches[0]!, pinches.at(-1)!];

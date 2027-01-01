@@ -4,8 +4,8 @@ import type { HandFeatures, Pair } from '../gesture';
 /** Độ dài đoạn quá khứ cần nhớ để lùi về trước một lần đổi thế ngón tay. */
 export const TRAIL_MS = 700;
 
-/** Con trỏ, điểm dẫn nó, tâm bàn tay, khoảng cách từ ngón cái tới hai ngón và độ duỗi của ngón trỏ (1 là thẳng băng) ở một khung hình đã qua. */
-export interface Trail { t: number; at: Point; steady: Point; center: Point; gaps: Pair; straight: number; knuckle: HandFeatures['knuckle'] }
+/** Con trỏ, điểm dẫn nó, tâm bàn tay, khoảng cách từ ngón cái tới hai ngón, độ duỗi (1 là thẳng băng) và góc gập của ngón trỏ ở một khung hình đã qua. */
+export interface Trail extends Pick<HandFeatures, 'center' | 'gaps' | 'middleGap' | 'bend' | 'knuckle'> { t: number; at: Point; steady: Point; straight: number }
 /** Việc đổi thế ngón vừa được nhận ra: ngón chạm, mở ra để thả, hay bàn tay thôi dẫn con trỏ. `finger` là 0 cho trỏ, 1 cho giữa. */
 export interface Shift { cause: 'start' | 'drop' | 'stop'; finger: 0 | 1 }
 
@@ -33,7 +33,7 @@ export const isClosing = (trail: readonly Trail[], gaps: Pair): boolean => trail
 const TAPPING = { withinMs: 75, palms: 0.05 };
 /** Ngón còn thẳng, còn xa ngón cái mà khớp giữa cũng đang đi xuống thì gần như chắc là hạ ngón để trỏ xuống: phải khép nhiều hơn, tới `palms`, mới ngờ là bấm. */
 const LOWERING = { gap: 0.33, straight: 0.9, knuckle: 0.02, palms: 0.07 };
-export type Finger = Pick<Trail, 't' | 'gaps' | 'straight' | 'knuckle'>;
+export type Finger = Omit<Trail, 'at' | 'steady' | 'center'>;
 export function isTapping(trail: readonly Trail[], { t, gaps, straight, knuckle: { at, toThumb } }: Finger): boolean {
   const before = trail.find((p) => t - p.t <= TAPPING.withinMs);
   if (!before) return false;
@@ -42,14 +42,30 @@ export function isTapping(trail: readonly Trail[], { t, gaps, straight, knuckle:
   return before.gaps[0] - gaps[0] + (before.straight - straight) - lowered > (isLowering ? LOWERING : TAPPING).palms;
 }
 
-/** Ngón giữa đang duỗi ra lấy đà hay đang khép lại để bấm chuột phải. Nó kéo ngón trỏ theo, mà nó thì không bao giờ dùng để trỏ. */
+/**
+ * Ngón giữa đang duỗi ra lấy đà hay đang khép lại để bấm chuột phải. Nó kéo ngón trỏ theo, mà nó thì không bao giờ dùng để trỏ.
+ * Khe phải đổi cả trên hình lẫn trong không gian: xoay cổ tay để trỏ thì khe trên hình cũng đổi, tới 0,4 lòng bàn tay khi xoay 30°.
+ */
 const REACHING = { withinMs: 130, palms: 0.13 };
-export const isReaching = (trail: readonly Trail[], { t, gaps }: Finger): boolean => trail.some((p) => t - p.t <= REACHING.withinMs && Math.abs(p.gaps[1] - gaps[1]) > REACHING.palms);
+export const isReaching = (trail: readonly Trail[], { t, gaps, middleGap }: Finger): boolean =>
+  trail.some((p) => t - p.t <= REACHING.withinMs && Math.min(Math.abs(p.gaps[1] - gaps[1]), Math.abs(p.middleGap - middleGap)) > REACHING.palms);
 
-/** Ngón trỏ còn đang rời ngón cái hoặc còn đang duỗi ra. */
+/** Vừa bấm xong, ngón trỏ còn đang rời ngón cái hoặc còn đang duỗi ra. */
 const OPENING = { palms: 0.04, straight: 0.03, withinMs: 100 };
 export const isOpening = (trail: readonly Trail[], { t, gaps, straight }: Finger): boolean =>
   trail.some((p) => t - p.t <= OPENING.withinMs && (gaps[0] - p.gaps[0] > OPENING.palms || straight - p.straight > OPENING.straight));
+
+/**
+ * Nghỉ xong, khớp ngón trỏ còn đang mở: so với khung hình trước, góc gập giảm nhanh hơn `bend` độ mỗi giây hoặc độ thẳng tăng nhanh hơn `straight` mỗi giây.
+ * Xét khớp trong không gian: đưa hay xoay cả bàn tay thì khớp không đổi, nên không bị tưởng là còn duỗi. Tính theo giây để trời tối, webcam còn 15 khung hình mỗi giây, vẫn đúng.
+ */
+const EXTENDING = { bend: 60, straight: 0.3, withinMs: 100 };
+export function isExtending(trail: readonly Trail[], { t, straight, bend }: Finger): boolean {
+  const before = trail.at(-1);
+  if (!before || t - before.t > EXTENDING.withinMs) return false;
+  const seconds = (t - before.t) / 1000;
+  return before.bend - bend > EXTENDING.bend * seconds || straight - before.straight > EXTENDING.straight * seconds;
+}
 
 /** Ngay trước lúc một số đo của ngón bắt đầu tụt xuống mức thấp như bây giờ. `hasWindUp`: trước khi tụt nó còn tăng lên lấy đà, lùi qua cả đoạn đó. */
 function beforeFalling(trail: readonly Trail[], of: (p: Trail) => number, hasWindUp = false): number {

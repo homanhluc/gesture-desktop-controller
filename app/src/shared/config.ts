@@ -5,7 +5,7 @@ import { CLOSE_HOLD_MS, HOLD_HIDDEN_MS, isPosed, isSwappable, type Swappable } f
 import { WHEEL_SLOTS, type Mode, type RingId } from './wheel';
 
 /** Tăng khi hình dạng file cài đặt đổi; file cũ hơn được nâng cấp lúc mở app. */
-export const CONFIG_VERSION = 8;
+export const CONFIG_VERSION = 9;
 /** Tốc độ con trỏ, nhân vào quãng con trỏ đi được khi tay đi hết tầm. */
 export const SPEED = { min: 0.5, max: 2, step: 0.1 } as const;
 /** Kính lúp phóng màn hình mấy lần. Con trỏ chậm lại đúng chừng đó, nên trên hình đã phóng nó đi nhanh như thường. */
@@ -58,10 +58,12 @@ export const USUAL: Readonly<Record<Swappable, Action>> = { middle: { preset: 'r
 export type Slots = readonly (Action | null)[];
 const presets = (...ids: readonly PresetId[]): Slots => ids.map((preset) => ({ preset }));
 /**
- * Sáu việc của vòng chọn nhanh khi người dùng chưa đổi gì, theo thứ tự ô ở `slotAngle`. Chép, dán rồi Enter là đủ một lượt không cần bàn phím; dán nhầm thì hoàn tác.
+ * Sáu việc của vòng chọn nhanh khi người dùng chưa đổi gì, theo thứ tự ô ở `slotAngle`. Chép, dán rồi Enter là đủ một lượt không cần bàn phím; Esc để thoát ra. Hoàn tác nằm trong vòng của chế độ sửa.
  * Đưa ngón ngang dễ nhất nên hay dùng thì nằm hai bên. Đóng ứng dụng nằm phía trên, xa hướng hạ tay.
  */
-export const USUAL_WHEEL: Slots = presets('undo', 'closeApp', 'enter', 'paste', 'copy', 'back');
+export const USUAL_WHEEL: Slots = presets('escape', 'closeApp', 'enter', 'paste', 'copy', 'back');
+/** Như trên, của bản 7 và 8. */
+export const OLD_WHEEL: Slots = presets('undo', 'closeApp', 'enter', 'paste', 'copy', 'back');
 /** Việc của từng chế độ. Thứ gì có chiều thì nằm đúng chiều đó: tới bên phải, lui bên trái, to lên ở trên, nhỏ đi ở dưới. */
 export const USUAL_MODES: Readonly<Record<Mode, Slots>> = {
   window: presets('switchApp', 'maximize', 'snapRight', 'minimize', 'showDesktop', 'snapLeft'),

@@ -35,8 +35,8 @@ interface Contact {
 /** Lần nhấn chuột trái gần nhất và là lần thứ mấy liền nhau, để cú chạm kế tiếp thành double click như chuột thật. */
 interface Click { t: number; at: Point; count: number }
 
-/** Chữ V hay bốn ngón đang giơ: đứng yên quanh `origin` từ lúc `since`. Ra việc rồi thì phải hạ tay xuống giơ lại mới ra lần nữa. */
-interface Closing { gesture: Posed; since: number; origin: Point; isDone: boolean }
+/** Chữ V hay bốn ngón đang giơ: đứng yên quanh `origin` từ lúc `since`. Ra việc rồi thì phải hạ tay xuống giơ lại mới ra lần nữa. `how` xét đúng lúc thế đó hiện ra, vì gập ngón lại để thôi cũng giống vừa bật lên. */
+interface Closing { gesture: Posed; how: Exclude<keyof Hold, 'still'>; since: number; origin: Point; isDone: boolean }
 /** Từng thế phải giơ bao lâu, null là thế đó không có việc nào. */
 export type Holds = Readonly<Record<Posed, Hold | null>>;
 
@@ -209,12 +209,13 @@ function hold(was: Contact, frame: GestureFrame, { t, control, pinch, gap, palm 
   return { contact: { ...now, stage: isMoved ? 'dragging' : 'pressed' }, intents: [{ type: 'press', button: 'left', count: now.count }] };
 }
 
-/** Thế phải giữ còn đang giơ: đứng yên đủ `holdMs` thì ra việc của nó, đúng một lần. */
-function stepClosing(before: Closing | null, gesture: Posed, { t, control, palm }: Moment, holdMs: number, still: number): { closing: Closing; intents: Intent[] } {
+/** Thế phải giữ còn đang giơ: đứng yên đủ lâu thì ra việc của nó, đúng một lần. */
+function stepClosing(before: Closing | null, gesture: Posed, { t, control, palm }: Moment, raised: Closing['how'], holds: Hold): { closing: Closing; intents: Intent[] } {
   const was = before?.gesture === gesture ? before : null;
   if (was?.isDone) return { closing: was, intents: [] };
-  const closing = was && palmsBetween(was.origin, control, palm) <= still ? was : { gesture, since: t, origin: control, isDone: false };
-  return t - closing.since >= holdMs ? { closing: { ...closing, isDone: true }, intents: [{ type: 'job', gesture }] } : { closing, intents: [] };
+  const how = was?.how ?? raised;
+  const closing = was && palmsBetween(was.origin, control, palm) <= holds.still ? was : { gesture, how, since: t, origin: control, isDone: false };
+  return t - closing.since >= holds[how] ? { closing: { ...closing, isDone: true }, intents: [{ type: 'job', gesture }] } : { closing, intents: [] };
 }
 
 /** Ngón vừa nhấc lên: bấm nếu là chạm nhanh, buông nếu đang đè. */
@@ -258,13 +259,13 @@ export function stepInteraction(state: InteractionState, frame: GestureFrame, co
   const lastClick = contact && intents.some((i) => i.type === 'press') ? { t, at: contact.origin, count: contact.count } : clicked;
 
   const hasActed = isLifted && (lifted.length > 0 || state.actedAt >= state.contact!.since);
-  const isFlicked = frame.isFromRest && t >= state.burstFrom;
+  const how = t < state.burstFrom ? 'raised' : frame.isFromRest ? 'flicked' : frame.isSprung ? 'sprung' : 'raised';
   const raisedPose = POSED.find((id) => frame.state[id].isOn);
   const isLeftover = t < state.posedFrom;
   const posedFrom = isLeftover && raisedPose ? restedFrom(t) : state.posedFrom;
   const posed = contact || isLeftover ? undefined : POSED.find((id) => frame.state[id].isOn && holds[id]);
   const held = posed && holds[posed];
-  const { closing, intents: raised } = posed && held ? stepClosing(state.closing, posed, moment, held[isFlicked ? 'flicked' : 'raised'], held.still) : { closing: null, intents: [] };
+  const { closing, intents: raised } = posed && held ? stepClosing(state.closing, posed, moment, how, held) : { closing: null, intents: [] };
   // Thế đó ra việc rồi thì mở cả bàn tay ra là để nghỉ, chưa phải bung.
   const burstFrom = hasActed || closing?.isDone ? t + LETTING_GO_MS : state.burstFrom;
   const opened: Intent[] = frame.isBurst && t >= burstFrom ? [{ type: 'job', gesture: 'burst' }] : [];

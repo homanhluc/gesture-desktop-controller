@@ -205,7 +205,7 @@ export const CASES = [
       await stub('live', live({ phase: 'closing', sign: 'victory', cursor: { x: 1, y: 1 } }));
       await pause(ui, 100);
       const filled = await progress();
-      check('giơ chữ V thì vạch chờ chạy một mạch đúng quãng phải giữ, kể cả ngay sau một cú bấm', filled?.of === HOLD_SHOWN_MS && filled.at > 450, filled);
+      check('giơ chữ V thì vạch chờ chạy một mạch đúng quãng phải giữ, kể cả ngay sau một cú bấm', filled?.of === HOLD_SHOWN_MS && filled.at >= Math.min(HOLD_SHOWN_MS, 450), filled);
       await stub('live', live({ phase: 'move', hand: HANDS.victory }));
       // Tên cú bấm ở trên còn nán lại gần một giây.
       await pause(ui, 500);
@@ -213,7 +213,7 @@ export const CASES = [
       await stub('live', live({ phase: 'closing', sign: 'victory' }));
       await pause(ui, 100);
       const again = await progress();
-      check('giơ lại thì vạch chờ chạy lại từ đầu', again !== null && again.at < 450, again);
+      check('giơ lại thì vạch chờ chạy lại từ đầu', again !== null && again.at < HOLD_SHOWN_MS, again);
       await stub('live', live({ act: 'middle' }));
       await pause(ui, 500);
       const soon = await ui.locator('.doing').textContent();

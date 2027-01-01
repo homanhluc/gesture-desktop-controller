@@ -15,7 +15,7 @@ interface Ring { stage: HTMLElement; id: RingId; slots: WheelOverlay['slots']; t
 let ring: Ring | null = null;
 
 /** Bút quét hết một vòng trong chừng này. Chỉ là hình: ô đã chọn được ngay từ khung hình đầu. */
-const SWEEP_MS = 430;
+const SWEEP_MS = 220;
 /** Sang vòng của một chế độ thì bút đợi vòng cũ bị hút vào dấu son rồi mới quét. */
 const TURN_MS = 170;
 const PULSE_MS = 190;

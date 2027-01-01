@@ -11,7 +11,7 @@ import hands from './fixtures/hands.json';
 import { random } from './random';
 
 /** Thế tay có landmark thật nhìn thẳng trong fixtures/hands.json. */
-export type Shape = 'palm' | 'burst' | 'point' | 'victory' | 'four' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
+export type Shape = 'palm' | 'burst' | 'point' | 'victory' | 'poised' | 'four' | 'fist' | 'ily' | 'pinch' | 'pinchOpen' | 'thumbUp' | 'thumbDown' | 'closing25' | 'closing50' | 'closing75'
   /** Tay thả lỏng, rồi từng ngón chạm ngón cái. Số cuối là đã khép được mấy phần trăm. */
   | 'ready' | 'touchBoth' | `touch${'Index' | 'Middle' | 'Ring' | 'Pinky'}${'' | 25 | 50 | 75}`
   /** Tay nắm hờ, rồi từng ngón búng ra; `Lying` là bàn tay ngả ra như lúc nằm. */

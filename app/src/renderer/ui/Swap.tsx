@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { actionName, holdFor, isCloseApp, ringOf, type Action } from '../../shared/actions';
+import { actionName, isCloseApp, ringOf, type Action } from '../../shared/actions';
 import { isTooQuick, USUAL, type Config } from '../../shared/config';
-import { CLOSE_HOLD_MS, CLOSE_HOLD, isPosed, type Swappable } from '../../shared/gestures';
+import { CLOSE_HOLD_MS, isPosed, type Swappable } from '../../shared/gestures';
 import { CurrentHand } from './Hand';
 import { Picker } from './Signs';
 import { useApp } from './store';
@@ -9,15 +9,14 @@ import { WheelEditor } from './WheelEditor';
 
 /** Cách làm một thao tác đổi được, theo thế tay và việc đang gán cho nó. */
 export function useHow(): (id: Swappable) => string {
-  const { state: { config: { gestures, language }, platform }, t } = useApp();
+  const { state: { config: { gestures }, platform }, t } = useApp();
   return (id) => {
     if (isTooQuick({ gestures }, id)) return t('guide.tooQuick');
     const { action, takes } = gestures[id];
     const isClosing = action !== null && isCloseApp(action);
-    if (takes) return isClosing ? t('guide.own.close', { seconds: CLOSE_HOLD_MS / 1000 }) : t('guide.own.how');
-    if (isPosed(id) && !isClosing && !ringOf(action)) return t(`guide.${id}.quick`);
-    if (id === 'four' && ringOf(action)) return t('guide.four.now');
-    const seconds = ((action && isPosed(id) ? holdFor(action, id) : CLOSE_HOLD).raised / 1000).toLocaleString(language);
+    const seconds = CLOSE_HOLD_MS / 1000;
+    if (takes) return isClosing ? t('guide.own.close', { seconds }) : t('guide.own.how');
+    if (isPosed(id) && !isClosing) return t(`guide.${id}.${ringOf(action) ? 'now' : 'quick'}`);
     const isAppChooser = id === 'burst' && action && 'preset' in action && action.preset === 'chooseApp';
     return t(`guide.${id}.how`, { seconds }) + (isAppChooser ? ` ${t(platform.os === 'darwin' ? 'guide.burst.mac' : 'guide.burst.win')}` : '');
   };

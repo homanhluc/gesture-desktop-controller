@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialCursor, stepCursor, type CursorContext, type CursorInput } from '../src/engines/pointer/cursor';
-import { isReaching, isTapping, settle, type Finger, type Trail } from '../src/engines/pointer/settle';
+import { isExtending, isReaching, isTapping, settle, type Finger, type Trail } from '../src/engines/pointer/settle';
 import { usable, type Display } from '../src/engines/pointer/topology';
 import type { Range } from '../src/shared/config';
 import { contains, distance, type Point } from '../src/shared/geometry';
@@ -9,7 +9,7 @@ import { LAYOUTS } from './displays';
 const FRAME_MS = 33;
 const PALM = { x: 0.1, y: 0.18 };
 /** Con trỏ được đi thoải mái: không bấm, không kéo, ngón cái nằm dưới ngón trỏ. */
-const FREE = { isFrozen: false, follow: 1, isTapping: false, isOpening: false, toThumb: { x: 0, y: 1 }, isDragging: false };
+const FREE = { isFrozen: false, follow: 1, isTapping: false, isOpening: false, isAfterAct: false, toThumb: { x: 0, y: 1 }, isDragging: false };
 /** Tầm tay phủ hết màn hình, theo lòng bàn tay. Tay nghỉ ở giữa khung hình. */
 const RANGE: Range = { right: { x: 2, y: 0 }, down: { x: 0, y: 1.3 }, rest: { x: 0.5, y: 0.5 } };
 /** Chỗ tay ở phần (u, v) của tầm tay. */
@@ -129,6 +129,22 @@ describe('con trỏ theo đầu ngón trỏ', () => {
     expect(travelled(fast.map((control) => ({ control: from, tip: above(control) })))).toBeLessThan(1);
   });
 
+  // Trên tay thật, cú bấm mạnh làm cả bàn tay bật ngược chiều ngón tới 3 lòng bàn tay mỗi giây.
+  it('ngờ là sắp bấm mà bàn tay bật ngược chiều đầu ngón: con trỏ ở yên, không vọt theo bàn tay', () => {
+    const start = ready();
+    const recoil = Array.from({ length: 4 }, (_, i) => ({ control: { x: rest.x - PALM.x * 0.12 * (i + 1), y: rest.y }, tip: { x: rest.x + PALM.x * 0.02 * (i + 1), y: above(rest).y }, isTapping: true }));
+    expect(distance(play(recoil, start).state.position!, start.position!)).toBeLessThan(1);
+  });
+
+  it('nghỉ xong: ngón còn duỗi thì con trỏ chờ, duỗi xong là đi ngay. Vừa bấm xong thì còn chờ ngón hết đung đưa quanh chỗ cũ', () => {
+    const rested = play(hold(rest, 3).map((control) => ({ control, tip: above(control), isFrozen: true })), ready()).state;
+    const nudge = line(above(rest), { x: above(rest).x + PALM.x * 0.15, y: above(rest).y }, 4).map((tip) => ({ control: rest, tip }));
+    const went = (input: Partial<CursorInput>) => distance(play(nudge.map((frame) => ({ ...frame, ...input })), rested).state.position!, rested.position!);
+    expect(went({ isOpening: true })).toBe(0);
+    expect(went({ isAfterAct: true })).toBe(0);
+    expect(went({})).toBeGreaterThan(20);
+  });
+
   // Trên tay thật đã có lần con trỏ văng 613 px rồi quay về trong 33 ms: đang nợ, bỏ một khung hình, khung hình sau trả hết nợ rồi mới biết là ngón đổi thế.
   it('vừa bỏ một khung hình vô lý thì chưa trả nợ ngay, khung hình sau ngón còn chỉ mới trả', () => {
     const waiting = play(flick.map((frame) => ({ ...frame, follow: 0 })), ready()).state;
@@ -215,7 +231,7 @@ describe('bấm trúng chỗ đang ngắm', () => {
   type Step = [x: number, gap: number, walked?: number];
   const trail = (steps: Step[]): Trail[] => steps.map(([x, gap, walked = 0], i) => {
     const center = { x: 0.5 + walked * PALM.x, y: 0.5 };
-    return { t: i * FRAME_MS, at: { x, y: 500 }, steady: center, center, gaps: [gap, 1], straight: 0.95, knuckle: { at: { x: 0, y: -0.7 }, toThumb: { x: 0, y: 1 } } };
+    return { t: i * FRAME_MS, at: { x, y: 500 }, steady: center, center, gaps: [gap, 1], middleGap: 1, straight: 0.95, bend: 20, knuckle: { at: { x: 0, y: -0.7 }, toThumb: { x: 0, y: 1 } } };
   });
   const pressAt = (steps: Step[]) => settle(trail(steps), (steps.length - 1) * FRAME_MS, { cause: 'start', finger: 0 }, PALM)!.at.x;
 
@@ -233,10 +249,10 @@ describe('bấm trúng chỗ đang ngắm', () => {
 });
 
 describe('đoán ngón sắp bấm hay chỉ đang đưa con trỏ đi', () => {
-  /** Ngón cái nằm dưới ngón trỏ. `lowered` là khớp giữa đã đi xuống bao xa, tính bằng lòng bàn tay như hai khe ngón. */
-  const finger = (frame: number, { gap = 0.8, middle = 1, straight = 0.97, lowered = 0 }): Finger & Trail => {
+  /** Ngón cái nằm dưới ngón trỏ. `lowered` là khớp giữa đã đi xuống bao xa, tính bằng lòng bàn tay như các khe ngón. `seen` là khe ngón giữa trên hình, `middle` là khe đó trong không gian. */
+  const finger = (frame: number, { gap = 0.8, middle = 1, seen = 1, straight = 0.97, bend = 20, lowered = 0 }): Finger & Trail => {
     const center = { x: 0.5, y: 0.5 };
-    return { t: frame * FRAME_MS, at: { x: 0, y: 0 }, steady: center, center, gaps: [gap, middle], straight, knuckle: { at: { x: 0, y: lowered - 0.7 }, toThumb: { x: 0, y: 1 } } };
+    return { t: frame * FRAME_MS, at: { x: 0, y: 0 }, steady: center, center, gaps: [gap, seen], middleGap: middle, straight, bend, knuckle: { at: { x: 0, y: lowered - 0.7 }, toThumb: { x: 0, y: 1 } } };
   };
   const before = [finger(0, {}), finger(1, {})];
 
@@ -259,9 +275,25 @@ describe('đoán ngón sắp bấm hay chỉ đang đưa con trỏ đi', () => {
   });
 
   it('ngón giữa duỗi ra lấy đà hay khép lại đều là sắp bấm chuột phải, ngón trỏ bị nó kéo theo', () => {
-    expect(isReaching(before, finger(2, { middle: 1.15 }))).toBe(true);
-    expect(isReaching(before, finger(2, { middle: 0.85 }))).toBe(true);
-    expect(isReaching(before, finger(2, { middle: 1.05 }))).toBe(false);
+    expect(isReaching(before, finger(2, { seen: 1.15, middle: 1.15 }))).toBe(true);
+    expect(isReaching(before, finger(2, { seen: 0.85, middle: 0.85 }))).toBe(true);
+    expect(isReaching(before, finger(2, { seen: 1.05, middle: 1.05 }))).toBe(false);
+  });
+
+  it('xoay cổ tay làm khe ngón giữa trên hình đổi nhiều mà trong không gian thì không: không phải sắp bấm chuột phải', () => {
+    expect(isReaching(before, finger(2, { seen: 0.7, middle: 1.02 }))).toBe(false);
+  });
+
+  it('ngón trỏ đang duỗi ra là khi khớp đang mở; đưa hay xoay cả bàn tay thì khớp không đổi', () => {
+    expect(isExtending(before, finger(2, { bend: 16 }))).toBe(true);
+    expect(isExtending(before, finger(2, { straight: 0.99 }))).toBe(true);
+    expect(isExtending(before, finger(2, { gap: 1, seen: 1.3, lowered: -0.1 }))).toBe(false);
+    expect(isExtending([], finger(2, { bend: 16 }))).toBe(false);
+  });
+
+  it('trời tối còn 15 khung hình mỗi giây: vẫn nhận ra ngón đang duỗi, và không đòi khớp mở ít hơn', () => {
+    expect(isExtending([finger(0, {})], finger(2, { bend: 12 }))).toBe(true);
+    expect(isExtending([finger(0, {})], finger(2, { bend: 17 }))).toBe(false);
   });
 });
 

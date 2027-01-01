@@ -6,6 +6,9 @@ export interface Wheel {
   openedAt: number;
   /** Ô đang sáng. null là chưa chỉ vào đâu, hoặc đang chỉ vào ô trống. */
   lit: number | null;
+  /** Ô đó sáng từ lúc nào, và ô gần nhất trước nó đã sáng đủ lâu để mắt kịp thấy. */
+  litAt: number;
+  seen: number | null;
   /** Lần cuối đổi ô hay chạm ngón. */
   usedAt: number;
   /** Tay đã nắm nghỉ hay buông xuống từ lúc nào. */
@@ -14,7 +17,7 @@ export interface Wheel {
 
 export interface WheelInput {
   t: number;
-  /** Ngón đang chỉ về đâu tính từ giữa vòng, theo lòng bàn tay. null là ngón đang khép để bấm hay đang đổi thế: ô sáng giữ nguyên. */
+  /** Ngón đang chỉ về đâu tính từ giữa vòng, theo lòng bàn tay. null là ngón đang khép để bấm hay vừa bấm xong: ô sáng giữ nguyên. */
   pull: Point | null;
   /** Vừa thành một cú bấm: chạm nhanh rồi nhấc lên, hoặc đã giữ đủ lâu. */
   isClicked: boolean;
@@ -38,10 +41,15 @@ export interface WheelStep { wheel: Wheel | null; picked: number | null }
 export const LIT = { palms: 0.15, crossing: 0.05 };
 /** Buông tay xuống lâu chừng này là thôi. Nắm tay thì chờ lâu hơn, vì từ bốn ngón đổi sang chỉ một ngón có lúc cả bàn tay co lại. */
 const LEAVE_MS = { lowered: 300, fist: 800 };
+/**
+ * Ô mới sáng chưa được chừng này thì mắt chưa kịp thấy, nên không ai bấm vì nó. Chụm ngón kéo đầu ngón xuống 0,2 tới 0,4 lòng bàn tay trước cả lúc chạm, đủ để sáng nhầm sang ô bên dưới:
+ * 77 cú bấm thật thì 7 cú bị đổi ô kiểu đó, đổi từ 68 tới 206 ms trước lúc chạm. Dài hơn thì người sửa hướng xong bấm luôn lại bị trả về ô cũ. Đo bằng `tooling/research/cues/ring.mjs`.
+ */
+const SEEN_MS = 250;
 /** Để đó không làm gì thì vòng tự đóng, vì trong lúc nó mở thì con trỏ thật đứng yên. */
 const IDLE_MS = 8000;
 
-export const openedWheel = (t: number): Wheel => ({ openedAt: t, lit: null, usedAt: t, restsSince: null });
+export const openedWheel = (t: number): Wheel => ({ openedAt: t, lit: null, litAt: t, seen: null, usedAt: t, restsSince: null });
 
 function litBy({ x, y }: Point, was: number | null, slots: WheelInput['slots']): number | null {
   const length = Math.hypot(x, y);
@@ -56,8 +64,13 @@ function litBy({ x, y }: Point, was: number | null, slots: WheelInput['slots']):
   return (slots[nearest] ?? null) === null ? null : nearest;
 }
 
+/** Ngón vừa chạm: trả ô sáng về ô mà người dùng đã thấy lúc quyết định bấm. */
+const aimed = (wheel: Wheel, pressedSince: number | null): Wheel =>
+  (pressedSince === null || wheel.seen === null || pressedSince - wheel.litAt >= SEEN_MS ? wheel : { ...wheel, lit: wheel.seen, litAt: pressedSince - SEEN_MS });
+
 /** Một khung hình của vòng đang mở. */
-export function stepWheel(was: Wheel, { t, pull, isClicked, pressedSince, isFist, isLowered, slots }: WheelInput): WheelStep {
+export function stepWheel(wheel: Wheel, { t, pull, isClicked, pressedSince, isFist, isLowered, slots }: WheelInput): WheelStep {
+  const was = aimed(wheel, pressedSince);
   const holdMs = was.lit === null ? null : slots[was.lit]!;
   if (holdMs === 0 && isClicked) return { wheel: null, picked: was.lit };
   if (holdMs && pressedSince !== null && t - pressedSince >= holdMs) return { wheel: null, picked: was.lit };
@@ -65,5 +78,6 @@ export function stepWheel(was: Wheel, { t, pull, isClicked, pressedSince, isFist
   const isLeaving = restsSince !== null && t - restsSince >= LEAVE_MS[isLowered ? 'lowered' : 'fist'];
   const lit = pull && restsSince === null ? litBy(pull, was.lit, slots) : was.lit;
   const usedAt = lit !== was.lit || pressedSince !== null ? t : was.usedAt;
-  return { wheel: isLeaving || t - usedAt >= IDLE_MS ? null : { ...was, lit, usedAt, restsSince }, picked: null };
+  const change = lit === was.lit ? {} : { litAt: t, seen: t - was.litAt >= SEEN_MS ? was.lit : was.seen };
+  return { wheel: isLeaving || t - usedAt >= IDLE_MS ? null : { ...was, lit, ...change, usedAt, restsSince }, picked: null };
 }

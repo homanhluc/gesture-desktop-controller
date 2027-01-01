@@ -54,6 +54,8 @@ export interface GestureFrame {
   isBurst: boolean;
   /** Mới đây tay còn nắm nghỉ: thế vừa hiện ra là do bật ngón từ nắm tay, không phải tình cờ gặp lúc đang làm việc khác. */
   isFromRest: boolean;
+  /** Ngón giữa vừa bật lên, chứ không phải đã giơ sẵn từ trước. */
+  isSprung: boolean;
   /** Ngón trỏ đã chạm nhưng ngón giữa cũng ở sát đó: còn chờ mới biết là một ngón hay cả hai. */
   isUnsure: boolean;
   /** Cả hai ngón đang cuộn vào lòng: ngón cái quẹt qua ngón trỏ lúc nắm lại trông y như chạm giữ, phải chờ xem tay có nắm hẳn không. */
@@ -76,8 +78,11 @@ const RESTING_MS = { start: 80, stop: 50 };
 /**
  * Đang chỉ là khi ngón trỏ lệch khỏi hướng bàn tay không quá `bend` độ, và từ gốc tới đầu ngón dài ít nhất `straight` lần tổng ba đốt.
  * Đang dẫn con trỏ thì được lỏng hơn lúc mới vào thế, để không đứt quãng. Chúc hẳn ngón xuống để đưa con trỏ xuống (`lowered`) khác tay thả lỏng ở chỗ ngón vẫn thẳng.
+ * Ngón hơi chúc mà góc đứng yên (`steady`, `STEADY`) thì vào thế được luôn: góc đo trong không gian nên đưa hay xoay cả bàn tay không làm nó đổi, chỉ ngón duỗi ra hay gập lại mới đổi.
  */
-const POINTING = { start: { bend: 45, straight: 0.88 }, stay: { bend: 55, straight: 0.78 }, lowered: { bend: 75, straight: 0.9 } };
+const POINTING = { start: { bend: 45, straight: 0.88 }, steady: { bend: 55, straight: 0.88 }, stay: { bend: 55, straight: 0.78 }, lowered: { bend: 75, straight: 0.9 } };
+/** Góc xê dịch không quá `degrees` suốt `ms`, và có một khung hình cũ ít nhất `leastMs` để so. Đang chạm thì không tính, nhả rồi cũng chờ hết `afterTouchMs`: ngón còn đang duỗi về, cho đi sớm là con trỏ trôi khỏi chỗ vừa bấm. */
+const STEADY = { ms: 100, leastMs: 60, degrees: 6, afterTouchMs: 500 };
 const LENGTH_SMOOTHING_S = 2;
 /**
  * Bung ba ngón: đang nắm tay nghỉ thì trong `withinMs` ngón trỏ và giữa bật thẳng ra xa ngón cái, hai ngón kia vẫn gập. Khác chữ V ở ngón cái:
@@ -85,6 +90,8 @@ const LENGTH_SMOOTHING_S = 2;
  */
 const SPLAY = { fingers: 0.9, others: 1.05, thumb: 0.95, thumbToPinky: 0.75, gaps: [0.8, 1.1] } as const;
 const BURST_MS = 500;
+/** Ngón giữa duỗi dưới mức này là đang gập, như hai ngón kia của chữ V. */
+const FOLDED_REACH = 0.95;
 const SPLAY_MS = { start: 60, stop: 60 };
 /**
  * Chỉ giơ ngón cái: thẳng, đứng, tách khỏi nắm tay (`apart`: giơ thật từ 0,55 lòng bàn tay, nắm nghỉ tới 0,27) và bốn ngón kia gập (`others`).
@@ -127,9 +134,14 @@ function stance(was: Stance, wants: boolean, t: number, ms: { start: number; sto
   return isChanging && t - was.since < (wants ? ms.start : ms.stop) ? was : { isOn: wants, since: t };
 }
 
+function isSteady(bend: number, trail: readonly HandTrace[], { contact, openSince }: GestureState, t: number): boolean {
+  const recent = trail.filter((p) => t - p.t <= STEADY.ms);
+  return contact === null && t - openSince >= STEADY.afterTouchMs && recent.some((p) => t - p.t >= STEADY.leastMs) && recent.every((p) => Math.abs(p.bend - bend) <= STEADY.degrees);
+}
+
 /** Ngón trỏ duỗi thẳng theo hướng bàn tay. Ngón co lại mà đầu ngón vẫn nằm đúng hướng thì lộ ra vì ngắn hơn chiều dài thật. */
-function isPointing({ bend, index }: HandFeatures, indexLength: number | null, isAiming: boolean): boolean {
-  const limits = isAiming ? [POINTING.stay, POINTING.lowered] : [POINTING.start];
+function isPointing({ bend, index }: HandFeatures, indexLength: number | null, isAiming: boolean, isStill: boolean): boolean {
+  const limits = isAiming ? [POINTING.stay, POINTING.lowered] : [isStill ? POINTING.steady : POINTING.start];
   return limits.some((limit) => bend <= limit.bend && index.reach / (indexLength ?? index.bones) >= limit.straight);
 }
 
@@ -187,7 +199,7 @@ function stepContact({ contact, openSince, candidates }: GestureState, hand: Han
 /** Bước của máy trạng thái cử chỉ cho một khung hình. Hàm thuần: cùng đầu vào cho cùng đầu ra. `isEasy` là chạm hờ cũng tính, vì đang chọn trong vòng. */
 export function stepGesture(state: GestureState, hands: readonly HandSample[], t: number, aspect: number, side: Config['hand'], isEasy = false): GestureFrame {
   const hand = chooseHand(hands.map((h) => extractFeatures(h, aspect)), state.tracking === 'none' ? null : state.hand, side);
-  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isBurst: false, isFromRest: false, isUnsure: false, isFolding: false, isAccidental: false, isRushing: false, starting: 0 };
+  const quiet = { isLost: false, touch: state.contact?.touch ?? null, isNew: false, isBurst: false, isFromRest: false, isSprung: false, isUnsure: false, isFolding: false, isAccidental: false, isRushing: false, starting: 0 };
   if (!hand) {
     const isLost = state.tracking !== 'none' && t - state.lastSeen >= LOST_MS;
     return isLost ? { ...quiet, state: { ...initialGesture(), indexLength: state.indexLength, t }, isLost, touch: null } : { ...quiet, state: { ...state, t } };
@@ -199,7 +211,7 @@ export function stepGesture(state: GestureState, hands: readonly HandSample[], t
   const isFist = Math.max(...hand.reaches) < (state.resting.isOn ? FIST.off : FIST.on);
   const resting = stance(state.resting, isFist || !hand.isRaised, t, RESTING_MS);
   const indexLength = learnLength(state.indexLength, hand, Math.min(t - state.lastSeen, LOST_MS) / 1000);
-  const aiming = stance(state.aiming, hand.isRaised && isPointing(hand, indexLength, state.aiming.isOn), t, AIMING_MS);
+  const aiming = stance(state.aiming, hand.isRaised && isPointing(hand, indexLength, state.aiming.isOn, isSteady(hand.bend, trail, state, t)), t, AIMING_MS);
   const { isNew, ...step } = isReady ? stepContact(state, hand, trail, resting.isOn, t, isEasy) : { contact: null, openSince: t, candidates: [], isNew: false };
   const { contact } = step;
   const isForming = contact !== null && t - contact.since <= FORMING_MS;
@@ -216,6 +228,7 @@ export function stepGesture(state: GestureState, hands: readonly HandSample[], t
       tracking: isReady ? 'ready' : 'recovering', t, since: state.since, lastSeen: t, hand, trail, ...step, indexLength, aiming, splayed, thumbing, victory, four, closedAt, resting,
     },
     isLost: false, touch: contact?.touch ?? null, isNew, isBurst, isFromRest,
+    isSprung: trail.some((p) => t - p.t <= BURST_MS && p.reaches[1] < FOLDED_REACH),
     isUnsure: contact?.touch === 'index' && isMiddleNear(hand),
     isFolding: isCurling((contact ?? state.contact)?.finger ?? 0, hand),
     isAccidental: resting.isOn || isLyingFlat(hand, state.contact !== null) || (isForming && (isRolling(hand, trail) || (contact.touch === 'both' && isCurled(hand)))),

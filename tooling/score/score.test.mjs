@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ACTS, measureRecordings, measureScenes, SCENES } from './acts.mjs';
-import { loadEngine, readActs } from './replay.mjs';
+import { measurePointer } from './pointer.mjs';
+import { loadEngine, loadModule, readActs } from './replay.mjs';
 
-const engine = await loadEngine(join(import.meta.dirname, '../../app/src'));
+const SOURCE = join(import.meta.dirname, '../../app/src');
+const engine = await loadEngine(SOURCE);
 const scenes = readActs(engine.unpackHand).filter((s) => s.slower === 1 && s.rate === 30);
 const rightOf = (e) => measureScenes(e, scenes).filter((s) => s.result === 'đúng');
 const without = (act) => ({ play: (frames) => engine.play(frames).map((s) => ({ ...s, acts: s.acts.filter((a) => a !== act) })) });
@@ -31,4 +33,16 @@ test('việc xảy ra ngay trước khi tay rời khung hình là việc lọt r
   assert.deepEqual(leaks(18, frames.slice(0, 25)), [], 'bản ghi hết sớm quá thì chưa biết tay có rời đi không');
   assert.deepEqual(leaks(18, frames.map((f) => ({ ...f, mode: 'paused' }))), [], 'đang tạm dừng thì không có việc nào ra thật');
   assert.ok(ACTS.includes('left'));
+});
+
+// Trước đây cú đó ra NaN, mà một NaN là cả phép sắp xếp hỏng: trung vị của hơn nghìn cú khác thành số rác.
+test('con trỏ đứng im suốt một cú đưa tay thì cú đó bị bỏ ra, không thành NaN làm hỏng số giữa', async () => {
+  const { Glide } = await loadModule(SOURCE, 'engines/device/glide.ts');
+  const [first] = scenes[0].frames;
+  const gone = (t) => 0.2 * Math.min(1, Math.max(0, (t - 500) / 400));
+  const frames = Array.from({ length: 45 }, (_, i) => ({ ...first, t: i * 33, s: i * 0.033, inferenceMs: 20, hands: first.hands.map((h) => ({ ...h, landmarks: h.landmarks.map((p) => ({ ...p, x: p.x - gone(i * 33) })) })) }));
+  const follows = (px) => measurePointer({ ...engine, Glide, play: (list) => list.map(({ t }) => { const cursor = { x: 500 + px * gone(t), y: 500 }; return { t, phase: 'move', cursor, commands: [{ type: 'move', at: cursor }] }; }) }, { runs: [{ name: '', frames }] }).follows;
+  assert.equal(follows(1000).length, 1);
+  assert.ok(Number.isFinite(follows(1000)[0].offPx));
+  assert.deepEqual(follows(0), []);
 });

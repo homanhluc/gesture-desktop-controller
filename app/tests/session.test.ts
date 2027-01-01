@@ -6,7 +6,7 @@ import { displayAt, type Display } from '../src/engines/pointer/topology';
 import type { Config } from '../src/shared/config';
 import { distance, type Point } from '../src/shared/geometry';
 import { layout, LAYOUTS } from './displays';
-import { Player } from './player';
+import { Player, type Shape } from './player';
 import { loadRealHand, loadRealMoves, TRUTH, type RealSegment } from './realHand';
 
 const REAL = LAYOUTS['bố cục máy thật']!;
@@ -126,6 +126,11 @@ describe('[B1] tay tựa yên vẫn đưa được con trỏ', () => {
     const { x, y } = went(desk, (p) => p.to('point', 130, { x: 0.5, y: 0.5 }).hold(500));
     expect(Math.hypot(x, y)).toBeLessThan(25);
     expect(buttons(desk.commands)).toEqual(['left xuống1', 'left lên']);
+  });
+
+  it('đang đưa cả tay mà ngón giữa duỗi ra hay khép lại: con trỏ vẫn đi cùng bàn tay, không đứng chờ xem có phải bấm chuột phải không', () => {
+    const across = (shape: Shape) => went(aiming(), (p) => p.to(shape, 200, { x: 0.58, y: 0.5 })).x;
+    expect(across('victory')).toBeGreaterThan(across('point') / 2);
   });
 
   it('co ngón để nghỉ rồi chỉ lại chỗ khác, như nhấc chuột lên đặt lại: con trỏ ở yên', () => {

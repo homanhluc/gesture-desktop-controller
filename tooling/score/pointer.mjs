@@ -175,18 +175,19 @@ function valuesAt(times, knots, values) {
     return values[k] + ((t - knots[k]) / (knots[k + 1] - knots[k])) * (values[k + 1] - values[k]);
   });
 }
-/** Con trỏ qua giữa đường muộn hơn tay bao lâu, trên đường đi cách chỗ tay trung bình bao nhiêu px, và khi tay dừng thì đi lố hơn chính tay bao nhiêu px. */
+/** Con trỏ qua giữa đường muộn hơn tay bao lâu, trên đường đi cách chỗ tay trung bình bao nhiêu px, và khi tay dừng thì đi lố hơn chính tay bao nhiêu px. Con trỏ không nhúc nhích thì không có gì để đo. */
 function followOf([a, b], path, steps, painted) {
   const times = Array.from({ length: Math.floor((steps[b].t - steps[a].t) / PAINT_MS) }, (_, i) => steps[a].t + i * PAINT_MS);
   let next = painted.findIndex((p) => p.t > times[0]);
   const shown = times.map((t) => { while (painted[next]?.t <= t) next += 1; return painted[Math.max(0, next - 1)]; });
-  const [byHand, byCursor] = [valuesAt(times, steps.slice(a, b + 1).map((s) => s.t), progressOf(path.slice(a, b + 1))), progressOf(shown)];
   const length = flat(shown[0], shown.at(-1));
-  return {
+  if (length === 0) return [];
+  const [byHand, byCursor] = [valuesAt(times, steps.slice(a, b + 1).map((s) => s.t), progressOf(path.slice(a, b + 1))), progressOf(shown)];
+  return [{
     lateMs: crossing(times, byCursor) - crossing(times, byHand),
     offPx: (times.reduce((sum, _, i) => sum + Math.abs(byCursor[i] - byHand[i]), 0) / times.length) * length,
     overPx: (Math.max(...byCursor) - Math.max(...byHand)) * length,
-  };
+  }];
 }
 
 /** Tay vừa trở lại, hoặc con trỏ vừa được dẫn tiếp sau một lúc đứng yên. */
@@ -261,7 +262,7 @@ export function measurePointer(engine, { runs }) {
     const closings = closingsOf(hands);
     return {
       misses: missesOf(closings, hands, path, steps), sinks: sinksOf(closings, hands, path, steps), drifts: driftsOf(hands, path, steps), shakes: shakesOf(hands, steps),
-      follows: painted.length > 0 ? strokesOf(hands, path, steps, screen).map((stroke) => followOf(stroke, path, steps, painted)) : [],
+      follows: painted.length > 0 ? strokesOf(hands, path, steps, screen).flatMap((stroke) => followOf(stroke, path, steps, painted)) : [],
       uneven: unevennessOf(engine.Glide, frames, steps),
       returns: returnsOf(hands, path, steps, screen, frames[0].range ?? DEFAULT_RANGE),
     };

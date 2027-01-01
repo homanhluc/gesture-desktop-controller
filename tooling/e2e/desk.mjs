@@ -147,7 +147,7 @@ export async function launchApp({ video }) {
   const box = await contentBox();
   useMouse(box.x + Math.round(box.width / 2), box.y + Math.round(box.height / 2), false);
   return {
-    app, ui, page, data, output, pid: child.pid,
+    app, ui, page, data, output, contentBox, pid: child.pid,
     control: (action) => ui.evaluate((a) => window.app.control(a), action),
     state: () => ui.evaluate(() => window.app.getState()),
     /** Đổi vài mục cài đặt như khi người dùng chỉnh trong giao diện. */

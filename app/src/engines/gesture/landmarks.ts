@@ -29,6 +29,8 @@ export interface HandFeatures {
   palm: Point;
   /** Đầu ngón cái cách đốt cuối của ngón đó bao xa trên hình, chia cho lòng bàn tay. */
   gaps: Pair;
+  /** Khe của ngón giữa đo trong không gian. Xoay hay ngả cả bàn tay thì khe trên hình đổi, còn khe này chỉ đổi khi chính các ngón cử động. */
+  middleGap: number;
   /** Độ duỗi của ngón: trên 1,15 là duỗi, dưới 0,8 là đã cuộn vào lòng bàn tay. */
   reaches: Pair;
   /** Đầu ngón trỏ cách đầu ngón giữa bao xa trên hình, theo lòng bàn tay. */
@@ -126,7 +128,7 @@ export function extractFeatures({ side, landmarks, world }: HandSample, aspect: 
   const breadth = subtract(world[BASE.pinky]!, world[BASE.index]!);
   const tilt = Math.abs(Math.atan2(at(BASE.middle).x - at(WRIST).x, at(WRIST).y - at(BASE.middle).y)) * (180 / Math.PI);
   return {
-    side, center, tip, pinch, knuckle, palm: { x: palm / aspect, y: palm }, gaps: gapsIn(image), reaches: [reach(FINGERS[0]), reach(FINGERS[1])],
+    side, center, tip, pinch, knuckle, palm: { x: palm / aspect, y: palm }, gaps: gapsIn(image), middleGap: gapsIn(world)[1], reaches: [reach(FINGERS[0]), reach(FINGERS[1])],
     spread: distance(index, middle) / palm,
     bend: degreesBetween(subtract(world[BASE.index]!, world[WRIST]!), subtract(world[FINGERS[0].tip]!, world[BASE.index]!)),
     index: { reach: between(BASE.index, INDEX_TIP) / frame, bones: bonesOf(BASE.index) / frame },

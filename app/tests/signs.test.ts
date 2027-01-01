@@ -5,7 +5,7 @@ import { extractFeatures } from '../src/engines/gesture/landmarks';
 import { bind } from '../src/main/signs';
 import { defaultConfig, isTooQuick, waitMs, type Config } from '../src/shared/config';
 import { distance, type Rect } from '../src/shared/geometry';
-import { CLOSE_GRIP_MS, CLOSE_HOLD_MS, VICTORY_HOLD } from '../src/shared/gestures';
+import { CLOSE_GRIP_MS, CLOSE_HOLD_MS, VICTORY_HOLD, WHEEL_HOLD } from '../src/shared/gestures';
 import type { Key } from '../src/shared/keys';
 import { MODES, type Mode } from '../src/shared/wheel';
 import { Desk, ILY } from './desk';
@@ -209,7 +209,7 @@ describe('[F5] đổi việc và đổi thế tay của thao tác có sẵn', ()
   });
 
   it('vạch chờ dài đúng quãng phải giữ, việc ra nhanh thì không có vạch', () => {
-    expect(waitMs(withGestures({}), 'victory')).toBe(800);
+    expect(waitMs(withGestures({}), 'victory')).toBe(WHEEL_HOLD.raised - 400);
     expect(waitMs(withGestures({ victory: { action: { preset: 'closeApp' }, takes: null } }), 'victory')).toBe(1600);
     expect(waitMs(withGestures({ victory: { action: { preset: 'copy' }, takes: null } }), 'victory')).toBe(VICTORY_HOLD.raised - 400);
     expect(waitMs(withGestures({ victory: { action: { preset: 'closeApp' }, takes } }), 'victory')).toBe(CLOSE_HOLD_MS);

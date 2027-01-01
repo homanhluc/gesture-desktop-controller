@@ -13,10 +13,10 @@ Khoảng cách và quãng đường đều tính bằng lòng bàn tay, nên tay
 
 ## Thế tay
 
-- **Dẫn con trỏ** (`POINTING`): ngón trỏ thẳng theo hướng bàn tay. Đang dẫn thì được cong hơn lúc mới vào thế (`stay`), hoặc chúc hẳn xuống miễn là vẫn thẳng (`lowered`), để đưa con trỏ xuống bằng riêng ngón. Bàn tay mở cũng có ngón trỏ thẳng nên cũng dẫn.
+- **Dẫn con trỏ** (`POINTING`): ngón trỏ thẳng theo hướng bàn tay. Ngón hơi chúc, tới 55°, thì góc khớp phải đứng yên một thoáng (`STEADY`) mới tính: góc còn đổi là ngón đang duỗi về hay gập lại. Đang dẫn thì được cong hơn lúc mới vào thế (`stay`), hoặc chúc hẳn xuống miễn là vẫn thẳng (`lowered`), để đưa con trỏ xuống bằng riêng ngón. Bàn tay mở cũng có ngón trỏ thẳng nên cũng dẫn.
 - **Chìa ngón cái** (`THUMB`): ngón cái thẳng, tách khỏi nắm tay, bốn ngón kia gập. Tay tựa thì ngón nghiêng 50 tới 82 độ, nên đừng bắt nó đứng thẳng.
 - **Bung ba ngón** (`SPLAY`, `BURST_MS`): từ nắm nghỉ, ngón cái, trỏ và giữa bật thẳng ra, hai ngón kia vẫn gập. Chỉ tính từ thế nghỉ: chụm rồi bung thì cú chụm đã là bấm trái. Tư thế này không bao giờ là chữ V.
-- **Chữ V** (`VICTORY`): trỏ và giữa thẳng, tách rõ, hai ngón kia gập, ngón cái gập lên ngón áp út. Hai ngón khép hờ là đang chỉ, nên phải tách rõ; ngón cái để ngoài là sắp bấm chuột phải, nên phải gập. Bỏ điều kiện ngón cái là ngắm lâu một chút thì mất cửa sổ đang dùng. Số đo ở `decisions.md`.
+- **Chữ V** (`VICTORY`): trỏ và giữa thẳng, tách rõ, hai ngón kia gập, ngón cái gập lên ngón áp út. Hai ngón khép hờ là đang chỉ, nên phải tách rõ; ngón cái để ngoài là sắp bấm chuột phải, nên phải gập. Bỏ điều kiện ngón cái là ngắm lâu một chút thì mất cửa sổ đang dùng. Ngón giữa vừa bật lên từ thế gập (`isSprung`) là cố ý; hai ngón đã giơ sẵn mà ngón cái mới khép vào thì có lúc chỉ là tình cờ, nên engine `action` bắt giữ thêm. Số đo ở `decisions.md`.
 - **Bốn ngón** (`FOUR`): bốn ngón dài thẳng hết, ngón cái gập vào lòng bàn tay (`tuck`). Ngón cái để ngoài là bàn tay mở bình thường, nên điều kiện ngón cái là thứ duy nhất giữ cho nó không tự ra lúc dẫn con trỏ.
 - **Nghỉ** (`FIST`): nắm lại hoặc buông thõng thì mọi cú chạm bị bỏ. Đang giữ một cú chạm mà bàn tay thành nắm nghỉ thì buông (`isFistHeld`): nắm ngay sau cú chạm thì buông sớm, chụm vững rồi mới co thì là đang kéo bằng ngón cong nên chờ lâu hơn.
 

@@ -28,6 +28,8 @@ export interface CursorInput {
   isTapping: boolean;
   /** Ngón trỏ còn đang duỗi ra sau khi bấm hay nghỉ: đầu ngón đi vì ngón mở, chưa phải vì muốn trỏ chỗ khác. */
   isOpening: boolean;
+  /** Vừa bấm, cuộn hay làm việc gì xong: ngón còn đung đưa quanh chỗ vừa bấm. */
+  isAfterAct: boolean;
   /** Hướng từ đầu ngón trỏ tới đầu ngón cái, dài bằng 1. Ngón tự đi về hướng đó có thể là bắt đầu bấm. */
   toThumb: Point;
   /** Đang kéo thứ gì đó: tay đi là con trỏ đi ngay. */
@@ -97,8 +99,8 @@ const LEAP = { palms: 0.25, palmsPerSecond: 4.5 };
 const LANDING = { speed: 1, maxMs: 500 };
 
 /**
- * Bấm hay nghỉ xong, ngón duỗi về chỗ cũ rồi còn đung đưa quanh đó. Con trỏ ở yên trong lúc ngón còn đang duỗi (`openingMs`), và trong lúc nó còn ở quanh chỗ cũ
- * (bán kính `palms`, nhỏ dần tới hết sau `ms`).
+ * Bấm hay nghỉ xong, con trỏ ở yên trong lúc ngón còn đang duỗi về chỗ cũ, tối đa `openingMs`. Bấm xong thì ngón còn đung đưa, nên con trỏ ở yên thêm trong lúc ngón còn
+ * quanh chỗ cũ (bán kính `palms`, nhỏ dần tới hết sau `ms`). Nghỉ xong thì không: duỗi xong là người dùng đã muốn trỏ.
  */
 const HOLD = { openingMs: 300, palms: 0.2, ms: 600 };
 /**
@@ -231,7 +233,7 @@ function payable(owed: Point, { x, y }: Point, { screen, screens = [] }: CursorC
   return { x: clamp(owed.x, left - x, right - x), y: clamp(owed.y, top - y, bottom - y) };
 }
 
-function followHand(state: CursorState, m: Motion, { follow, isTapping, isOpening, isDragging }: CursorInput, ctx: CursorContext): Pick<CursorState, 'position' | 'origin' | 'landingSince' | 'held'> & Partial<Pick<CursorState, 'push' | 'owed' | 'fresh'>> {
+function followHand(state: CursorState, m: Motion, { follow, isTapping, isOpening, isAfterAct, isDragging }: CursorInput, ctx: CursorContext): Pick<CursorState, 'position' | 'origin' | 'landingSince' | 'held'> & Partial<Pick<CursorState, 'push' | 'owed' | 'fresh'>> {
   const { target, ...placed } = aim(state, m, isDragging, ctx);
   const { scale, home } = placementOf(ctx);
   const position = clampToRect(ctx.screen, state.position ?? home);
@@ -239,7 +241,8 @@ function followHand(state: CursorState, m: Motion, { follow, isTapping, isOpenin
   const held = isDragging ? null : state.held;
   if (held) {
     const [away, ms] = [over(subtract(m.steady, held.at), m.palm), m.t - held.since];
-    if ((isOpening && ms < HOLD.openingMs) || Math.hypot(away.x, away.y) <= HOLD.palms * (1 - ms / HOLD.ms)) return { ...placed, position, held };
+    const isSwaying = isAfterAct && Math.hypot(away.x, away.y) <= HOLD.palms * (1 - ms / HOLD.ms);
+    if ((isOpening && ms < HOLD.openingMs) || isSwaying) return { ...placed, position, held };
   }
 
   const pace = Math.min(1, m.pace / PRECISION.fullSpeed);
@@ -250,7 +253,10 @@ function followHand(state: CursorState, m: Motion, { follow, isTapping, isOpenin
   const gain = boost * Math.min(share, fastest);
   const step = add(NOWHERE, byHand, gain);
   if (follow < 1 || isTapping) {
-    const travelling = follow < 1 ? 0 : clamp(Math.hypot(m.byPalm.x, m.byPalm.y) / m.dt / TRAVELLING_SPEED - 1, 0, 1);
+    const going = Math.hypot(m.byPalm.x, m.byPalm.y);
+    // Bấm mạnh thì bàn tay bật ngược chiều ngón. Phần của bàn tay chỉ hiện ra tới mức đầu ngón cũng đi về hướng đó.
+    const agreed = clamp((m.move.x * m.byPalm.x + m.move.y * m.byPalm.y) / Math.max(going ** 2, 1e-12), 0, 1);
+    const travelling = follow < 1 ? 0 : agreed * clamp(going / m.dt / TRAVELLING_SPEED - 1, 0, 1);
     const shown = add(NOWHERE, times(m.byPalm, scale), gain * travelling);
     const landed = land(state.push, add(position, shown), ctx, scale);
     return { ...placed, ...landed, held: null, owed: payable(subtract(add(add(state.owed, state.fresh), step), shown), landed.position ?? position, ctx), fresh: NOWHERE };

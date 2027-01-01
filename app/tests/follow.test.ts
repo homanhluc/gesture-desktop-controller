@@ -21,6 +21,8 @@ const context = (range: Range = EVEN): CursorContext => ({ screen: SCREEN, range
 class Hand {
   state: CursorState;
   readonly path: Point[] = [];
+  /** Vừa bấm xong, ngón còn đung đưa. */
+  isAfterAct = false;
   private at: Point = { x: 0, y: 0 };
   private t = 1000;
   private readonly next = random(11);
@@ -44,7 +46,7 @@ class Hand {
     const shake = () => (this.next() + this.next() + this.next() - 1.5) * 2 * this.noise;
     const control = { x: 0.5 + (p.x + shake()) * PALM.x, y: 0.5 + (p.y + shake()) * PALM.y };
     this.t += FRAME_MS;
-    this.state = stepCursor(this.state, { t: this.t, control, tip: null, palm: PALM, isFrozen: state === 'frozen', follow: 1, isTapping: false, isOpening: false, toThumb: DOWN, isDragging: state === 'dragging' }, this.ctx);
+    this.state = stepCursor(this.state, { t: this.t, control, tip: null, palm: PALM, isFrozen: state === 'frozen', follow: 1, isTapping: false, isOpening: false, isAfterAct: this.isAfterAct, toThumb: DOWN, isDragging: state === 'dragging' }, this.ctx);
     this.path.push(this.state.position!);
   }
 }
@@ -149,7 +151,7 @@ describe('[B1] trả phần lệch trong lúc tay đi', () => {
 });
 
 describe('[B1] vừa bấm xong', () => {
-  const pressed = () => new Hand().hold(600).go(0.04, 0.03, 100, 'frozen').hold(100, 'frozen');
+  const pressed = () => Object.assign(new Hand().hold(600).go(0.04, 0.03, 100, 'frozen').hold(100, 'frozen'), { isAfterAct: true });
 
   it('ngón mở ra kéo tay nhúc nhích thì con trỏ vẫn ở chỗ vừa bấm, để bấm tiếp cú nữa', () => {
     const hand = pressed();

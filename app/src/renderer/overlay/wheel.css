@@ -1,7 +1,7 @@
 /* Vòng chọn nhanh. Một đơn vị --u là 1/640 cạnh cửa sổ, nên cả vòng to nhỏ theo màn hình. */
 .wheel { --u: calc(100vw / 640); position: absolute; inset: 0; color: var(--on-night); }
 .wheel > :is(canvas, svg, ol) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; list-style: none; overflow: visible; }
-.wheel canvas { opacity: var(--veil); animation: spin 0.52s cubic-bezier(0.2, 0.7, 0.2, 1) var(--late) both; }
+.wheel canvas { opacity: var(--veil); animation: spin 0.26s cubic-bezier(0.2, 0.7, 0.2, 1) var(--late) both; }
 @keyframes spin { from { rotate: -26deg; } }
 
 /* Ô ngón đang chỉ tới: đảo thành mực trên giấy, nhô ra khỏi vòng, viền ngoài quệt một nét son. */
@@ -11,7 +11,7 @@
 .wheel .face.lit { opacity: 1; transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)); }
 .wheel .face.lit .edge { stroke-dashoffset: 0; }
 
-.wheel li { position: absolute; display: grid; justify-items: center; gap: calc(4 * var(--u)); width: calc(150 * var(--u)); translate: -50% -50%; text-align: center; font-size: calc(25 * var(--u)); font-weight: 700; line-height: 1.05; text-wrap: balance; animation: fly 0.34s cubic-bezier(0.2, 1.45, 0.4, 1) calc(var(--late) + 60ms + var(--i) * 52ms) backwards; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.4, 1), color 0.08s; }
+.wheel li { position: absolute; display: grid; justify-items: center; gap: calc(4 * var(--u)); width: calc(150 * var(--u)); translate: -50% -50%; text-align: center; font-size: calc(25 * var(--u)); font-weight: 700; line-height: 1.05; text-wrap: balance; animation: fly 0.2s cubic-bezier(0.2, 1.45, 0.4, 1) calc(var(--late) + 20ms + var(--i) * 18ms) backwards; transition: transform 0.16s cubic-bezier(0.2, 1.5, 0.4, 1), color 0.08s; }
 /* Quầng mực tách hình và tên việc khỏi chữ của trang nằm ngay dưới. */
 .wheel li:not(.lit) { text-shadow: 0 0 calc(5 * var(--u)) var(--ink), 0 0 calc(14 * var(--u)) var(--ink); }
 .wheel li:not(.lit) .icon { filter: drop-shadow(0 0 calc(5 * var(--u)) var(--ink)); }
@@ -20,7 +20,7 @@
 .wheel .icon { width: calc(68 * var(--u)); height: calc(68 * var(--u)); fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .wheel .icon .solid { fill: currentColor; stroke-width: 1; }
 
-.wheel .hub { fill: #fff; fill-opacity: 0.58; transform-origin: center; animation: bloom 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) var(--late) both; transition: transform 0.12s; }
+.wheel .hub { fill: #fff; fill-opacity: 0.58; transform-origin: center; animation: bloom 0.2s cubic-bezier(0.2, 1.4, 0.4, 1) var(--late) both; transition: transform 0.12s; }
 @keyframes bloom { from { transform: scale(0.2); } }
 .wheel.pressed .hub { transform: scale(0.95); }
 .wheel.pressed .face.lit { transform: translate(calc(var(--x) * 0.3px), calc(var(--y) * 0.3px)); }

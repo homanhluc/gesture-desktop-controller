@@ -3,8 +3,8 @@ import { clamp } from '../../shared/geometry';
 import type { Live } from '../../shared/ipc';
 import type { Lesson } from '../../shared/lesson';
 import { CLOSE_HOLD_MS, isSwappable, type Touch } from '../../shared/gestures';
-import { actionName, holdFor, type Action } from '../../shared/actions';
-import { jobOf, slotsOf, USUAL, waitMs } from '../../shared/config';
+import { actionName, type Action } from '../../shared/actions';
+import { jobOf, slotsOf, waitMs } from '../../shared/config';
 import type { Mode } from '../../shared/wheel';
 import { Brush } from './Brush';
 import { CueHand, CurrentHand, type Pose } from './Hand';
@@ -153,11 +153,11 @@ function View() {
 
 /** Từng thông báo một: bấm xong cái này mới hiện cái trước nó. */
 function Notice() {
-  const { state: { notices, config: { language } }, t } = useApp();
+  const { state: { notices }, t } = useApp();
   const notice = notices.at(-1);
   return notice && (
     <div className="notice" role="status">
-      <p>{t(`notice.${notice.code}`, { detail: notice.detail ?? '', seconds: CLOSE_HOLD_MS / 1000, hold: (holdFor(USUAL.victory, 'victory').raised / 1000).toLocaleString(language) })}</p>
+      <p>{t(`notice.${notice.code}`, { detail: notice.detail ?? '', seconds: CLOSE_HOLD_MS / 1000 })}</p>
       <button type="button" onClick={() => void window.app.dismissNotice(notice.id)}>{t('action.dismiss')}</button>
     </div>
   );

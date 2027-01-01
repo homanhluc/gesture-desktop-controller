@@ -28,7 +28,7 @@
 | <img src="docs/hand-index.svg" width="84" alt="Ngón cái chạm ngón trỏ"> | Ngón cái chạm ngón trỏ | Chuột trái. Chạm hai lần là bấm đúp, chạm giữ rồi đưa tay là kéo |
 | <img src="docs/hand-middle.svg" width="84" alt="Ngón cái chạm ngón giữa"> | Ngón cái chạm ngón giữa rồi thả | Chuột phải. Giữ gần một giây thì phóng to màn hình |
 | <img src="docs/hand-scroll.svg" width="84" alt="Nắm tay chìa ngón cái, có mũi tên cong quanh đầu ngón"> | Nắm tay, chìa ngón cái ra, dừng một nhịp rồi lắc cổ tay | Cuộn. Ngón cái lên thì cuộn xuống, xuống thì cuộn lên. Lắc chậm thì trang đi theo, lắc nhanh thì trang trôi tiếp. Đưa ngón về thì trang không lùi. Muốn đổi chiều thì dừng nửa giây |
-| <img src="docs/hand-victory.svg" width="84" alt="Chữ V bằng ngón trỏ và ngón giữa, có vòng sáu chấm"> | Giơ chữ V: ngón trỏ và ngón giữa thẳng, tách rộng, ngón cái gập vào, giữ yên hơn một giây | Mở **vòng chọn nhanh** quanh con trỏ. Chỉ về một ô rồi bấm như chuột trái là lấy, hạ tay là thôi |
+| <img src="docs/hand-victory.svg" width="84" alt="Chữ V bằng ngón trỏ và ngón giữa, có vòng sáu chấm"> | Giơ chữ V: ngón trỏ và ngón giữa thẳng, tách rộng, ngón cái gập vào | Mở ngay **vòng chọn nhanh** quanh con trỏ. Chỉ về một ô rồi bấm như chuột trái là lấy, hạ tay là thôi |
 | <img src="docs/hand-four.svg" width="84" alt="Bốn ngón giơ thẳng, ngón cái gập vào"> | Giơ thẳng bốn ngón, ngón cái gập vào lòng bàn tay | Mở ngay **vòng chế độ** |
 | <img src="docs/hand-burst.svg" width="84" alt="Ngón cái, trỏ và giữa xoè ra, hai ngón kia co"> | Đang nắm tay nghỉ thì bung ngón cái, trỏ và giữa ra, hai ngón kia vẫn co | Chọn ứng dụng, giống phím Win (Mission Control trên macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Bàn tay nắm hờ"> | Co ngón trỏ, nắm tay hoặc hạ tay | Không gì cả. Con trỏ đứng yên |
@@ -37,7 +37,7 @@
 
 **Nhiều màn hình.** Đẩy con trỏ qua mép là sang màn bên cạnh, kéo cửa sổ theo cũng được. Muốn nó ở yên một màn thì chọn màn đó trong **Cài đặt**.
 
-**Vòng chọn nhanh** có sáu việc hay dùng, mỗi việc một hướng: quay lại, sao chép, dán, Enter, hoàn tác và đóng ứng dụng. Riêng ô đóng ứng dụng phải chạm rồi giữ một giây. Muốn ô nào làm việc khác thì ở trang **Cách dùng**, bấm **Đổi** cạnh Vòng chọn nhanh rồi bấm ô đó.
+**Vòng chọn nhanh** có sáu việc hay dùng, mỗi việc một hướng: quay lại, sao chép, dán, Enter, Esc và đóng ứng dụng. Riêng ô đóng ứng dụng phải chạm rồi giữ một giây. Muốn ô nào làm việc khác thì ở trang **Cách dùng**, bấm **Đổi** cạnh Vòng chọn nhanh rồi bấm ô đó.
 
 **Vòng chế độ** có sáu chế độ: Cửa sổ, Thuyết trình, Media, Đọc, Soạn thảo, Trình duyệt. Chọn một chế độ thì sáu việc của nó hiện ra ngay, chọn một việc nữa là xong và app về lại bình thường. Ở ô âm lượng hay phóng to thì giữ ngón là làm tiếp. Các ô cũng đổi được bằng nút **Đổi**.
 
@@ -47,7 +47,7 @@
 - **Windows (beta)**: mặc định tắt, bạn bật trong **Cài đặt**.
 - **macOS (beta)**: mặc định tắt, bạn bật trong **Cài đặt**. Trước đó vào Cài đặt hệ thống, Trợ năng, Thu phóng, bật phím tắt để thu phóng. Phóng to mấy lần là do macOS quyết định.
 
-**Tự động focus (thử nghiệm)**: khi bạn đưa chậm lại, nút hay chữ gần con trỏ nhất có viền đỏ, và cú chạm nhanh sẽ rơi vào đó. Giữ hay kéo thì vẫn bắt đầu đúng chỗ con trỏ. Thử trên năm trang mẫu, tay ngắm lệch khoảng 8 px: số cú bấm trúng tăng từ 70% lên 86%. Nếu các nút nằm sát nhau và tay lệch nhiều hơn thì nó cũng chọn nhầm nhiều hơn một chút, nên mặc định tắt, bạn bật trong **Cài đặt**. Nó nhìn màn hình của bạn, chỉ trong bộ nhớ và chỉ trên máy bạn.
+**Tự động focus (thử nghiệm)**: khi bạn đưa chậm lại, nút hay chữ dưới con trỏ, hoặc gần nó nhất, có viền đỏ, và cú chạm nhanh sẽ rơi vào đó. Giữ hay kéo thì vẫn bắt đầu đúng chỗ con trỏ. Thử trên 20 trang web thật, tay ngắm lệch khoảng 14 px: số cú bấm trúng tăng từ 63% lên 75%, bấm nhầm sang nút khác cũng tăng từ 9% lên 11%. Vì vậy nó mặc định tắt, bạn bật trong **Cài đặt**. Nó nhìn màn hình của bạn, chỉ trong bộ nhớ và chỉ trên máy bạn.
 
 - **Windows, và Linux dùng X11**: không phải cài gì thêm.
 - **macOS**: cần quyền Ghi màn hình. App mở sẵn đúng trang đó, cho phép xong thì mở lại app.

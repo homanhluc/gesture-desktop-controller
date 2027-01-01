@@ -2,6 +2,158 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 01/01/2027: chọn ô trong vòng tròn bớt sáng nhầm, bớt lấy nhầm
+
+Người dùng thấy chọn trong vòng tròn chưa tốt. Trong bản ghi của họ, vòng mở 151 lần thì 43 lần bỏ giữa chừng; lần nào lấy được thì cũng mất chừng 3,2 giây và ô sáng đổi 4 lần. Ba lỗi, đều là đầu ngón đi mà người dùng không chỉ gì:
+
+| Người dùng thấy | Vì sao | Nay |
+|---|---|---|
+| nét đầu sáng sai ô, hoặc không sáng gì | gập ngón giữa thì cả bàn tay trôi theo, mỗi lần dài ngắn một khác. Bản cũ khoá đúng 0,26 giây nên có lần tính nhầm đoạn trôi, có lần nuốt luôn nét chỉ | giữa vòng là chỗ tay **chậm nhất** trong nửa giây sau cú gập (`FOLD`) |
+| vừa thả lỏng tay thì ô đối diện sáng | ngón đi xa nhất chừng 0,9 lòng bàn tay, mà từ 0,45 thì giữa vòng đã bị kéo theo | phần đã kéo được nhớ, buông về thì trả lại trước (`LEASH.back`) |
+| bấm thì ra ô bên dưới | trong 0,14 giây trước lúc chạm, cú chụm kéo đầu ngón xuống 0,34 và sang phải 0,16 lòng bàn tay | lúc chạm mà ô mới sáng chưa tới 0,25 giây thì lấy ô sáng trước đó (`SEEN_MS`) |
+
+`node tooling/research/cues/ring.mjs <bản cũ> app/src`. Hàng đầu dùng cú gập thật, các hàng sau là người mô phỏng, chỉ để so hai bản:
+
+| | trước | nay |
+|---|---|---|
+| gập thật rồi một nét về từng ô: đúng / sai / không sáng | 70 / 7 / 24% | **93 / 6 / 0%** |
+| lệch hướng như trong bản ghi: lấy nhầm | 5,1% | **0,0%** |
+| đã quen: nét đầu trúng; lấy nhầm | 71%; 2,8% | **80%; 0,1%** |
+| thả lỏng rồi mới bấm: p90 thời gian; lấy nhầm | 3,7 giây; 14,6% | **2,7 giây; 0,1%** |
+| bấm không cần nhìn: nét đầu trúng; lấy nhầm; không lấy được | 82%; 9,3%; 9% | 91%; 8,0%; 1% |
+| sửa hướng xong bấm luôn, không nhìn lại: lấy nhầm | **10,3%** | 12,8% |
+
+- 77 cú bấm thật: 69 cú vẫn lấy ô cũ. 7 cú từng đổi ô 68–206 ms trước lúc chạm nay lấy ô đã sáng trước đó; 6 trong 7 cú là đổi xuống ô dưới, đúng chiều cú chụm kéo. Cú còn lại thì bản cũ phát lại cũng ra khác.
+- 69 lần mở gần nhất, `wheel.mjs`: ô sáng đổi 591 → 529 lần, nháy 106 → 86. `score.mjs` không mất hay thêm việc nào, `stress.mjs` nhầm 0, kéo nhầm 0.
+- Lấy ô xong, con trỏ không trôi hơn trước: 49 lần lấy thật, một giây sau nó cách chỗ cũ p50 0 px ở cả hai bản, p90 355 → 294 px. Một lần chênh 263 px đã xem từng khung hình: tay đưa đi thật, bản mới theo ngay còn bản cũ chờ thêm một nhịp.
+- **Cái giá**: đã đưa tay quá đà thì phải quay lại xa thêm tới 0,45 lòng bàn tay mới sang được ô đối diện, và hàng cuối của bảng.
+- Người lệch hướng nhiều như trong bản ghi thì **không nhanh hơn**, vẫn 1,55 giây: thời gian nằm ở chỗ nhìn rồi sửa, luật nào cũng vậy.
+
+Đã thử rồi bỏ:
+
+- **Dây ngắn hơn** (0,22–0,35) hoặc không dây: không nhanh hơn, mà không nhớ phần đã kéo thì lấy nhầm tới 16%.
+- **Đứng yên khi ngón đi ngược về giữa**: hợp với người mô phỏng, nhưng trên tay thật, mốc 30° chặn được 41/77 lần lỡ thì cũng chặn oan 40/83 lần cố ý đổi ô.
+- **Chờ tay chậm hẳn mới tính**: nuốt những nét đưa nhanh. **Lấy lại giữa vòng ở mỗi vòng mở tiếp**: ô sáng đầu tiên đúng 29% còn 14–24%.
+- **Xoay các hướng, nhân chiều dọc, lấy hướng ngón trong không gian** thay cho chỗ đầu ngón: nét đầu đúng 34% so với 42%.
+- **`SEEN_MS` 0,2 giây** thì người thả lỏng còn nhầm 7,2%; **0,3 giây** thì người sửa xong bấm luôn nhầm 19%. **Lấy ô lúc khe ngón bắt đầu hẹp**: cách đo xê dịch một chút là số cú bị đổi ô đi từ 2 tới 12.
+
+Sáu ô, hai tầng vẫn trong mức chọn bằng hướng mà ít sai: với bút và chuột, tới 8 hướng và 2 tầng thì sai dưới 10% ([Kurtenbach, Buxton](https://research.autodesk.com/app/uploads/2023/03/the-limits-of-expert.pdf_recyw5wL6ekPqcE4Q.pdf)). Chọn bằng tay không trong một vòng hiện trên màn mất chừng 2,1 giây ([Kulshreshth, LaViola](https://www.eecs.ucf.edu/~jjl/pubs/chi2014_Arun.pdf), CHI 2014).
+Chỉ lấy hướng, bỏ qua đoạn tay trôi, là cách của [rAir Flow Menus](https://ivlab.cs.umn.edu/static/data/pubs/downloads/Rado-2009-rAir-Flow-Menus-Poster.pdf). Đọc phần liên quan của cả ba.
+
+**Xem lại khi** quay lại mà ô không chịu đổi (giảm `LEASH.back`), hoặc đã sang ô mới mà bấm vẫn ra ô cũ (giảm `SEEN_MS`). Chưa ai dùng thử luật này bằng tay thật. Có bản ghi mới thì chạy lại `ring.mjs` với bản đã dùng lúc ghi đứng đầu.
+
+## 01/01/2027: tự động focus nhận ra nút mà con trỏ đang đứng trên
+
+Người dùng thấy focus không thông minh, và đã tắt nó. Bản cũ chỉ giúp khi con trỏ còn ở **ngoài** nút: vào trong là nó coi như đã trúng và tắt viền, nên ngắm đúng giữa nút thì chỉ 3–4% số lần có viền.
+Nay `objects.ts` tách vùng quanh con trỏ thành từng vật (nút, hình nhỏ, cụm chữ cùng màu), rồi `magnet.ts` chọn vật đang đứng trên trước, không có mới tới vật gần nhất.
+
+20 trang web thật, `tooling/research/magnet/aim.mjs`. Ngưỡng chọn trên 10 trang, 10 trang kia chỉ chấm một lần ở cuối:
+
+| 10 trang chỉ để chấm | không focus | trước | nay |
+|---|---|---|---|
+| tay lệch 8 px: trúng / nhầm nút khác | 90,6 / 2,8% | 92,8 / 3,5% | **93,4** / 3,6% |
+| lệch 14 px | 67,8 / 9,2% | 75,2 / 10,2% | **77,2** / 10,8% |
+| lệch 20 px | 51,8 / 15,5% | 59,9 / 17,3% | **62,0** / 18,7% |
+| đứng giữa nút thì có viền | – | 3,8% | **76,8%** |
+| chỗ không bấm được mà có viền | – | **7,6%** | 15,6% |
+
+10 trang dùng để chọn ngưỡng thì hơn rõ hơn: lệch 14 px là 58,5 → 68,2 → 73,2%.
+Trên nhịp tay thật lúc bấm nhanh, với lưới nút giả (`timing.mjs`): vào nút rồi viền hiện sau 0,10 giây, p90 0,18; lúc bấm có viền 60%, trước là 18%. Một lần nhìn tốn 1,5–1,7 ms, trước là 1,2.
+
+- `STEADY.switchMs` 90 ms, `AIMING` coi tay chậm dưới 0,7 lòng bàn tay mỗi giây là đang ngắm.
+- Đã ở trong vật thì cú bấm giữ nguyên chỗ: đặt con trỏ giữa hai chữ cái vẫn được.
+- **Cái giá**: viền hiện nhiều gấp đôi ở chữ không bấm được, và tay lệch nhiều thì nhầm thêm 1–2 điểm phần trăm. Vì vậy vẫn mặc định tắt.
+- **Còn chịu**: link nằm trong câu, chữ xám sát nhau (Hacker News), nút rộng hơn `LARGEST.button`.
+
+Đã thử rồi bỏ:
+
+- **Học từ hình xem cái gì bấm được** (màu, cỡ, khung): đoán đúng cỡ tung đồng xu, AUC 0,41–0,48. Vì vậy cũng không cần đọc hình màu.
+- **Loang màu từ chỗ con trỏ, tính xác suất theo cỡ nút, coi chiều ngang khác chiều dọc, bỏ qua vật to, với xa 32 px, nhìn rộng gấp đôi**: không hơn, hoặc nhầm nhiều hơn phần trúng thêm.
+
+Ý chọn vật gần nhất là của [Bubble Cursor](https://www.dgp.toronto.edu/papers/tgrossman_CHI2005.pdf) (CHI 2005). [Dixon và cộng sự](https://faculty.washington.edu/wobbrock/pubs/chi-12.05.pdf) (CHI 2012) cũng tìm nút từ điểm ảnh cho mọi ứng dụng, và phải nhờ người dùng chỉ lại những chỗ nhận sai.
+
+**Xem lại khi** viền bám chữ không bấm được làm rối mắt (siết `SOLID`, `TEXT` trong `objects.ts`), hoặc bấm rơi sang nút bên cạnh (tăng `CLEAR.times`). Người dùng chưa thử lại bản này.
+
+## 01/01/2027: ô Hoàn tác của vòng chọn nhanh thành Esc
+
+Người dùng yêu cầu. Hoàn tác vẫn nằm trong chế độ Soạn thảo. `CONFIG_VERSION` lên 9: ai còn vòng mặc định cũ thì được đổi theo, ai đã sửa dù một ô thì giữ nguyên.
+
+## 01/01/2027: bật chữ V là vòng chọn nhanh mở ngay
+
+Người dùng than mở vòng chọn nhanh lâu quá. Phiên 01-01 11-25-03 họ giơ chữ V ba lần mới mở được: giữ 0,4 giây rồi bỏ, 1,1 giây rồi bỏ, lần ba mới đủ 1,2 giây. Từ khi có vòng này đã có 6 lần cố ý mà hụt như vậy.
+
+Chữ V tình cờ khác chữ V cố ý ở **cách nó hiện ra** chứ không ở chỗ giữ được bao lâu. Người dùng muốn giơ chữ V thì ngón giữa đang gập bật lên. Còn lần tình cờ thì hai ngón đã giơ sẵn từ lâu, chỉ có ngón cái trôi vào.
+
+| 466 phút ghi thật, 74 chữ V | cố ý | tình cờ hoặc không rõ | tình cờ, yên lâu nhất |
+|---|---|---|---|
+| ngón giữa còn gập trong 0,5 giây trước đó | 52 | 0 | – |
+| hai ngón đã giơ sẵn | phần còn lại | 5 | 0,54 giây, một lần không rõ 0,6 |
+
+Nên `WHEEL_HOLD` nay là 0 khi vừa bật lên, 0,7 giây khi giơ sẵn. Trên 343 phút gần đây, `wheel.mjs`:
+
+| | trước | nay |
+|---|---|---|
+| từ lúc đủ hình chữ V tới lúc vòng mở, giữa | 1,31 giây | **0,13 giây** |
+| số lần mở được | 28 | 34, sáu lần thêm đều là cố ý |
+| bốn ngón mở vòng chế độ | 63 | 63 |
+| ô tự sáng trong 0,6 giây đầu | 3/28 | 4/34, vẫn phải bấm mới lấy |
+
+- Hình của vòng cũng hiện xong sau 0,31 giây, trước là 0,66: `SWEEP_MS`, `fly`, `spin`.
+- Chỉ áp dụng cho việc mở một vòng. Chữ V gán việc khác thì từ thế đang chỉ vẫn phải giữ 1 giây, vì việc ra ngay là không kịp thôi.
+- Vừa bấm xong chưa đầy nửa giây mà bật chữ V thì vẫn tính là giơ sẵn: lúc đó ngón còn đang mở ra.
+- Bản đầu xét dấu hiệu này ở mọi khung hình, nên vòng mở đúng lúc người dùng gập ngón giữa để **bỏ** chữ V (12-31 19-05-02, giây 48,8). Nay xét một lần, lúc chữ V vừa hiện ra.
+
+**Xem lại khi** vòng bật lên lúc đang dẫn con trỏ hay lúc sắp bấm chuột phải: xem ngón giữa vừa bật lên vì sao, rồi đặt `WHEEL_HOLD.sprung` chừng 200. Đo lại: `node tooling/research/cues/victory.mjs` và `wheel.mjs`.
+
+## 01/01/2027: hỏi góc khớp trong không gian để con trỏ bớt chờ
+
+Người dùng nhắc rằng tay họ cử động trong không gian ba chiều và muốn thử toán ba chiều để di chuột tốt hơn. Làm tiếp từ [index-pointing-review.md](index-pointing-review.md), ở đó có phần giải thích và các bài nghiên cứu.
+
+Đưa hay xoay cả bàn tay không làm đổi góc khớp và khoảng cách giữa hai đầu ngón đo trong không gian; chỉ ngón cử động mới đổi. Trên hình thì cả hai đều làm đổi, nên trước đây tay đang trỏ cũng bị tưởng là đang bấm hay đang duỗi.
+
+| Đổi | Trước | Nay |
+|---|---|---|
+| `REACHING`, nghi bấm phải | khe cái–giữa trên hình đổi 0,13 lòng bàn tay là con trỏ đứng hẳn | phải đổi cả trên hình lẫn trong không gian (`middleGap`), và chỉ ghìm phần của ngón, phần của bàn tay vẫn đi |
+| Nghỉ xong rồi trỏ lại | đứng trong vòng 0,2 lòng bàn tay, co dần về 0 sau 0,6 giây, và quãng đi trong lúc đó mất luôn | chỉ đứng trong lúc khớp còn mở (`EXTENDING`). Trong 0,7 giây sau một cú bấm (`AFTER_ACT_MS`) thì giữ luật cũ |
+| `POINTING`, ngón chúc 45–55° | không coi là đang chỉ | coi là đang chỉ khi góc đứng yên 0,1 giây (`STEADY`), không đang chạm và đã nhả được nửa giây |
+| Bấm mạnh, bàn tay bật ngược chiều ngón | con trỏ vọt theo bàn tay | phần của bàn tay chỉ hiện tới mức đầu ngón cũng đi về hướng đó |
+
+Mọi phiên từ 30/12 18-55, `waits.mjs` và `finger.mjs`:
+
+| | trước | nay |
+|---|---|---|
+| vừa nghỉ xong, ngón đã đi mà con trỏ chờ từ 0,1 giây | 228/668 lượt | **97/686** |
+| vừa bấm xong, cũng vậy | 105/316 | 85/314 |
+| ngón hơi chúc, tay đưa đi mà chuột không nhận | 185 lượt, 87 giây | **101 lượt, 33 giây** |
+| đang trỏ, con trỏ nợ tay, trung bình / p95, px | 22,3 / 128 | 19,5 / 106 |
+| đang trỏ mà khựng | 252 lần, 43 giây | **175 lần, 26 giây** |
+| bước nhảy sau khi khựng, p50, px | 96 | 79 |
+| bấm trái lệch chỗ ngắm, p90 / p95, px | 13 / 33 | 14 / 34 |
+| bấm xong tay về thế cũ mà trôi, p90 / p95, px | 33 / 90 | 33 / 90 |
+| con trỏ nhích trước khi bấm, p95, trái / phải, px | 91 / 43 | 96 / 50 |
+
+`score.mjs`: mọi nhãn và mọi việc lúc dùng thật giữ nguyên, 0 cú mất, 0 cú thêm. `stress.mjs`: nhầm 0, kéo nhầm 0, sót vẫn 14. `compare.mjs`: nhanh hơn 0,6–1,6% ở bốn kiểu tay, mới một kiểu có khoảng tin không chạm 0. Ở 15 khung hình mỗi giây, lượt chờ sau khi nghỉ 175/750 → 126/789.
+
+- **Cái giá**: nghỉ xong duỗi ngón ra rồi để yên thì con trỏ chạy p50 / p90 12 / 84 px, trước là 10 / 45 (29 lần trong cả bản ghi). Hàng “nghỉ xong chỉ tiếp, con trỏ tự chạy” của `finger.mjs` cũng tăng ở giữa, 45 → 76 px, nhưng nó gồm cả lúc ngón cố ý trỏ.
+- **Bốn hàng của `score.mjs` báo TỆ HƠN**: trôi sau khi nhả p95 58 → 66 px, tự đi khi tay trở lại p50 8 → 15, tụt khi vừa di vừa bấm 2 → 6, bấm lệch p95 79 → 82. Hai hàng đầu lấy lòng bàn tay làm mốc nên đi theo ngón sớm hơn là bị trừ điểm; ngón để yên sau khi bấm thì con trỏ trôi như cũ, p50 / p90 là 13 / 47 px. Đây là lý do đọc thêm `finger.mjs` và `waits.mjs`.
+- Ngón chúc 45–55° là trỏ thật chứ không phải co ngón nhấc tay về: đi ngược cả đoạn trước lẫn đoạn sau chỉ 11% số lượt, lúc trỏ thường là 18%. Nhận thêm nó cũng không bật con trỏ oan lúc tay làm việc khác: 87% nằm trong vòng 3 giây quanh một cú chạm, trỏ thường là 84%. Hai số này đo bằng script tạm.
+- Sửa luôn bộ chấm: hàng “cách chỗ tay trong lúc đi” ra NaN khi con trỏ đứng im suốt một cú, làm số giữa thành số rác (59 thay vì 78 px). Số cũ của hàng đó trong tài liệu này không dùng được.
+
+Đã thử rồi bỏ:
+
+- **Nới thẳng góc vào thế lên 55°**, không đòi góc đứng yên: bấm xong trôi p90 / p95 33 / 90 → 62 / 172 px.
+- **Thả sớm cả sau cú bấm** khi góc đứng yên 100–200 ms: ngón gần như để yên mà con trỏ vẫn trôi thêm, p90 9 → 15–20 px.
+- **Chỉ xét khe trong không gian** cho `REACHING`: 6 trong 106 cú bấm phải rơi xa thêm quá 10 px.
+- **Dẫn con trỏ bằng chiều sâu**: lúc tay yên nó rung gấp đôi hai chiều kia và chỉ báo 40–50% quãng đi thật. **Dẫn bằng tia** kéo dài từ ngón: không bớt nhiễu, và có nghiên cứu đo sai 22,5% so với 3,5%.
+- **Trung bình có trọng số nhiều điểm của ngón** thay cho đầu ngón: bớt 1–11% nhiễu; bộ trọng số ít bị cú bấm kéo nhất thì nhiễu gấp 3,3 lần.
+- **Kalman và trung bình trượt** thay One Euro: `filters.mjs`. Không bản nào vừa ít rung vừa ít trễ bằng.
+- **Đường cong độ nhạy khác**, cùng hai đầu với đường đang dùng: smoothstep nhanh hơn 1–3,5% mà trước khi bấm nhích p95 91 → 116 px; đường thẳng, sigmoid, từng đoạn được ít hơn mà cũng nhích thêm 11–21 px; mũ 2 thì yên hơn nhưng chậm hơn 0,5–1,9%.
+- **Luật nghi bấm học từ dữ liệu**, có cả số đo ba chiều: nợ bớt 2–9% trên nửa dữ liệu này nhưng không giữ được ở nửa kia. Mới có 35 cú bấm phải để học.
+
+**Xem lại khi** con trỏ nhích lúc vừa giơ ngón lên (giảm `EXTENDING.bend`), con trỏ tự đi trong lúc tay để hờ mà ngón trỏ vẫn thẳng (giảm `STEADY.degrees` hoặc tăng `STEADY.ms`), hoặc khi có bản ghi 60 khung hình mỗi giây hay tay của người khác. Đo lại: `node tooling/research/feel/waits.mjs <mốc/app/src> app/src`.
+
+Người dùng đã chạy bản này hai lần, 5 phút rưỡi (11-25-03 và 11-54-46), chưa báo lỗi gì về trỏ. Cùng hai lần đó, bản cũ và bản nay: vừa nghỉ xong mà phải chờ 13/33 → 5/20 lượt, con trỏ nợ tay trung bình 26 → 18 px. Ít quá để kết luận.
+
 ## 01/01/2027: kính lúp và tự động focus trên Windows, macOS, và focus trên X11
 
 Người dùng muốn có ở đó dù chưa ai thử bằng tay. Vì vậy cả hai mặc định tắt và ghi beta; `lens` là null khi người dùng chưa chọn (`isLensOn`).
@@ -30,7 +182,7 @@ Người dùng yêu cầu cả hai, có chỗ bật tắt. Kính lúp mặc đ�
 
 Giữ 0,5 hay 0,6 giây vẫn mất 5 cú. Chưa biết kính tự mở bao nhiêu lần ngoài ý muốn: bản ghi mới có lẫn lúc người dùng cố ý thử.
 
-**Tự động focus**, năm trang mẫu (`tooling/research/magnet/measure.mjs`):
+**Tự động focus**, năm trang mẫu, đo bằng script cũ (nay là `tooling/research/magnet/aim.mjs local`, và bản này đã được thay, xem mục ở trên):
 
 | Tay lệch so với giữa nút | Trúng, trước → sau | Nhầm nút khác, trước → sau |
 |---|---|---|
@@ -190,11 +342,11 @@ Cách lấy một ô đã đổi ba lần trong một ngày: chụm để lấy 
 
 - `WHEEL_HOLD.still` 0,25 lòng bàn tay: 0,12 như lúc đóng ứng dụng thì có lần phải chờ 2,2 giây. Trong 585 phút từ khi con trỏ theo một ngón, không chữ V tình cờ nào giữ được tới 1,2 giây.
 - `CLOSE_GRIP_MS` 1 giây, chọn bằng suy luận: đủ lâu để chạm nhầm không đóng mất cửa sổ.
-- Ô hay dùng nằm ở hướng dễ với. Tựa tay mà chỉ nhích ngón thì sang ngang và xuống cần 6–12 độ, lên cần 12–16, nên Quay lại, Enter, Sao chép, Dán ở ngang và dưới, còn Hoàn tác và Đóng ứng dụng ở trên. Không ô nào nằm thẳng bên dưới, vì đó là hướng hạ tay.
+- Ô hay dùng nằm ở hướng dễ với. Tựa tay mà chỉ nhích ngón thì sang ngang và xuống cần 6–12 độ, lên cần 12–16, nên Quay lại, Enter, Sao chép, Dán ở ngang và dưới, còn Hoàn tác (nay là Esc) và Đóng ứng dụng ở trên. Không ô nào nằm thẳng bên dưới, vì đó là hướng hạ tay.
 - Bản đầu ra tay người dùng với sáu ô không có chữ: CSP của app chặn thuộc tính `style` đặt bằng `setAttribute`, còn chỗ dựng thử thì không có CSP. Nay đặt qua `styled` trong `overlay/draw.ts`, và ca `wheel` của `ui` hỏng nếu trang báo lỗi CSP.
 - Bộ chấm vẫn hiểu chữ V là đóng ứng dụng (`closingJobs` trong `score/replay.mjs`), vì lúc ghi nó là như thế.
 
-**Xem lại khi** vòng tự bật lúc đang dẫn con trỏ: tăng `WHEEL_HOLD`. Đo lại: `node tooling/research/cues/wheel.mjs`.
+Quãng giữ 1,2 giây nay đã bỏ, xem mục “bật chữ V là vòng chọn nhanh mở ngay” ở trên.
 
 ## 01/01/2027: đổi được việc và thế tay của ba thao tác
 
