@@ -2,6 +2,35 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 01/01/2027: kính lúp và tự động focus
+
+Người dùng yêu cầu cả hai, có chỗ bật tắt. Kính lúp mặc định bật, tự động focus mặc định tắt.
+
+**Cử chỉ mở kính lúp** đổi ba lần trong ngày, đo trên 73 cú chuột phải thật, 76 phút thấy tay:
+
+| Cách mở | Chuột phải bị mất | Vì sao bỏ |
+|---|---|---|
+| chụm ba đầu ngón 0,3 giây | 0 | tự mở 1,8 lần mỗi giờ; người dùng muốn dùng ngón giữa |
+| giữ ngón giữa 0,3 giây | 11 | người dùng báo "chuột phải hay bị hiểu lầm là zoom" |
+| **giữ ngón giữa quá `TAP_MS` (0,8 giây)** | **0** | đang dùng. Giữ lâu cỡ đó trước nay vốn không ra việc gì, và 24/27 lần mở của mốc 0,3 giây vẫn còn |
+
+Giữ 0,5 hay 0,6 giây vẫn mất 5 cú. Chưa biết kính tự mở bao nhiêu lần ngoài ý muốn: bản ghi mới có lẫn lúc người dùng cố ý thử.
+
+**Tự động focus**, năm trang mẫu (`tooling/research/magnet/measure.mjs`):
+
+| Tay lệch so với giữa nút | Trúng, trước → sau | Nhầm nút khác, trước → sau |
+|---|---|---|
+| 8 px | 69,5 → 85,8% | 3,7 → 3,7% |
+| 14 px | 43,1 → 59,4% | 11,6 → 13,9% |
+| 20 px | 28,8 → 42,7% | 18,6 → 24,4% |
+
+Nhầm tăng khi tay lệch nhiều, nên mặc định tắt. Người dùng thấy viền "rung lắc": viền đổi theo từng khung hình, tự ăn mép vật, và luồng hình chết mỗi 5 giây.
+Sau `stepAim`, ngón run 3 px thì viền đổi 0,24 lần mỗi giây, trước là 4,09.
+
+Đã bỏ: AT-SPI (Chrome và IDE chỉ cho thấy một phần tử, Wayland giấu vị trí cửa sổ, và nó làm sập GNOME Shell); kiểu ống kính của GNOME (to bằng nửa desktop).
+
+**Xem lại khi** người dùng thấy 0,8 giây là lâu, hoặc có bản ghi dùng thật vài giờ để đếm số lần kính tự mở.
+
 ## 01/01/2027: con trỏ ngắm chắc hơn, bớt khựng
 
 Codex đo và đề xuất ba bước ([index-pointing.md](index-pointing.md)). Cả ba lỗi họ thấy đều có thật, đo lại ra cùng số. Đã lấy bước 1 và 3, đổi đường cong của bước 2, và thêm một luật cho thứ bản của họ còn để lại nhiều nhất là khựng.

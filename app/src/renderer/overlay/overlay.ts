@@ -83,6 +83,7 @@ window.overlay.onView((view) => {
   if (view.type === 'hud') renderHud(root, view);
   else if (view.type === 'side') { root.classList.toggle('left', view.isLeft); root.classList.toggle('above', view.isAbove); }
   else if (view.type === 'wheel') renderWheel(root, view);
+  else if (view.type === 'focus') root.className = `focus ${view.isOn ? '' : 'gone'}`;
   else renderCalibration(view);
 });
 window.addEventListener('keydown', (event) => { if (event.key === 'Escape') window.overlay.cancel(); });

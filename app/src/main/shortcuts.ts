@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { app, globalShortcut } from 'electron';
 import { SHORTCUTS, type ShortcutName } from '../shared/config';
 import type { PlatformInfo, ShortcutStatus } from '../shared/ipc';
+import { isGnome } from './platform';
 
 export const FLAGS: Record<ShortcutName, string> = { toggle: '--toggle', stop: '--stop' };
 const NAMES = Object.keys(FLAGS) as ShortcutName[];
@@ -34,8 +35,6 @@ export class Shortcuts {
   status: Record<ShortcutName, ShortcutStatus> = { toggle: 'unsupported', stop: 'unsupported' };
   constructor(private readonly platform: PlatformInfo, private readonly onPress: (name: ShortcutName) => void, private readonly log: (message: string) => void) {}
 
-  private get isGnome(): boolean { return /gnome|unity/i.test(this.platform.desktop ?? ''); }
-
   async register(): Promise<void> {
     if (this.platform.session !== 'wayland') {
       const entries = NAMES.map((name) => {
@@ -46,11 +45,12 @@ export class Shortcuts {
       this.status = Object.fromEntries(entries) as Record<ShortcutName, ShortcutStatus>;
       return;
     }
-    const paths = this.isGnome ? parsePaths(await gsettings('get', LIST, 'custom-keybindings').catch(() => '')) : [];
+    const hasGnome = isGnome(this.platform.os, this.platform.desktop);
+    const paths = hasGnome ? parsePaths(await gsettings('get', LIST, 'custom-keybindings').catch(() => '')) : [];
     const isInstalled = NAMES.every((name) => paths.includes(pathOf(name)));
     // App chuyển chỗ thì lệnh đã ghi vào GNOME phải đổi theo.
     if (isInstalled) await this.write();
-    const status: ShortcutStatus = isInstalled ? 'registered' : this.isGnome ? 'needsSetup' : 'unsupported';
+    const status: ShortcutStatus = isInstalled ? 'registered' : hasGnome ? 'needsSetup' : 'unsupported';
     this.status = { toggle: status, stop: status };
   }
 

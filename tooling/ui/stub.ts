@@ -19,7 +19,7 @@ let state: Omit<AppState, 'config'> = {
   camera: { status: 'off', label: null, width: 0, height: 0, fps: 0, devices: [{ id: '1', label: 'Integrated Camera' }], detail: null },
   input: { backend: 'x11', status: 'idle', reason: null, missingDisplays: [] },
   displays: [display('laptop', 'eDP-1', 0, 1080, 1920, 1200)],
-  shortcuts: { toggle: 'registered', stop: 'registered' }, platform: { os: 'linux', session: 'x11', desktop: 'GNOME', release: '6.5', version: '0.1.0' },
+  shortcuts: { toggle: 'registered', stop: 'registered' }, platform: { os: 'linux', session: 'x11', desktop: 'GNOME', release: '6.5', version: '0.1.0', hasLens: true, hasSight: true },
 };
 /** Mọi lời gọi từ giao diện, để bài thử biết nút nào gọi gì và main có từ chối cấu hình nào không. */
 const calls: unknown[][] = [];

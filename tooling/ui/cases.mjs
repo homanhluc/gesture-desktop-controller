@@ -98,8 +98,8 @@ const STATES = {
   calibrating: [running('calibrating', 'active'), { phase: 'paused' }],
   waiting: [failed('off', 'permissionRequired', 'off', 'portal.waiting', 'needsConsent')],
   refused: [failed('off', 'permissionRequired', 'off', 'portal.denied', 'needsConsent')],
-  denied: [{ ...failed('on', 'permissionRequired', 'denied'), platform: { os: 'win32', release: '10.0.26100', session: null, desktop: null, version: '1.1.1' } }],
-  deniedOff: [{ ...failed('off', 'permissionRequired', 'denied'), platform: { os: 'darwin', release: '15.0', session: null, desktop: null, version: '1.1.1' } }],
+  denied: [{ ...failed('on', 'permissionRequired', 'denied'), platform: { os: 'win32', release: '10.0.26100', session: null, desktop: null, version: '1.1.1', hasLens: false, hasSight: false } }],
+  deniedOff: [{ ...failed('off', 'permissionRequired', 'denied'), platform: { os: 'darwin', release: '15.0', session: null, desktop: null, version: '1.1.1', hasLens: false, hasSight: false } }],
   lost: [failed('on', 'cameraDisconnected', 'lost')],
   busy: [failed('on', 'cameraDisconnected', 'busy')],
   missing: [failed('on', 'cameraDisconnected', 'missing')],
@@ -385,6 +385,8 @@ export const CASES = [
       const asked = async () => JSON.stringify((await stub('calls')).filter(([method]) => method === 'recordSign').map(([, ...args]) => args));
       check('chuột trái, di chuyển, cuộn và nghỉ không đổi được', (await ui.locator('.guide button').count()) === 4);
 
+      const wheelSigns = () => ui.locator('.guide .victory .sign').count();
+      check('chữ V mở vòng chọn nhanh thì hình có vòng sáu chấm', (await wheelSigns()) === 1);
       await ui.locator('.guide .victory').click({ position: { x: 30, y: 20 } });
       await pause(ui);
       check('bấm chỗ nào trên dòng cũng mở được: vòng chọn nhanh thì ra sáu ô để sửa, từ đó sang được trang đổi', (await ui.locator('.ring button').count()) === 6);
@@ -395,6 +397,8 @@ export const CASES = [
       await press('Chọn ứng dụng');
       await pause(ui);
       check('đổi việc là lưu ngay, về lại danh sách với tên mới, hai thao tác kia giữ nguyên', JSON.stringify(saved().gestures) === '{"middle":{"action":{"preset":"rightClick"},"takes":null},"burst":{"action":{"preset":"chooseApp"},"takes":null},"victory":{"action":{"preset":"chooseApp"},"takes":null},"four":{"action":{"preset":"modeWheel"},"takes":null}}' && (await names()) === 'Di chuyển,Chuột trái,Chuột phải,Cuộn trang,Chọn ứng dụng,Chọn ứng dụng,Đổi chế độ,Nghỉ', [saved().gestures, await names()]);
+
+      check('chữ V đổi sang việc khác thì hình thôi có vòng', (await wheelSigns()) === 0);
 
       await press('Đổi Chuột phải');
       await press(/^Đổi việc/);

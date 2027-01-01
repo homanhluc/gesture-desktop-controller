@@ -79,7 +79,7 @@ kbd { font: inherit; font-size: var(--text); font-weight: 400; }
 .hand .idle { stroke: color-mix(in srgb, var(--ink) 34%, var(--around)); }
 .hand .sign { stroke-width: 3.4; }
 .hand .sign.for-scroll { stroke-width: 3; }
-.hand .sign.for-hold { stroke-width: 2.6; }
+.hand .sign.for-victory { fill: var(--ink); stroke: none; }
 .hand .palm { fill: var(--ink); stroke: none; }
 .hand circle { fill: var(--around); stroke: none; }
 .hand .tip { fill: var(--seal); stroke: var(--around); stroke-width: 1.2; }
@@ -119,17 +119,14 @@ kbd { font: inherit; font-size: var(--text); font-weight: 400; }
 .guide .rest.lit { animation: settle 0.3s step-end; }
 @keyframes settle { from { background: none; color: var(--ink); --around: var(--paper); } }
 
-.settings { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; padding-top: 4px; }
+.settings { flex: 1; min-height: 0; display: grid; align-content: start; gap: 2px; padding-top: 2px; }
 .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 16px; min-height: 48px; }
-.row > p, .slider { grid-column: 1 / -1; }
-.row > p { color: var(--ink-soft); line-height: 1.25; }
-/* Camera xin một đằng có khi chạy một nẻo, nên ghi số thật ngay dưới nhãn. */
+/* Ghi chú chỉ một dòng, để đủ mười hàng vẫn vừa cửa sổ nhỏ nhất. Camera xin một đằng có khi chạy một nẻo, nên ghi số thật ngay dưới nhãn. */
 .row small { display: block; font-size: 17px; line-height: 1.1; font-weight: 400; color: var(--ink-soft); }
-.row output { font-weight: 700; font-size: var(--lead); font-variant-numeric: tabular-nums; }
 .settings button, .notice button, .signs button, select { background: var(--paper); border-color: var(--line); }
 :is(.settings, .notice, .signs) button:hover:not(:disabled), select:hover { border-color: var(--ink); background: var(--sheet); }
-.slider { display: flex; align-items: center; gap: 12px; }
-.slider button { flex: none; width: 56px; padding: 0; font-size: 32px; }
+.slider { display: flex; align-items: center; gap: 8px; width: 200px; }
+.slider button { flex: none; width: 48px; padding: 0; font-size: 32px; }
 input[type=range] { appearance: none; flex: 1; min-width: 0; height: var(--tap); margin: 0; background: none; cursor: pointer; border-radius: var(--radius); }
 input[type=range]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(var(--ink) 0 0) 0 / calc(8px + (100% - 16px) * var(--fill)) no-repeat var(--rule); }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 32px; margin-top: -14px; border-radius: 3px; background: var(--ink); }
@@ -211,9 +208,9 @@ option:checked { background: var(--ink); color: var(--paper); }
 @media (min-height: 680px) {
   .guide li { grid-template-columns: 74px 1fr; }
   .guide .hand { width: 74px; }
-  .settings { gap: 14px; padding-top: 12px; }
-  .row { min-height: 56px; }
-  select { width: 220px; }
+  .settings { gap: 8px; padding-top: 8px; }
+  .row { min-height: 54px; }
+  select, .slider { width: 220px; }
   .signs { gap: 16px; padding-top: 16px; }
   .signs li { min-height: 72px; }
 }

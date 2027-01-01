@@ -26,9 +26,9 @@
 |:-:|---|---|
 | <img src="docs/hand-move.svg" width="84" alt="Index finger pointing straight"> | Point your index finger straight, then move the finger or wrist | The pointer follows |
 | <img src="docs/hand-index.svg" width="84" alt="Thumb touching index finger"> | Thumb touches index finger | Left click. Twice for a double click, hold and move to drag |
-| <img src="docs/hand-middle.svg" width="84" alt="Thumb touching middle finger"> | Thumb touches middle finger, then lets go | Right click |
+| <img src="docs/hand-middle.svg" width="84" alt="Thumb touching middle finger"> | Thumb touches middle finger, then lets go | Right click. Keep holding for almost a second to zoom in (Linux with GNOME) |
 | <img src="docs/hand-scroll.svg" width="84" alt="A fist with the thumb out, with curved arrows around the thumb"> | Make a fist with only your thumb out, pause for a beat, then rock your wrist | Scroll. Thumb up scrolls down, thumb down scrolls up. Rock slowly and the page follows; flick and it glides on. Bringing your thumb back does not move the page. To change direction, pause for half a second |
-| <img src="docs/hand-victory.svg" width="84" alt="V sign with index and middle finger, with a clock"> | Make a V sign: index and middle finger straight and wide apart, thumb tucked in, hold still for just over a second | Opens the **quick wheel** around the pointer. Point at an item and tap as for a left click to pick it, or lower your hand to cancel |
+| <img src="docs/hand-victory.svg" width="84" alt="V sign with index and middle finger, with a ring of six dots"> | Make a V sign: index and middle finger straight and wide apart, thumb tucked in, hold still for just over a second | Opens the **quick wheel** around the pointer. Point at an item and tap as for a left click to pick it, or lower your hand to cancel |
 | <img src="docs/hand-four.svg" width="84" alt="Four straight fingers, thumb folded in"> | Hold up four straight fingers, thumb folded into the palm | Opens the **mode wheel** at once |
 | <img src="docs/hand-burst.svg" width="84" alt="Thumb, index and middle fingers spread, the other two curled"> | From a resting fist, flick out your thumb, index and middle fingers and keep the other two curled | Choose an app, same as the Win key (Mission Control on macOS) |
 | <img src="docs/hand-rest.svg" width="84" alt="Loosely closed hand"> | Curl your index finger, make a fist or lower your hand | Nothing. The pointer stays put |
@@ -40,6 +40,10 @@
 **The quick wheel** holds six everyday actions, one per direction: back, copy, paste, Enter, undo and close the app. Closing the app also needs you to hold the tap for a second. To put something else in the wheel, open the **How to use** page, press **Change** next to Quick wheel, then press the item you want to replace.
 
 **The mode wheel** holds six modes: window, slides, media, reading, editing and browser. Pick one and its six actions appear straight away; pick an action and you are back to normal. On volume or zoom, keep holding to repeat. These items can be changed with **Change** too.
+
+**The magnifier** makes small buttons easy to hit. Hold your thumb on your middle finger until the whole screen zooms in to 2.5 times its size; the pointer slows down to match. Tap to click and it zooms back out. Holding again, making a fist or lowering your hand also closes it. It uses the magnifier built into GNOME and puts your own magnifier settings back afterwards. Linux with GNOME only, on by default.
+
+**Auto focus (experimental)** draws a red outline around the button or text nearest your pointer when you slow down, and a quick tap lands on it. Holding and dragging still start exactly where the pointer is. In our test on five sample pages, aiming about 8 px off, clicks that hit went from 70% to 86%. When buttons sit close together and your aim is further off it can also pick the wrong one a little more often, so it is off until you turn it on in **Settings**. It looks at the screen you already share with the app, only in memory and only on your computer. GNOME on Wayland only; if you do not see it in Settings, run `sudo apt install gstreamer1.0-tools gstreamer1.0-pipewire` and restart the app.
 
 **Change a built-in gesture.** Right click, Choose an app, Quick wheel and the mode wheel all have a **Change** button. Give that hand shape another job, or keep the job and show a new hand shape three times. One button always puts it back.
 
@@ -113,7 +117,7 @@ It pulls the new code, then installs and builds it. If you changed a file that t
 - **Light your hand from the front.** In a dark room most webcams slow down and the pointer gets choppy. Avoid a bright window behind you.
 - **Keep your palm facing the camera** and out of the way of your face.
 - **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds. Keep your arm resting and move only your finger and wrist: from then on that much movement covers the whole screen. If you prop your elbow, lean your forearm back for up and forward for down: the app learns that instead.
-- **Hand far away or pointer shaky?** Settings → Camera picture → Sharp asks for a 1920×1080 image. Smooth asks for 60 frames per second, which helps only if your webcam can do it.
+- **Hand far away or pointer shaky?** Settings → Picture → Sharp asks for a 1920×1080 image. Smooth asks for 60 frames per second, which helps only if your webcam can do it.
 - **Watch the mark next to the pointer.** It is one small red drop while you move, and grows into a large stamp with a picture of what is happening, easy to read from across the room. You can hide it in Settings.
 
 ## What it costs your computer
@@ -135,6 +139,7 @@ Measured on a 12-thread Intel Core laptop with Iris Xe graphics, Ubuntu 24.04, c
 ## Privacy
 
 - Camera images are processed in memory. They are never saved and never sent anywhere.
+- The app looks at your screen only while auto focus is on and you are controlling. Those pictures stay in memory too, each one replacing the last.
 - The installed app keeps only its settings and a small text log, with no images and no hand coordinates.
 - `node installs/run.mjs --record`, or its shortcut `./installs/run.sh`, is the only way to record hand coordinates. The files stay in `tooling/recordings/`, which git ignores. Delete them whenever you like.
 

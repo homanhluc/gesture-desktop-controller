@@ -1,6 +1,6 @@
 import { shapeOf } from '../src/engines/gesture';
 import type { Display } from '../src/engines/pointer';
-import { initialSession, stepSession, USUAL_JOBS, type BoundSign, type Command, type SessionState, type SessionView } from '../src/engines/session';
+import { initialSession, stepSession, USUAL_JOBS, type BoundSign, type Command, type SessionContext, type SessionState, type SessionView } from '../src/engines/session';
 import { bind, type Bound } from '../src/main/signs';
 import { defaultConfig } from '../src/shared/config';
 import type { Rect } from '../src/shared/geometry';
@@ -20,12 +20,14 @@ export class Desk {
   rings: Bound['rings'] = bind(defaultConfig(), 'linux').rings;
   /** Khung hình nào bị hụt: camera hay máy bận nên không tới được engine. */
   isLost: () => boolean = () => false;
+  hasLens = false;
+  targetAt: SessionContext['targetAt'] = undefined;
   private readonly player = new Player();
   constructor(public signs: readonly BoundSign[] = [ILY], public isPaused = false, public jobs: Bound['jobs'] = USUAL_JOBS) {
     this.player.feed = (hands) => {
       this.player.t += 33;
       if (this.isLost()) return;
-      const { state, commands, view } = stepSession(this.state, hands, this.player.t, { config: { hand: 'right', speed: 1, displayId: null, range: null }, displays: this.displays, aspect: ASPECT, isPaused: this.isPaused, signs: this.signs, jobs: this.jobs, rings: this.rings, head: this.head });
+      const { state, commands, view } = stepSession(this.state, hands, this.player.t, { config: { hand: 'right', speed: 1, displayId: null, range: null }, displays: this.displays, aspect: ASPECT, isPaused: this.isPaused, signs: this.signs, jobs: this.jobs, rings: this.rings, head: this.head, hasLens: this.hasLens, targetAt: this.targetAt });
       this.state = state;
       this.commands.push(...commands);
       this.views.push(view);

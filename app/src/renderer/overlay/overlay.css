@@ -3,6 +3,10 @@
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 body { user-select: none; cursor: default; color: var(--on-night); }
 
+/* Viền quanh vật mà cú bấm sẽ rơi vào. Nét son có mép trắng nên nền nào cũng thấy; bên trong để trống cho còn đọc được vật đó. */
+.focus { box-sizing: border-box; border: 2px solid var(--seal); border-radius: 4px; outline: 1px solid #fff; outline-offset: -3px; }
+.focus.gone { visibility: hidden; }
+
 /* Vạch chờ đầy dần, dùng chung cho dấu cạnh con trỏ và vòng chọn nhanh. */
 @keyframes hold { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 

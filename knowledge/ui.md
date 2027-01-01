@@ -18,7 +18,7 @@ Màu, cỡ chữ, bo góc dùng chung ở `ui/tokens.css`. Lời văn ở `app/s
 
 Người dùng bấm bằng con trỏ điều khiển bằng tay, có khi đang nằm và nhìn từ cách cả mét.
 
-- **Tay không cuộn trang được**, nên mọi thứ phải vừa một màn ở cả cỡ nhỏ nhất. Thiếu chỗ thì hình co lại, chữ và nút thì không. Vì vậy Cài đặt nằm ở trang riêng cạnh Cách dùng.
+- **Tay không cuộn trang được**, nên mọi thứ phải vừa một màn ở cả cỡ nhỏ nhất. Thiếu chỗ thì hình co lại, chữ và nút thì không. Vì vậy Cài đặt nằm ở trang riêng cạnh Cách dùng, và mỗi hàng ở đó chỉ một dòng ghi chú ngắn: đủ mười hàng là vừa khít cửa sổ 900×620, thêm hàng nữa thì phải bớt chỗ khác.
 - Chỗ bấm cao và rộng từ 44 px, chữ nhỏ nhất 17 px.
 - Không việc nào bắt phải kéo chính xác hay gõ phím. Thanh kéo có nút trừ và cộng.
 - Đổi là lưu và dùng được ngay, không có nút Lưu.
@@ -55,6 +55,7 @@ Mọi chuyển động chỉ là hình: ô chọn được ngay từ khung hình
 Đóng ứng dụng bằng thế tay nào cũng phải giữ, nên trong lúc chờ có vạch trên hình camera. Lúc cuộn thì dấu có mũi tên theo chiều trang chạy.
 Hình cuộn (`ThumbOut` trong `Hand.tsx`) vẽ theo ảnh tay thật của người dùng: bốn ngón gập, ngón cái dày ở gốc, thuôn dần và chỉ chéo ra ngoài, hai mũi tên cong quanh đầu ngón.
 Người dùng đã chê hai bản: ngón dựng đứng với mũi tên thẳng, và ngón cái là một nét đều như cái que.
+Chữ V đi kèm vòng sáu chấm, chính hình của việc `quickWheel`, và chỉ khi nó còn mở vòng đó. Trước là đồng hồ, từ hồi chữ V là giữ để đóng ứng dụng; người dùng thấy nó không còn hợp.
 
 ## Cử chỉ riêng và ra đề
 

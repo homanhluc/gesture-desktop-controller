@@ -62,6 +62,12 @@ Hạ cả ngón để trỏ xuống khác cong ngón để bấm ở khớp gi�
 | phải với tay, mỏi cổ tay | hiệu chỉnh lại, chỉ dùng ngón và cổ tay: tầm đo bằng cả cánh tay thì lúc dùng cũng phải đưa cả cánh tay. Rồi mới tới `range.ts`, `PRECISION`, `EASE` trong `calibration.ts` |
 | sau khi nghỉ con trỏ chạy nhanh hay chậm bất thường | `CATCH_UP`, `LANDING` trong `cursor.ts` |
 
+## Tự động focus
+
+`magnet.ts`, mặc định tắt. `findTarget` tìm vật đứng riêng gần con trỏ nhất trong hình màn hình; hai vật xa gần ngang nhau thì không đoán. `stepAim` giữ viền đứng vững: thấy vật khác đủ lâu mới dời.
+`stepFocus` trong `session.ts` chỉ tìm lúc tay đi chậm. Chỉ cú chạm nhanh rơi vào vật (`landOn`), giữ và kéo thì nhấn đúng chỗ con trỏ.
+Đo: `node tooling/research/magnet/measure.mjs` (trúng, nhầm, viền đổi mấy lần mỗi giây khi ngón run).
+
 ## Đo
 
 - `node tooling/research/feel/finger.mjs [app/src cần chấm ...]`: trên bản ghi thật, tay tựa yên mà chỉ ngón hay cổ tay cử động thì con trỏ có theo không, có khựng không, và cái giá: nhích trước khi bấm, lệch, trôi, lắc. **Đổi điểm dẫn thì xem cái này trước.**

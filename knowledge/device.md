@@ -53,3 +53,10 @@ Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để 
 - **Thông số webcam nằm trong chính camera**, app khác cũng chịu, và nó còn nguyên sau khi app bị giết. App ghi camera đã đổi vào một file để lần mở
   sau vẫn trả lại được (`restoreFrameRate`).
 - **Ubuntu không báo khoá màn hình cho Electron**: khoá máy thì app không tự tắt camera, máy ngủ thì có. Chưa xử lý, hướng làm ở cuối `action.md`.
+- **Đừng chạy AT-SPI (cây trợ năng) trên desktop thật.** 01/01/2027: một lệnh Python chỉ liệt kê ứng dụng và cửa sổ qua `Atspi.get_desktop(0)` làm GNOME Shell 46 segfault trong `libatk-bridge` sau 2 giây, cả phiên đăng nhập của người dùng sập theo.
+  Cần thử thì chạy trong `tooling/rigs`. Chrome và IDE trên máy đó cũng chỉ trả về đúng một phần tử, không có nút nào để dò.
+- **GNOME khởi động lại là đổi mã vào màn hình**, còn terminal mở từ trước vẫn giữ mã cũ: app chết ngay với "Invalid MIT-MAGIC-COOKIE-1". `installs/display.mjs` lấy mã của phiên đang chạy từ systemd.
+- **Kính lúp (`lens.ts`) là kính lúp có sẵn của GNOME, bật bằng gsettings.** Một tiến trình `sh` tách riêng nhớ cài đặt cũ và trả lại khi app đóng stdin, nên app bị giết vẫn trả. Mất điện đúng lúc kính mở thì chưa trả được.
+  Theo bàn phím và con trỏ chữ phải để `none`, vì hai thứ đó dùng AT-SPI.
+- **`videorate` của GStreamer abort với luồng hình của GNOME** (assertion: hình không ghi dài bao lâu), thêm `do-timestamp` cũng vậy. `sight.ts` xin nhịp thẳng GNOME bằng `max-framerate`: 9,8 hình/giây, trễ chừng 70 ms, 4,5% một nhân khi màn hình đổi liên tục.
+- **Hình màn hình có cả viền và dấu của chính app.** `marks` trong `windows.ts` là phần phải bỏ qua. Nó phủ tới sát mép vật thì vật bị thấy nhỏ đi 1 px mỗi vòng, viền co lại rồi nhảy.

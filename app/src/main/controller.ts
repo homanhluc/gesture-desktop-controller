@@ -1,7 +1,7 @@
-import type { InputController } from '../engines/device';
+import type { InputController, Lens } from '../engines/device';
 import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../engines/gesture';
-import { calibrationStep, initialCursor, initialLean, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
-import { closeWheel, initialSession, stepSession, type Command, type SessionResult, type SessionState } from '../engines/session';
+import { NO_AIM, calibrationStep, initialCursor, initialLean, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
+import { closeWheel, initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../engines/session';
 import type { Action } from '../shared/actions';
 import { MAX_SIGNS, type Config, type Range } from '../shared/config';
 import type { Point, Rect } from '../shared/geometry';
@@ -9,6 +9,7 @@ import { isSwappable } from '../shared/gestures';
 import type { AppStatus, CalibrationView, CameraState, ControlMode, EngineCommand, EngineFrame, EngineMessage, Live } from '../shared/ipc';
 import type { Cue, Lesson } from '../shared/lesson';
 import { cueAt, makeRound, type CueCall } from './drill';
+import type { Focus } from './focus';
 import { MetricsWindow } from './metrics';
 import type { Bound } from './signs';
 
@@ -38,6 +39,10 @@ export interface ControllerDeps {
   /** Vị trí con trỏ lúc bắt đầu, khi nền tảng không cho đọc liên tục. */
   pointer: () => Point | null;
   now: () => number;
+  /** Kính lúp của máy, null là máy này không có. */
+  lens: Pick<Lens, 'show'> | null;
+  /** Nút hay chữ ở gần một điểm, null là máy này không cho nhìn màn hình. */
+  focus: Pick<Focus, 'targetAt' | 'stop'> | null;
   out: Outputs;
 }
 
@@ -198,7 +203,7 @@ export class Controller {
   configChanged(before: Config, after: Config): void {
     const isChanged = (...keys: (keyof Config)[]) => keys.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
     // Việc đang làm dở là của cài đặt cũ. Đổi màn thì phiên tự lo.
-    if (isChanged('hand', 'range', 'gestures', 'signs', 'wheel', 'modes')) this.release();
+    if (isChanged('hand', 'range', 'gestures', 'signs', 'wheel', 'modes', 'lens', 'autoFocus')) this.release();
     // Đổi tay thì quên hẳn bàn tay đang bám, không thì tay cũ còn điều khiển tới khi nó rời khung hình.
     if (isChanged('hand')) this.session = { ...initialSession(), cursor: initialCursor(this.session.cursor.position) };
     // Tầm tay đổi thì chỗ đặt tay cũ không còn đúng, con trỏ bắt đầu lại từ chỗ nghỉ.
@@ -229,7 +234,9 @@ export class Controller {
   /** Nhả mọi nút, đóng vòng đang mở và quên thao tác đang dở. Trạng thái cử chỉ giữ nguyên, nên ngón còn chạm phải mở ra rồi chạm lại mới nhấn tiếp. */
   private release(): void {
     this.deps.input.releaseAll();
-    this.session = { ...closeWheel(this.session), interaction: initialSession().interaction, trail: [], lastPress: null };
+    this.session = { ...closeWheel(this.session), interaction: initialSession().interaction, trail: [], lastPress: null, isMagnified: false, focus: NO_AIM };
+    this.deps.lens?.show(false);
+    this.deps.focus?.stop();
   }
 
   private elapsed(): number { return this.last ? this.last.t + (this.deps.now() - this.last.at) : 0; }
@@ -265,17 +272,25 @@ export class Controller {
 
   private step(hands: readonly HandSample[], t: number, aspect: number, head?: Rect | null): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
     const { now } = this.deps;
-    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', ...this.deps.bound(), head, now });
+    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', ...this.deps.bound(), head, now, ...this.aids() });
     const statusBefore = this.status;
     this.session = result.state;
     this.view = result.view;
     const sentAt = now();
     if (this.modeNow === 'on') this.deps.input.execute(result.commands);
+    this.deps.lens?.show(result.state.isMagnified);
     const deviceMs = now() - sentAt;
     if (this.modeNow === 'calibrating') this.stepCalibration(t);
     if (this.task?.type === 'sample') this.stepSample(this.task, hands, t);
     if (statusBefore !== this.status) this.deps.out.stateChanged();
     return { commands: result.commands, times: result.times, deviceMs };
+  }
+
+  /** Hai thứ giúp bấm trúng đích nhỏ, nếu máy làm được và người dùng đang bật. */
+  private aids(): Pick<SessionContext, 'hasLens' | 'targetAt'> {
+    const { lens, focus } = this.deps;
+    const config = this.deps.config();
+    return { hasLens: config.lens && lens !== null, ...(config.autoFocus && focus && { targetAt: (at: Point) => focus.targetAt(at) }) };
   }
 
   /** Không có tay thì người dùng có thể đang dùng chuột thật: nhớ chỗ con trỏ đang đứng, để lúc tay trở lại còn biết mà gửi lệnh di. */
@@ -372,7 +387,7 @@ export class Controller {
     const live: Live = {
       phase: view?.phase ?? 'idle', touch: view?.touch ?? null, act: view?.act ?? null, sign: view?.sign ?? null, isAway: view?.isAway ?? false, scroll: view?.scroll ?? 0,
       hand: frame?.hands.find((h) => h.side === view?.side)?.landmarks ?? null, control: view?.control ?? null, zone: view?.zone ?? null, cursor: this.session.wheel?.from ?? this.session.cursor.position,
-      wheel: view?.wheel ?? null, picked: view?.picked ?? null,
+      wheel: view?.wheel ?? null, picked: view?.picked ?? null, isMagnified: this.session.isMagnified, focus: this.session.focus.shown,
       brightness: frame?.brightness ?? null, metrics: this.deps.metrics.current,
     };
     this.deps.out.live(live);

@@ -6,7 +6,8 @@ Máy trạng thái là `Contact.stage` trong `interaction.ts`: chờ, đè, kéo
 ## Bấm
 
 Chạm nhanh thì bấm lúc ngón **mở ra**, vì tới lúc đó mới chắc là một ngón hay cả ba, và nắm tay nghỉ giữa chừng thì không gửi gì. Giữ quá `HOLD_MS` là đè, để kéo.
-Ngón giữa giữ quá `TAP_MS` thì coi là nghỉ tay, không bấm.
+Ngón giữa nhấc trước `TAP_MS` là chuột phải, giữ quá mốc đó thì mở hay đóng kính lúp (`lens`); máy không có kính lúp thì coi là nghỉ tay. Hai việc phải chung một mốc: mốc kính lúp sớm hơn là ăn mất chuột phải.
+Kính lúp tự đóng sau cú bấm, kéo xong, việc khác, nắm tay, hạ tay, tạm dừng (`stepLens` trong `session.ts`). Vòng đang mở thì không có kính lúp, vì ngón giữa lúc đó cũng lấy được ô.
 
 Đang đè mà tâm bàn tay **hoặc** chỗ hai ngón chụm (`grip`) đi quá `DRAG_PALMS` thì thành kéo: tay tựa yên mà chỉ xoay cổ tay thì tâm bàn tay không đi. Khe ngón đang rộng ra (`LETTING_GO_PALMS`) là đang nhả, không tính là kéo, không thì mất double click.
 

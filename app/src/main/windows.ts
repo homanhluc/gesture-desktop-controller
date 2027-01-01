@@ -9,6 +9,10 @@ import { ORIGIN } from './assets';
 const HUD = { width: 460, height: 116, edge: 30, gap: 20, screen: 1080, largest: 1.7 };
 /** Cạnh của vòng chọn nhanh theo cạnh ngắn của màn hình. Con trỏ nằm dưới tâm vòng chừng `below`, để nó không che tên việc ở giữa. */
 const WHEEL = { share: 0.58, smallest: 440, largest: 860, below: 0.075 };
+/** Viền focus nằm ngoài vật, mép ngoài cách vật `pad`, nét son và mép trắng dày `line`. Khe còn lại phải đủ rộng để lúc bỏ qua viền không bỏ luôn mép của vật, không thì vật bị thấy nhỏ dần. Giọt nhỏ cạnh con trỏ kể cả viền trắng là `drop`, theo đơn vị của dấu. */
+const FOCUS = { pad: 6, line: 3, drop: 26 };
+/** Hình màn hình tới trễ, nên thứ app vừa vẽ còn nằm trong hình thêm chừng này. */
+const SEEN_MS = 400;
 /** Vòng đã đóng thì cửa sổ còn mở chừng này để diễn nốt. */
 const WHEEL_LEAVE_MS = 480;
 /** Dấu đi theo con trỏ mỗi chừng này mili giây, bằng một nhịp màn hình 60 Hz. */
@@ -97,13 +101,26 @@ export class UiWindow {
 }
 
 /** Dấu nằm dưới bên phải con trỏ; sát mép màn thì lật sang bên kia để không bị cắt. */
-export function besidePointer({ x, y }: Point, screenArea: Rect): Rect & { isLeft: boolean; isAbove: boolean } {
+export function besidePointer({ x, y }: Point, screenArea: Rect): Rect & { isLeft: boolean; isAbove: boolean; scale: number } {
   const scale = Math.min(HUD.largest, Math.max(1, Math.min(screenArea.width, screenArea.height) / HUD.screen));
   const [width, height, edge] = [HUD.width, HUD.height, HUD.edge].map((length) => Math.round(length * scale)) as [number, number, number];
   // Lề quanh dấu trống trơn, nên được phép đè lên con trỏ và ra ngoài màn.
   const isLeft = x + HUD.gap + width - edge * 2 > screenArea.x + screenArea.width;
   const isAbove = y + HUD.gap + height - edge * 2 > screenArea.y + screenArea.height;
-  return { x: Math.round(isLeft ? x - HUD.gap - width + edge : x + HUD.gap - edge), y: Math.round(isAbove ? y - HUD.gap - height + edge : y + HUD.gap - edge), width, height, isLeft, isAbove };
+  return { x: Math.round(isLeft ? x - HUD.gap - width + edge : x + HUD.gap - edge), y: Math.round(isAbove ? y - HUD.gap - height + edge : y + HUD.gap - edge), width, height, isLeft, isAbove, scale };
+}
+
+/** Chỗ giọt nhỏ nằm trong cửa sổ của dấu: góc sát con trỏ. */
+export function dropOf({ x, y, width, height, isLeft, isAbove, scale }: ReturnType<typeof besidePointer>): Rect {
+  const [size, from] = [FOCUS.drop * scale, (HUD.edge - 4) * scale];
+  return { x: isLeft ? x + width - from - size : x + from, y: isAbove ? y + height - from - size : y + from, width: size, height: size };
+}
+
+/** Bốn nét của viền quanh một vật. Chỉ nét viền là của app, còn bên trong vẫn là vật đó. */
+export function frameOf({ x, y, width, height }: Rect): Rect[] {
+  const [out, thick] = [FOCUS.pad + 1, FOCUS.line + 2];
+  const [w, h] = [width + out * 2, height + out * 2];
+  return [{ x: x - out, y: y - out, width: w, height: thick }, { x: x - out, y: y + height + out - thick, width: w, height: thick }, { x: x - out, y: y - out, width: thick, height: h }, { x: x + width + out - thick, y: y - out, width: thick, height: h }];
 }
 
 /** Vòng mở quanh con trỏ; sát mép màn thì lùi vào cho thấy đủ cả vòng. */
@@ -128,6 +145,9 @@ export class Overlays {
   private wheelKey = '';
   private isWheelShown = false;
   private leaving: NodeJS.Timeout | undefined;
+  private focus: BrowserWindow | null = null;
+  private focusArea: Rect | null = null;
+  private drawn: readonly { at: number; rects: readonly Rect[] }[] = [];
   private guide: BrowserWindow | null = null;
   private measuring: Extract<OverlayView, { type: 'calibration' }> | null = null;
 
@@ -164,7 +184,8 @@ export class Overlays {
     const at = this.pointer();
     const next = besidePointer(at, screen.getDisplayNearestPoint(at).bounds);
     if (window.isDestroyed() || (next.x === this.hudAt?.x && next.y === this.hudAt.y)) return;
-    const { isLeft, isAbove, ...bounds } = next;
+    const { isLeft, isAbove, scale: _, ...bounds } = next;
+    if (this.hudAt) this.remember([dropOf(this.hudAt)]);
     const before = this.hudAt;
     this.hudAt = next;
     window.setBounds(bounds);
@@ -204,6 +225,37 @@ export class Overlays {
     this.wheel?.hide();
     this.isWheelShown = false;
     this.showHud(this.hudView);
+  }
+
+  /** Viền quanh vật mà cú bấm sẽ rơi vào. `area` null là không có vật nào, `isOn` false là không dùng tới: bỏ cửa sổ. */
+  showFocus(isOn: boolean, area: Rect | null): void {
+    if (!isOn) {
+      this.focus?.destroy();
+      [this.focus, this.focusArea, this.drawn] = [null, null, []];
+      return;
+    }
+    this.focus ??= openFloating({ width: 1, height: 1 }, () => {});
+    if (JSON.stringify(area) === JSON.stringify(this.focusArea)) return;
+    if (this.focusArea) this.remember(frameOf(this.focusArea));
+    this.focusArea = area;
+    if (area) {
+      const { pad } = FOCUS;
+      this.focus.setBounds({ x: Math.round(area.x) - pad, y: Math.round(area.y) - pad, width: Math.round(area.width) + pad * 2, height: Math.round(area.height) + pad * 2 });
+      this.focus.showInactive();
+    }
+    this.focus.webContents.send('overlay', { type: 'focus', isOn: area !== null });
+  }
+
+  /** Những gì app đang vẽ hay vừa vẽ lên màn, để lúc nhìn màn hình thì không tưởng đó là nút. */
+  get marks(): readonly Rect[] {
+    const now = Date.now();
+    const current = [...(this.hudAt ? [dropOf(this.hudAt)] : []), ...(this.focusArea ? frameOf(this.focusArea) : [])];
+    return [...current, ...this.drawn.filter((d) => now - d.at < SEEN_MS).flatMap((d) => d.rects)];
+  }
+
+  private remember(rects: readonly Rect[]): void {
+    const now = Date.now();
+    this.drawn = [...this.drawn.filter((d) => now - d.at < SEEN_MS), { at: now, rects }];
   }
 
   /** Phủ kín một màn, và nhận bàn phím để Esc huỷ được. Mở ở màn nào thì ở yên màn đó tới lúc đo xong. */

@@ -48,7 +48,7 @@ export interface InputState {
   missingDisplays: string[];
 }
 
-export interface PlatformInfo { os: 'win32' | 'darwin' | 'linux'; session: 'x11' | 'wayland' | null; desktop: string | null; release: string; version: string }
+export interface PlatformInfo { os: 'win32' | 'darwin' | 'linux'; session: 'x11' | 'wayland' | null; desktop: string | null; release: string; version: string; /** Máy này mở được kính lúp. */ hasLens: boolean; /** Máy này cho nhìn màn hình để tự động focus. */ hasSight: boolean }
 export type NoticeCode = 'targetLost' | 'configReset' | 'configUpgraded' | 'wheelAdded' | 'modesAdded' | 'screenLocked';
 export interface Notice { id: number; code: NoticeCode; detail: string | null }
 
@@ -86,6 +86,10 @@ export interface Live {
   wheel: WheelView | null;
   /** Ô vừa lấy ở đúng khung hình này. */
   picked: Picked | null;
+  /** Kính lúp đang mở. */
+  isMagnified: boolean;
+  /** Vật mà cú bấm nhanh sẽ rơi vào, theo điểm ảnh của cả desktop. */
+  focus: Rect | null;
   hand: readonly Vec3[] | null;
   /** Điểm trên bàn tay mà con trỏ đi theo, trong khung hình đã lật gương. */
   control: Point | null;
@@ -137,6 +141,8 @@ export type OverlayView =
   | { type: 'side'; isLeft: boolean; isAbove: boolean }
   /** Một vòng. `wheel` null là đóng lại, `picked` là ô vừa lấy. `title` là tên chế độ mà vòng này thuộc về, null là vòng không cần tên. */
   | { type: 'wheel'; language: Config['language']; title: string | null; slots: readonly (ShownSlot | null)[]; wheel: WheelView | null; picked: Picked | null }
+  /** Viền quanh vật mà cú bấm sẽ rơi vào. Cửa sổ vừa khít vật đó. */
+  | { type: 'focus'; isOn: boolean }
   | ({ type: 'calibration'; language: Config['language'] } & CalibrationView);
 
 export const API_METHODS = ['getState', 'control', 'saveConfig', 'setupShortcuts', 'openCameraSettings', 'dismissNotice', 'markProblem', 'recordSign'] as const;

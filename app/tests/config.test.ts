@@ -7,8 +7,8 @@ const GESTURES = { middle: { action: USUAL.middle, takes: null }, burst: { actio
 const parse = (change: object) => configSchema.safeParse({ ...defaultConfig(), ...change });
 
 describe('[D1] cấu hình', () => {
-  it('mặc định: tiếng Việt, tay phải, tốc độ 1, màn chính, camera mặc định, hiện dấu cạnh con trỏ, chưa đo tầm tay, vòng nào cũng có đủ sáu việc khác nhau', () => {
-    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, quality: 'low', showHud: true, range: null, signs: [], gestures: GESTURES, wheel: USUAL_WHEEL, modes: USUAL_MODES });
+  it('mặc định: tiếng Việt, tay phải, tốc độ 1, màn chính, camera mặc định, hiện dấu cạnh con trỏ, có kính lúp, chưa tự động focus, chưa đo tầm tay, vòng nào cũng có đủ sáu việc khác nhau', () => {
+    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, quality: 'low', showHud: true, lens: true, autoFocus: false, range: null, signs: [], gestures: GESTURES, wheel: USUAL_WHEEL, modes: USUAL_MODES });
     for (const slots of [USUAL_WHEEL, ...MODES.map((mode) => USUAL_MODES[mode])]) expect(new Set(slots.map((action) => JSON.stringify(action))).size).toBe(WHEEL_SLOTS);
     expect(configSchema.parse({ version: CONFIG_VERSION })).toEqual(defaultConfig());
   });
@@ -35,7 +35,7 @@ describe('[D1] cấu hình', () => {
 
   it('nhận giá trị ở hai đầu, chặn giá trị ngoài khoảng và bản khác', () => {
     for (const speed of [SPEED.min, SPEED.max]) expect(parse({ speed }).success, `${speed}`).toBe(true);
-    for (const bad of [{ speed: SPEED.min - 0.1 }, { speed: SPEED.max + 0.1 }, { hand: 'any' }, { language: 'fr' }, { displayId: 'x'.repeat(201) }, { cameraId: 3 }, { quality: 'max' }, { showHud: 'no' }, { version: CONFIG_VERSION - 1 }]) {
+    for (const bad of [{ speed: SPEED.min - 0.1 }, { speed: SPEED.max + 0.1 }, { hand: 'any' }, { language: 'fr' }, { displayId: 'x'.repeat(201) }, { cameraId: 3 }, { quality: 'max' }, { showHud: 'no' }, { lens: 1 }, { autoFocus: 'yes' }, { version: CONFIG_VERSION - 1 }]) {
       expect(parse(bad).success, JSON.stringify(bad)).toBe(false);
     }
   });

@@ -1,6 +1,7 @@
 /** Từ chỗ bàn tay ra chỗ con trỏ trên màn hình: tầm tay, làm mượt, và bố cục các màn. */
 export { CALIBRATION_STEPS, calibrationStep, startCalibration, stepCalibration, type CalibrationProblem, type CalibrationState, type CalibrationStep, type HandAt } from './calibration';
 export { handZone, initialCursor, stepCursor, type CursorContext, type CursorState } from './cursor';
+export { distanceTo, findTarget, landOn, NO_AIM, reachOn, stepAim, type Aim, type Picture } from './magnet';
 export { DEFAULT_RANGE, evened } from './range';
 export { initialLean, LEAN_HOLD_MS, LEAN_SLACK, stepLean, type LeanState } from './lean';
 export { isClosing, isOpening, isReaching, isTapping, settle, TRAIL_MS, type Shift, type Trail } from './settle';

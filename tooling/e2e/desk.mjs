@@ -107,13 +107,15 @@ export function screenshot(file) {
 /** Ứng dụng GTK phủ kín mọi màn, đóng vai phần mềm mà người dùng đang điều khiển. */
 export async function openTarget(name = 'target') {
   const events = [];
-  const child = spawn('python3', [join(HERE, 'target.py'), name], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn('python3', [join(HERE, 'target.py'), name], { stdio: ['pipe', 'pipe', 'inherit'] });
   createInterface({ input: child.stdout }).on('line', (line) => events.push(JSON.parse(line)));
   if (!(await until(() => events.some((e) => e.type === 'ready')))) throw new Error('cửa sổ đích không mở được');
   return {
     events,
     of: (...types) => events.filter((e) => types.includes(e.type)),
     clear: () => { events.length = 0; },
+    /** Vẽ thêm một nút, theo toạ độ của cả desktop. */
+    draw: ({ x, y, width, height }) => child.stdin.write(`${x} ${y} ${width} ${height}\n`),
     stop: () => child.kill(),
   };
 }

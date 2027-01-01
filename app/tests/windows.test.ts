@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { aroundPointer, besidePointer, EngineWindow } from '../src/main/windows';
+import { aroundPointer, besidePointer, EngineWindow, frameOf } from '../src/main/windows';
+import { findTarget } from '../src/engines/pointer';
 import type { Point, Rect } from '../src/shared/geometry';
 
 const opened = vi.hoisted(() => [] as { crash: () => void }[]);
@@ -59,5 +60,24 @@ describe('vòng chọn nhanh', () => {
     const { x, y, width } = aroundPointer(at, screen!);
     expect(at.x).toBeCloseTo(x + width / 2, 0);
     expect((at.y - y) / width).toBeGreaterThan(0.55);
+  });
+});
+
+describe('viền focus', () => {
+  it('vẽ viền lên màn rồi nhìn lại thì vẫn thấy đúng vật đó, không nhỏ đi và không lấy viền làm vật', () => {
+    const [width, height] = [1920, 1080];
+    const data = new Uint8Array(width * height).fill(255);
+    const fill = (x: number, y: number, w: number, h: number, shade: number) => { for (let row = y; row < y + h; row++) data.fill(shade, row * width + x, row * width + x + w); };
+    const button = { x: 1000, y: 500, width: 24, height: 24 };
+    const look = () => findTarget({ data, width, height, stride: width }, { x: 1040, y: 530 }, frameOf(button));
+    fill(1000, 500, 24, 24, 0);
+    const before = look();
+    expect(before).not.toBeNull();
+    // Nét son dày 2 px ở mép ngoài, như trong overlay.css.
+    fill(994, 494, 36, 36, 90);
+    fill(996, 496, 32, 32, 255);
+    fill(1000, 500, 24, 24, 0);
+    expect(before).toEqual(look());
+    expect(look()).toEqual(button);
   });
 });

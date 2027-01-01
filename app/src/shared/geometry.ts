@@ -27,3 +27,8 @@ export function boundingBox(rects: readonly Rect[]): Rect {
     height: Math.max(...rects.map((r) => r.y + r.height)) - y,
   };
 }
+/** Đổi một khung sang hệ toạ độ khác, qua hai góc của nó. */
+export function convert({ x, y, width, height }: Rect, to: (p: Point) => Point): Rect {
+  const [from, end] = [to({ x, y }), to({ x: x + width, y: y + height })];
+  return { x: from.x, y: from.y, width: end.x - from.x, height: end.y - from.y };
+}

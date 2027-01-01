@@ -5,6 +5,7 @@ import type { Point } from '../../shared/geometry';
 import type { InputState } from '../../shared/ipc';
 import { Flow } from './flow';
 import { Glide } from './glide';
+import type { View } from './sight';
 import { InputError, type InputAdapter } from './types';
 
 /** Báo cho tiến trình canh chừng biết nút nào đang giữ. */
@@ -42,6 +43,9 @@ export class InputController {
   get state(): InputState { return this.current; }
   get isReady(): boolean { return this.current.status === 'ready'; }
   position(): Point | null { return this.isReady ? (this.adapter?.position() ?? null) : null; }
+
+  /** Luồng hình của màn chứa điểm này, null là chưa điều khiển được hoặc máy này không có. */
+  viewAt(at: Point): View | null { return this.isReady ? (this.adapter?.view?.(at) ?? null) : null; }
 
   /** Chỗ vừa đưa con trỏ tới. Wayland không cho đọc con trỏ thật nên chỉ biết được chừng này. */
   get lastSent(): Point | null { return this.at; }

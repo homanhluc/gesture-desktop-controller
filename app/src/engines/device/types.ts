@@ -3,6 +3,7 @@ import type { Button } from '../../shared/config';
 import type { Point } from '../../shared/geometry';
 import type { InputState } from '../../shared/ipc';
 import type { Key } from '../../shared/keys';
+import type { View } from './sight';
 
 /** Lỗi có mã để giao diện dịch thành hướng dẫn cho người dùng. */
 export class InputError extends Error {
@@ -31,6 +32,8 @@ export interface InputAdapter {
   keys(keys: readonly Key[]): void;
   /** Màn hình hiện tại không điều khiển được vì người dùng chưa cho phép. */
   missingDisplays?(): string[];
+  /** Luồng hình của màn chứa điểm này, nếu quyền điều khiển có kèm hình. */
+  view?(at: Point): View | null;
   updateDisplays?(displays: readonly Display[]): void;
   onClosed?: (reason: string) => void;
 }

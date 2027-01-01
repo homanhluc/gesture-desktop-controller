@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEntries } from '../score/replay.mjs';
-import { clickAt, consent, focus, isKeyHeld, RECORDINGS, shellEval, sleep, typeKey, until, words } from './desk.mjs';
+import { clickAt, consent, focus, isKeyHeld, RECORDINGS, screenshot, shellEval, sleep, typeKey, until, words } from './desk.mjs';
 import { lengthOf } from './scenarios.mjs';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -78,6 +78,9 @@ async function checkPinched({ desk, target, check }) {
 const targetWindows = () => shellEval("global.get_window_actors().filter((a) => a.meta_window.get_title()?.startsWith('target-')).length");
 const LIST = 'org.gnome.settings-daemon.plugins.media-keys';
 const gsettings = (...args) => spawnSync('gsettings', ['get', ...args], { encoding: 'utf8' }).stdout.trim();
+const MAGNIFIER = 'org.gnome.desktop.a11y.magnifier';
+const lensSettings = () => spawnSync('gsettings', ['list-recursively', MAGNIFIER], { encoding: 'utf8' }).stdout;
+const isZoomed = () => shellEval('Main.magnifier.isActive()');
 /**
  * Bấm phím tắt toàn hệ thống. X11: gõ phím thật. Rig GNOME không cho gõ tới đó, nên chạy thẳng lệnh mà GNOME sẽ chạy;
  * app trong rig dùng thư mục dữ liệu riêng.
@@ -147,6 +150,58 @@ export const CASES = [
       await checkPinched({ desk, target, check });
       check('không bấm, không gõ, không cuộn', clicks(target) === '' && keys(target) === '' && target.of('scroll').length === 0, `${clicks(target)} ${keys(target)} ${target.of('scroll').length}`);
       if (process.env.GDC_RIG === 'wayland') check('Activities không mở', !shellEval('Main.overview.visible'));
+    },
+  },
+  {
+    name: 'lens', rig: 'wayland', title: 'kính lúp: giữ ngón giữa thì cả màn phóng to, bấm đúng chỗ rồi tự thu lại, cài đặt của máy như cũ', video: 'lens',
+    async run({ desk, target, check }) {
+      const before = lensSettings();
+      await start(desk);
+      check('kính mở', await until(isZoomed, lengthOf('lens')));
+      const zoom = shellEval('Main.magnifier.getZoomRegions()[0].getMagFactor()[0]');
+      check('phóng 2,5 lần, không hỏi cây trợ năng', zoom === 2.5 && gsettings(MAGNIFIER, 'focus-tracking') === "'none'" && gsettings(MAGNIFIER, 'caret-tracking') === "'none'", zoom);
+      target.clear();
+      const press = await until(() => target.of('press')[0], 8000);
+      check('bấm được khi đang phóng', press, clicks(target));
+      check('bấm xong thì thu lại', await until(() => !isZoomed(), 2000));
+      check('cài đặt của máy trả lại đúng như cũ', await until(() => lensSettings() === before, 2000), lensSettings());
+      const moves = target.of('motion').filter((e) => e.at < press.at);
+      check('chỉ bấm một lần, không kéo đi đâu', (await sleep(800), clicks(target)) === 'press1 release1', `${clicks(target)}, ${moves.length} lần đi trước đó`);
+    },
+  },
+  {
+    name: 'lensKilled', rig: 'wayland', title: 'app bị giết lúc kính lúp đang mở: màn hình thu lại, cài đặt của máy như cũ', video: 'lens',
+    async run({ desk, check }) {
+      const before = lensSettings();
+      await start(desk);
+      check('kính mở', await until(isZoomed, lengthOf('lens')));
+      process.kill(desk.pid, 'SIGKILL');
+      check('màn hình thu lại', await until(() => !isZoomed(), 3000));
+      check('cài đặt của máy trả lại đúng như cũ', await until(() => lensSettings() === before, 2000), lensSettings());
+    },
+  },
+  {
+    name: 'focus', rig: 'wayland', title: 'tự động focus: dừng cạnh một nút thì nút có viền, cú bấm rơi vào giữa nút; viền không bị tưởng là nút', video: 'focus',
+    async run({ desk, target, check }) {
+      await desk.configure({ autoFocus: true });
+      await start(desk);
+      const isStill = () => { const last = target.of('motion').at(-1); return last && Date.now() - last.at > 900 && last; };
+      await until(async () => (await desk.lives()).filter((l) => l.phase === 'move').length > 60, 15000);
+      const at = await until(isStill, 5000);
+      // Bên phải phía dưới là chỗ của dấu cạnh con trỏ, nên nút nằm bên trái; con trỏ sát mép trên thì nút nằm thấp xuống.
+      const button = { x: Math.round(at.x) - 38, y: Math.round(at.y) + (at.y < 60 ? 14 : -30), width: 24, height: 24 };
+      check('chưa có nút nào thì không có viền', (await desk.lives()).every((l) => l.focus === null));
+      target.draw(button);
+      const seen = await until(async () => (await desk.lives()).at(-1).focus, 3000);
+      check('thấy nút', seen && Math.abs(seen.x - button.x) <= 2 && Math.abs(seen.y - button.y) <= 2 && Math.abs(seen.width - 24) <= 3, JSON.stringify({ at: [at.x, at.y], button, seen }));
+      await sleep(700);
+      screenshot(join(RECORDINGS, 'focus.png'));
+      const since = (await desk.lives()).slice(-20).map((l) => l.focus && [l.focus.x, l.focus.y, l.focus.width, l.focus.height].join());
+      check('viền đứng yên quanh nút, không nhấp nháy', new Set(since).size === 1, [...new Set(since)].join(' | '));
+      const press = await until(() => target.of('press')[0], 15000);
+      check('bấm trúng nút', press && inside(press, button), JSON.stringify(press));
+      await desk.control('pause');
+      check('tạm dừng thì thôi nhìn màn hình', await until(() => spawnSync('pgrep', ['-f', '^gst-launch-1.0 -q pipewiresrc']).status !== 0, 2000));
     },
   },
   {

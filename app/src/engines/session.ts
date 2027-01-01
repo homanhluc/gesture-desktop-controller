@@ -1,5 +1,5 @@
 import type { NativeId } from '../shared/actions';
-import type { Button, Config } from '../shared/config';
+import { LENS_ZOOM, type Button, type Config } from '../shared/config';
 import { clampToRect, distance, palmsBetween, type Point, type Rect } from '../shared/geometry';
 import { AT_ONCE, WHEEL_HOLD, type Swappable, type Touch } from '../shared/gestures';
 import type { Key } from '../shared/keys';
@@ -10,8 +10,9 @@ import {
   type GestureFrame, type GestureState, type HandSample, type PresenceState, type Sign, type SignState,
 } from './gesture';
 import {
-  DEFAULT_RANGE, evened, handZone, initialCursor, initialLean, isClosing, isOpening, isReaching, isStickHeld, isTapping, layoutSignature, LEAN_HOLD_MS, LEAN_SLACK, settle, startHoming, startStick, stepCursor, stepHoming, stepLean, stepStick, targetOf, TRAIL_MS, usable,
+  DEFAULT_RANGE, distanceTo, evened, handZone, initialCursor, initialLean, isClosing, isOpening, isReaching, isStickHeld, isTapping, landOn, layoutSignature, LEAN_HOLD_MS, LEAN_SLACK, reachOn, settle, startHoming, startStick, stepCursor, stepHoming, stepLean, stepStick, targetOf, TRAIL_MS, usable,
   type CursorContext, type CursorState, type Display, type HomingState, type LeanState, type Shift, type StickInput, type StickState, type Trail,
+  NO_AIM, stepAim, type Aim,
 } from './pointer';
 
 /** Lệnh gửi cho hệ điều hành, đã tính xong toạ độ vật lý. */
@@ -26,9 +27,9 @@ export type Command =
   | { type: 'close' }
   /** Bấm một tổ hợp phím mà người dùng gán cho cử chỉ của họ. */
   | { type: 'keys'; keys: readonly Key[] };
-/** Việc gán được cho một thế tay hay một ô: một lệnh, hoặc mở một vòng. Vòng là việc riêng của phiên, hệ điều hành không biết tới. */
-export type Job = Command | { type: 'wheel'; ring: RingId };
-export const isCommand = (job: Job): job is Command => job.type !== 'wheel';
+/** Việc gán được cho một thế tay hay một ô: một lệnh, hoặc mở một vòng. Vòng và kính lúp là việc riêng của phiên, không phải lệnh chuột hay phím. */
+export type Job = Command | { type: 'wheel'; ring: RingId } | { type: 'lens' };
+export const isCommand = (job: Job): job is Command => job.type !== 'wheel' && job.type !== 'lens';
 /** Việc người dùng vừa làm được, để giao diện báo lại. Thao tác đổi được việc thì chỉ nói là thao tác nào, tên việc nằm trong cài đặt. `pick` là vừa lấy một ô của vòng đang mở. */
 export type Act = 'left' | 'double' | 'scroll' | 'sign' | 'pick' | Swappable;
 
@@ -52,6 +53,10 @@ export interface SessionContext {
   rings?: Rings;
   /** Khung mặt vừa dò được, theo ảnh gốc. null là dò mà không thấy, không có là khung hình này không dò. */
   head?: Rect | null;
+  /** Máy này có kính lúp và người dùng đang bật nó. */
+  hasLens?: boolean;
+  /** Nút hay chữ ở gần một chỗ trên màn hình. Không có thì không tự động focus. */
+  targetAt?: (at: Point) => Rect | null;
   /** Đồng hồ để đo từng engine. Không có thì không đo. */
   now?: () => number;
 }
@@ -79,6 +84,10 @@ export interface SessionState {
   wheel: OpenWheel | null;
   /** Vòng vừa đóng, con trỏ còn chờ ngón buông về giữa. */
   homing: HomingState | null;
+  /** Kính lúp đang mở. */
+  isMagnified: boolean;
+  /** Vật đang có viền: bấm nhanh bây giờ thì cú bấm rơi vào nó. */
+  focus: Aim;
 }
 
 /** Vòng đang mở, để lớp phủ vẽ theo. */
@@ -120,7 +129,7 @@ export interface SessionResult {
   times: Record<'gesture' | 'pointer' | 'action', number>;
 }
 
-export const initialSession = (): SessionState => ({ presence: initialPresence(), gesture: initialGesture(), signs: initialSigns(), interaction: initialInteraction(), cursor: initialCursor(), lean: initialLean(), layout: '', trail: [], lastPress: null, wheel: null, homing: null });
+export const initialSession = (): SessionState => ({ presence: initialPresence(), gesture: initialGesture(), signs: initialSigns(), interaction: initialInteraction(), cursor: initialCursor(), lean: initialLean(), layout: '', trail: [], lastPress: null, wheel: null, homing: null, isMagnified: false, focus: NO_AIM });
 
 /** Ngả tay ra sau thì ngón trỏ trông gần ngón cái hơn mà vẫn thẳng (từ 0,91), còn bấm thì nó cong (khoảng 0,77). */
 const CURLED_REACH = 0.9;
@@ -161,7 +170,8 @@ const toJobs = (intents: readonly Intent[], jobs: Jobs): Job[] => intents.flatMa
     case 'release': return [button(intent.button, false, intent.count)];
     case 'click': return click(intent.button);
     case 'job': return jobs[intent.gesture];
-    case 'scroll': return [intent];
+    case 'scroll':
+    case 'lens': return [intent];
   }
 });
 
@@ -177,6 +187,19 @@ function actOf(intents: readonly Intent[], jobs: Jobs, isScrollStart: boolean): 
 }
 
 const NOWHERE: Point = { x: 0, y: 0 };
+
+/**
+ * Tự động focus. Tay chậm dưới `pace` lòng bàn tay mỗi giây là đang ngắm, lúc đó mới tìm vật; nhanh hơn thì giữ vật cũ, vì ngón vừa khép để bấm cũng là đi nhanh.
+ * Vừa làm gì xong thì con dấu cạnh con trỏ còn nằm đó thêm gần nửa giây, mà hình màn hình thì thấy cả nó: chờ `quietMs`.
+ */
+const AIMING = { pace: 0.5, quietMs: 700 };
+function stepFocus(was: Aim, { gesture: { hand, resting }, interaction: { phase, actedAt, contact }, cursor: { position, pace } }: Pick<SessionState, 'gesture' | 'interaction' | 'cursor'>, t: number, reach: number, targetAt: SessionContext['targetAt']): Aim {
+  // Ngón cong lại để bấm thì thôi dẫn con trỏ (`tracking`) trước khi chạm: viền vẫn phải còn tới lúc đó.
+  const canTap = phase === 'move' || phase === 'tracking' || contact?.stage === 'waiting';
+  if (!targetAt || !position || !hand || resting.isOn || !canTap || t - actedAt < AIMING.quietMs) return NO_AIM;
+  if (phase === 'move' && pace <= AIMING.pace) return stepAim(was, targetAt(position), position, t, reach);
+  return was.shown && distanceTo(was.shown, position) <= reach ? { ...was, next: was.shown, since: t } : NO_AIM;
+}
 
 /** Phần chung của mọi khung hình, trước khi biết vòng chọn nhanh có đang mở không. */
 type Desk = Omit<SessionResult, 'commands'> & { jobs: Job[]; intents: readonly Intent[] };
@@ -210,12 +233,12 @@ function stepDesk(state: SessionState, hands: readonly HandSample[], t: number, 
   const lifted = (p: Point): Point => ({ x: p.x, y: p.y + lift });
   // Ai đã đặt thế bốn ngón cho một cử chỉ riêng từ trước thì việc của họ được giữ, thế có sẵn nhường.
   const holds = signed.held ? { ...jobs.holds, four: null } : jobs.holds;
-  const { state: stepped, intents, isFrozen: isHeldStill, follow } = stepInteraction(base.interaction, frame, hand && lifted(hand.center), ctx.isPaused || !target, holds);
+  const { state: stepped, intents, isFrozen: isHeldStill, follow } = stepInteraction(base.interaction, frame, hand && lifted(hand.center), ctx.isPaused || !target, holds, ctx.hasLens && !base.wheel);
   const interaction = signed.held ? { ...stepped, burstFrom: Math.max(stepped.burstFrom, t + AFTER_SIGN_MS) } : stepped;
   const isFrozen = isHeldStill || signed.isFrozen;
   marks.push(now());
 
-  const cursorCtx: CursorContext | null = target ? { screen: target.pixels, screens: config.displayId === null ? usable(ctx.displays).map((d) => d.pixels) : [], range: evened(config.range ?? DEFAULT_RANGE, target.pixels), speed: config.speed } : null;
+  const cursorCtx: CursorContext | null = target ? { screen: target.pixels, screens: config.displayId === null ? usable(ctx.displays).map((d) => d.pixels) : [], range: evened(config.range ?? DEFAULT_RANGE, target.pixels), speed: config.speed / (base.isMagnified ? LENS_ZOOM : 1) } : null;
   // Kéo bắt đầu khi tay đã đi một quãng: nhấn xuống ở chỗ đang ngắm trước, khung hình sau con trỏ mới đi.
   const isPressing = intents.some((i) => i.type === 'press');
   const isDragging = interaction.phase === 'dragging';
@@ -236,7 +259,11 @@ function stepDesk(state: SessionState, hands: readonly HandSample[], t: number, 
   const settled = shift && hand ? settle(trail, posed?.since ?? t, shift, hand.palm) : undefined;
   const press = intents.find((i) => i.type === 'press' || i.type === 'click');
   // Hệ điều hành chỉ nhận double click khi hai lần bấm gần như trùng chỗ.
-  const aimed = press?.type === 'press' && press.count > 1 && base.lastPress ? base.lastPress : (settled?.at ?? cursor.position);
+  const pointed = press?.type === 'press' && press.count > 1 && base.lastPress ? base.lastPress : (settled?.at ?? cursor.position);
+  // Chỉ cú bấm nhanh mới rơi vào vật đang có viền. Giữ để kéo hay bôi đen chữ thì phải đúng chỗ con trỏ.
+  const reach = target ? reachOn(target.pixels) : 0;
+  const caught = intents.some((i) => i.type === 'click' || (i.type === 'job' && i.gesture === 'middle')) && base.focus.shown && pointed && distanceTo(base.focus.shown, pointed) <= reach ? landOn(base.focus.shown, pointed) : null;
+  const aimed = caught ?? pointed;
   // Con trỏ có thể vừa sang màn khác, hoặc vừa lùi về màn trước.
   const landed = aimed && (targetOf(ctx.displays, config.displayId, aimed) ?? target);
   const position = aimed && landed ? clampToRect(landed.pixels, aimed) : aimed;
@@ -248,9 +275,10 @@ function stepDesk(state: SessionState, hands: readonly HandSample[], t: number, 
   marks.push(now());
   return {
     state: {
-      presence, gesture: frame.state, signs: signed.state, interaction, cursor: next, lean, layout, lastPress: press ? position : base.lastPress, wheel: base.wheel, homing,
+      presence, gesture: frame.state, signs: signed.state, interaction, cursor: next, lean, layout, lastPress: press ? position : base.lastPress, wheel: base.wheel, homing, isMagnified: base.isMagnified,
+      focus: stepFocus(base.focus, { gesture: frame.state, interaction, cursor: next }, t, reach, base.isMagnified || base.wheel ? undefined : ctx.targetAt),
       // Con trỏ vừa được đặt lại chỗ khác: từ giờ lùi về lúc nào trước đó cũng là chỗ này, không phải chỗ ngón đã kéo nó tới.
-      trail: settled && position ? trail.map((p) => ({ ...p, at: position })) : trail,
+      trail: (settled || caught) && position ? trail.map((p) => ({ ...p, at: position })) : trail,
     },
     jobs: [...dropped, ...(hasMoved ? [{ type: 'move', at: position } as const] : []), ...toJobs(intents, jobs), ...(fired?.commands ?? [])],
     intents,
@@ -283,6 +311,13 @@ const turnedTo = (state: SessionState, { from, stick }: OpenWheel, wheel: OpenWh
   ({ ...placed(state, from), interaction: { ...settledTouch(state.interaction), posedFrom: restedFrom(state.gesture.t) }, gesture: { ...state.gesture, openSince: state.gesture.t, candidates: [] }, wheel, homing: wheel ? null : startHoming(stick) });
 /** Đóng vòng: con trỏ lại đi tiếp từ chỗ nó đứng lúc mở. */
 export const closeWheel = (state: SessionState): SessionState => (state.wheel ? turnedTo(state, state.wheel, null) : state);
+
+/** Kính lúp: giữ ngón giữa thì mở, giữ lần nữa thì đóng. Bấm xong, kéo xong, làm việc khác, nắm tay hay hạ tay cũng đóng, để không ai phải nhớ tắt nó. */
+function stepLens({ state: { gesture, isMagnified }, jobs, intents }: Desk, { hasLens, isPaused }: SessionContext): boolean {
+  if (!hasLens || isPaused || !gesture.hand || gesture.resting.isOn) return false;
+  if (jobs.some((job) => job.type === 'lens')) return !isMagnified;
+  return isMagnified && !intents.some((i) => i.type === 'click' || i.type === 'release' || i.type === 'job');
+}
 
 /** Chạm trong chừng này kể từ lúc vòng hiện ra thì chưa phải để lấy: mắt chưa kịp nhìn, thường là ngón còn nảy sau cú bấm trước. */
 const UNREAD_MS = 300;
@@ -349,6 +384,7 @@ export function stepSession(state: SessionState, hands: readonly HandSample[], t
   const desk = stepDesk(state, hands, t, ctx);
   if (desk.state.wheel) return stepOpenWheel(desk, desk.state.wheel, t, ctx);
   const { jobs, intents: _, ...result } = desk;
+  const settled: SessionState = { ...result.state, isMagnified: stepLens(desk, ctx) };
   const turn = jobs.find((job) => job.type === 'wheel');
-  return { ...result, state: turn ? openWheel(result.state, turn.ring, t) : result.state, commands: jobs.filter(isCommand) };
+  return { ...result, state: turn ? openWheel(settled, turn.ring, t) : settled, commands: jobs.filter(isCommand) };
 }

@@ -61,6 +61,7 @@ class Rig {
   displays: readonly Display[] = REAL;
   mouse: Point = { x: 960, y: 2200 };
   isBroken = false;
+  isMagnified = false;
   grant: Promise<void> = Promise.resolve();
   readonly input: InputController;
   readonly controller: Controller;
@@ -81,6 +82,7 @@ class Rig {
     this.input = new InputController(adapter, { hold: (b) => { this.guarded.push([...b]); }, stop: () => {} }, () => {}, () => {});
     this.controller = new Controller({
       input: this.input, metrics: new MetricsWindow(), config: () => this.config, saveConfig: (next) => this.apply(next), displays: () => this.displays, bound: () => bind(this.config, 'linux'), pointer: () => null, now: () => Date.now(),
+      lens: { show: (isOn) => { this.isMagnified = isOn; } }, focus: null,
       out: {
         engine: (c) => { this.engine.push(c); }, stateChanged: () => {}, live: ({ wheel }) => { this.wheel = wheel; }, frame: () => {},
         calibration: (v) => { this.calibration = v; }, cue: (call, t) => { this.cues.push([call.cue, t]); }, log: () => {},

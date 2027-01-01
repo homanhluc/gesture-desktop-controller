@@ -8,6 +8,8 @@ import { WHEEL_SLOTS, type Mode, type RingId } from './wheel';
 export const CONFIG_VERSION = 8;
 /** Tốc độ con trỏ, nhân vào quãng con trỏ đi được khi tay đi hết tầm. */
 export const SPEED = { min: 0.5, max: 2, step: 0.1 } as const;
+/** Kính lúp phóng màn hình mấy lần. Con trỏ chậm lại đúng chừng đó, nên trên hình đã phóng nó đi nhanh như thường. */
+export const LENS_ZOOM = 2.5;
 /** Phím tắt toàn hệ thống. */
 export const SHORTCUTS = { toggle: 'Ctrl+Alt+G', stop: 'Ctrl+Alt+X' } as const;
 export type ShortcutName = keyof typeof SHORTCUTS;
@@ -86,6 +88,10 @@ export const configSchema = z.object({
   quality: z.enum(QUALITIES).default('low'),
   /** Hiện dấu trạng thái cạnh con trỏ lúc điều khiển. */
   showHud: z.boolean().default(true),
+  /** Giữ ngón giữa để phóng to quanh con trỏ. */
+  lens: z.boolean().default(true),
+  /** Con trỏ dừng gần một nút thì cú bấm rơi vào nút đó. Nhìn hình để đoán nên có lúc đoán sai: ai cần thì bật. */
+  autoFocus: z.boolean().default(false),
   /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
   range: range.nullable().default(null),
   signs: z.array(signSchema).max(MAX_SIGNS).default([]),

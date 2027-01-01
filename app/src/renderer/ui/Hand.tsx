@@ -1,7 +1,9 @@
 import { jointsOf, type HandShape } from '../../engines/gesture';
+import { ringOf } from '../../shared/actions';
 import type { Point } from '../../shared/geometry';
 import { isSwappable, type Touch } from '../../shared/gestures';
 import type { Cue } from '../../shared/lesson';
+import { iconOf } from './icons';
 import { useApp } from './store';
 
 /** Thế tay của từng việc: ngón trỏ thẳng để dẫn con trỏ, hai kiểu chạm, giơ ngón cái để cuộn, bung ba ngón, giơ chữ V, giơ bốn ngón, và nắm hờ để nghỉ. */
@@ -36,11 +38,10 @@ const POSES: Record<Drawn, { hand: Record<Finger, Joints>; meet?: string; free: 
   rest: { hand: CURLED, free: [] },
 };
 
-const CLOCK = { path: 'M2 38a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M8 34.6V38.4H10.6', place: 'translate(10 5) scale(0.82)' };
-/** Thế tay thôi thì chưa đủ nói: cuộn phải lắc cổ tay nên có hai mũi tên cong quanh đầu ngón cái, chữ V và bốn ngón phải giữ nên có đồng hồ. */
-const SIGNS: Partial<Record<Pose, { path: string; place: string }>> = {
-  scroll: { path: 'M4.2 13.5C5.6 9 8.6 5.6 13 3.4M7.6 2.4L13 3.4L11.4 8.6M2.8 32.5C3.2 37 4.8 40.8 7.6 44M8.4 38.4L7.6 44L2.2 43.2', place: '' },
-  victory: CLOCK,
+/** Thế tay thôi thì chưa đủ nói: cuộn phải lắc cổ tay nên có hai mũi tên cong quanh đầu ngón cái, chữ V mở vòng chọn nhanh nên có vòng sáu chấm. `place` là chỗ của bàn tay, `at` là chỗ của hình kèm. */
+const SIGNS: Partial<Record<Pose, { path: string; place?: string; at?: string }>> = {
+  scroll: { path: 'M4.2 13.5C5.6 9 8.6 5.6 13 3.4M7.6 2.4L13 3.4L11.4 8.6M2.8 32.5C3.2 37 4.8 40.8 7.6 44M8.4 38.4L7.6 44L2.2 43.2' },
+  victory: { path: iconOf({ preset: 'quickWheel' }).solid!, place: 'translate(10.5 4) scale(0.92)', at: 'translate(-0.5 12) scale(0.84)' },
 };
 
 const at = (text: string): Point => { const [x, y] = text.split(' ').map(Number); return { x: x!, y: y! }; };
@@ -93,11 +94,12 @@ function Fingers({ pose }: { pose: Drawn }) {
 
 export function Hand({ pose }: { pose: Pose }) {
   const { state: { config } } = useApp();
-  const sign = SIGNS[pose];
+  // Chữ V đã gán việc khác thì không mở vòng nữa.
+  const sign = pose === 'victory' && ringOf(config.gestures.victory.action) !== 'quick' ? undefined : SIGNS[pose];
   return (
     <svg className={`hand ${config.hand}`} viewBox="0 0 50 48" aria-hidden="true">
-      {sign && <path className={`sign for-${sign === CLOCK ? 'hold' : pose}`} d={sign.path} />}
-      <g transform={sign?.place || undefined}>{pose === 'scroll' ? <ThumbOut /> : <Fingers pose={pose} />}</g>
+      {sign && <path className={`sign for-${pose}`} transform={sign.at} d={sign.path} />}
+      <g transform={sign?.place}>{pose === 'scroll' ? <ThumbOut /> : <Fingers pose={pose} />}</g>
     </svg>
   );
 }

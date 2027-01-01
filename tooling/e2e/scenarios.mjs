@@ -85,6 +85,10 @@ export const SCENARIOS = {
   sign: [...enter, { ms: 2500 }, ...[1, 2, 3].flatMap(() => [...hold('ily', { ms: 1700 }), { ms: 500 }]), { ms: 500 }, ...AIM, ...hold('ily', { ms: 1500 }), { ms: 700 }, ...END],
   // Chụm ba ngón, thả ngay hay giữ lâu: không ra gì.
   threeQuick: [...enter, ...AIM, ...tap('touchBoth'), { ms: 700 }, ...hold('touchBoth', { ms: 3000 }), { ms: 1500 }, ...END],
+  // Giữ ngón giữa cho kính lúp mở, để yên một lúc cho còn kịp nhìn, rồi bấm.
+  lens: [...enter, ...AIM, ...hold('touchMiddle', { ms: 1200 }), { ms: 2500 }, ...tap('touchIndex'), { ms: 1500 }, ...END],
+  // Chỉ vào một chỗ, giữ yên thật lâu, rồi bấm.
+  focus: [...enter, ...AIM, POINT, { y: 0.84, ms: 500 }, { ms: 9000 }, ...tap('touchIndex'), { ms: 1500 }, ...END],
   // Nắm tay nghỉ, đưa nắm tay đi chỗ khác, mở ra rồi hạ tay khỏi khung hình.
   rest: [
     ...enter, ...AIM,

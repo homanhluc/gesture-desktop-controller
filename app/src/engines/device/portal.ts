@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import dbus from '@homebridge/dbus-native';
-import type { Display } from '../pointer';
+import { displayAt, type Display } from '../pointer';
 import type { Button } from '../../shared/config';
 import type { Point, Rect } from '../../shared/geometry';
 import { codesOf } from './keycodes';
@@ -168,6 +168,11 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
     updateDisplays(current) {
       displays = current;
       matched = matchStreams(current, streams);
+    },
+    view(at) {
+      const display = session ? displayAt(displays, at) : undefined;
+      const stream = display && matched.get(display.id);
+      return stream ? { node: stream.node, pixels: display.pixels } : null;
     },
     missingDisplays: () => (session ? displays.filter((d) => d.mirrorOf === null && !matched.has(d.id)).map((d) => d.id) : []),
   };

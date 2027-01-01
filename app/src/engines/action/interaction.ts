@@ -13,7 +13,9 @@ export type Intent =
   /** Cuộn trang, tính bằng nấc con lăn: số dương là cuộn xuống. */
   | { type: 'scroll'; notches: number }
   /** Người dùng vừa làm xong một thao tác đổi được việc. Việc đó là gì thì do cài đặt. */
-  | { type: 'job'; gesture: Swappable };
+  | { type: 'job'; gesture: Swappable }
+  /** Chạm ngón giữa và giữ quá `TAP_MS`: mở hoặc đóng kính lúp. */
+  | { type: 'lens' };
 
 /**
  * Cú chạm đang diễn ra. `waiting`: chưa gửi gì, vì còn chưa biết là bấm nhanh hay giữ, một ngón hay cả hai. `pressed`: đang đè chuột trái.
@@ -87,7 +89,7 @@ export interface InteractionResult {
 
 /** Giữ ngón trỏ lâu hơn mức này là muốn đè chứ không phải bấm nhanh. */
 export const HOLD_MS = 250;
-/** Chuột phải chỉ nhận khi ngón giữa nhấc lên trong khoảng này; để lâu hơn là đang nghỉ tay. */
+/** Chuột phải chỉ nhận khi ngón giữa nhấc lên trong khoảng này; giữ lâu hơn là mở hay đóng kính lúp, máy không có kính lúp thì coi như đang nghỉ tay. Hai việc chung một mốc nên không cú chuột phải nào thành kính lúp được. */
 export const TAP_MS = 800;
 export const DOUBLE_CLICK_MS = 500;
 const LETTING_GO_MS = 500;
@@ -183,7 +185,7 @@ function follow(was: Swipe, direction: 1 | -1, moved: number, seconds: number): 
 const isCurlingIn = (contact: Contact | null, { isFolding }: GestureFrame, t: number): boolean => isFolding && isDown(contact) && t - contact.since <= CURLING_IN_MS;
 
 /** Cú chạm còn đang giữ: tới lúc phải làm ngay chưa, hay chờ tới khi ngón mở ra. */
-function hold(was: Contact, frame: GestureFrame, { t, control, pinch, gap, palm }: Moment): Held {
+function hold(was: Contact, frame: GestureFrame, { t, control, pinch, gap, palm }: Moment, hasLens: boolean): Held {
   const held = isCurlingIn(was, frame, t) ? { ...was, origin: control, grip: null } : was;
   const grip = held.grip ?? (t - held.since >= HOLD_MS ? { at: pinch, gap } : null);
   const contact: Contact = { ...held, grip };
@@ -197,7 +199,11 @@ function hold(was: Contact, frame: GestureFrame, { t, control, pinch, gap, palm 
   if (now.touch === 'both' || (frame.isRushing && (now.touch === 'middle' || frame.isNew || isLowered))) return wait(now, 'done');
   if (frame.isRushing || frame.isFolding) return wait(now);
   // Chuột phải không kéo được, nên tay dời đi là đang hạ tay hay đổi thế chứ không phải bấm.
-  if (now.touch === 'middle') return wait(now, isMoved || t - now.since > TAP_MS ? 'done' : 'waiting');
+  if (now.touch === 'middle') {
+    if (isMoved || t - now.since <= TAP_MS) return wait(now, isMoved ? 'done' : 'waiting');
+    // Kính mở ngay lúc còn đang chạm, để người dùng thấy là nhận rồi thì nhả.
+    return { contact: { ...now, stage: 'done' }, intents: hasLens ? [{ type: 'lens' }] : [] };
+  }
   // Từ cú thứ hai của double click thì nhấn ngay, vì hệ điều hành tính nhịp từ lần nhấn trước.
   if (t - now.since < HOLD_MS && (!isMoved || frame.isUnsure) && now.count === 1) return wait(now);
   return { contact: { ...now, stage: isMoved ? 'dragging' : 'pressed' }, intents: [{ type: 'press', button: 'left', count: now.count }] };
@@ -236,7 +242,7 @@ function phaseOf(contact: Contact | null, swipe: Swipe | null, closing: Closing 
  * Biến cú chạm thành ý định của chuột. `control` là chỗ điều khiển con trỏ trong khung hình đã lật gương, null khi đã mất tay.
  * Bấm nhanh thì gửi lúc ngón mở ra: tới lúc đó mới chắc là một ngón hay cả hai, và nắm tay nghỉ giữa chừng thì không gửi gì.
  */
-export function stepInteraction(state: InteractionState, frame: GestureFrame, control: Point | null, isPaused: boolean, holds: Holds = { victory: CLOSE_HOLD, four: null }): InteractionResult {
+export function stepInteraction(state: InteractionState, frame: GestureFrame, control: Point | null, isPaused: boolean, holds: Holds = { victory: CLOSE_HOLD, four: null }, hasLens = false): InteractionResult {
   const { hand, tracking, lastSeen, aiming, t } = frame.state;
   if (!hand || !control || frame.isLost || isPaused) return { state: { ...initialInteraction(), phase: isPaused ? 'paused' : 'idle' }, intents: releaseHeld(state), isFrozen: true, follow: 0 };
   // Model bỏ sót một khung hình: giữ nguyên trạng thái, không gửi gì mới.
@@ -248,7 +254,7 @@ export function stepInteraction(state: InteractionState, frame: GestureFrame, co
   const clicked = clickAfter(state, isLifted, lifted, t);
   const begun = (touch: Touch): Contact => ({ ...begin(touch, clicked, moment), ...(t < state.touchFrom && { stage: 'done' }) });
   const current = frame.isNew && frame.touch ? begun(frame.touch) : isLifted ? null : state.contact;
-  const { contact, intents } = current ? hold(current, frame, moment) : { contact: null, intents: [] };
+  const { contact, intents } = current ? hold(current, frame, moment, hasLens) : { contact: null, intents: [] };
   const lastClick = contact && intents.some((i) => i.type === 'press') ? { t, at: contact.origin, count: contact.count } : clicked;
 
   const hasActed = isLifted && (lifted.length > 0 || state.actedAt >= state.contact!.since);

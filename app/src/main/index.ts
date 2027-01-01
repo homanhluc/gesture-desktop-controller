@@ -2,7 +2,7 @@ import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, powerMonitor, screen, shell, systemPreferences } from 'electron';
-import { createInput, FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
+import { createInput, FREE_FRAME_RATE, holdFrameRate, Lens, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
 import { layoutSignature, targetOf, type Display } from '../engines/pointer';
 import { actionName, isCloseApp, ringOf, type Action } from '../shared/actions';
 import { jobOf, slotsOf, waitMs, type Config, type ShortcutName } from '../shared/config';
@@ -10,10 +10,12 @@ import { SWAPPABLE } from '../shared/gestures';
 import { translate } from '../shared/i18n';
 import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode, ShownSlot } from '../shared/ipc';
 import { packHand } from '../shared/recording';
+import { convert, type Point } from '../shared/geometry';
 import { MODES, type RingId } from '../shared/wheel';
 import { parseConfig, serveApi, serveEngine, serveOverlay, type Handlers } from './api';
 import { restrictPermissions, serveAssets } from './assets';
 import { Controller } from './controller';
+import { Focus } from './focus';
 import { isUnplugged, readDisplays, watchDisplays } from './displays';
 import { createLog } from './log';
 import { MetricsWindow } from './metrics';
@@ -88,6 +90,8 @@ function main(): void {
     refresh();
   };
 
+  const toDip = (p: Point) => screen.screenToDipPoint(p);
+  const toPixels = (p: Point) => screen.dipToScreenPoint(p);
   const target = () => targetOf(displays, config.displayId);
   const nameOf = (action: Action) => actionName(action, config.language, platform.os);
   /** Ô nào máy này không làm được việc của nó thì không vẽ. */
@@ -98,16 +102,17 @@ function main(): void {
   };
   const updateOverlays = () => {
     const isRunning = controller.mode === 'on' || controller.mode === 'paused';
-    const { phase = 'idle', touch = null, act = null, sign = null, scroll = 0, wheel = null, picked = null } = lastLive ?? {};
+    const { phase = 'idle', touch = null, act = null, sign = null, scroll = 0, wheel = null, picked = null, isMagnified = false, focus = null } = lastLive ?? {};
+    overlays.showFocus(isRunning && config.autoFocus && platform.hasSight, focus && convert(focus, toDip));
     // Không thao tác nào mở vòng thì khỏi dựng sẵn cửa sổ của nó.
     const hasWheel = SWAPPABLE.some((id) => ringOf(config.gestures[id].action));
     const ring = wheel?.ring ?? picked?.ring ?? 'quick';
     const title = ring === 'quick' || ring === 'modes' ? null : translate(config.language, `mode.${ring}`);
     overlays.showWheel(isRunning && hasWheel ? { type: 'wheel', language: config.language, title, slots: shownIn(ring), wheel, picked } : null);
-    // Đang giơ thế nào thì nói tên việc của thế đó. Chuột phải và ba ngón ra việc ngay nên chỉ cần hình.
+    // Đang giơ thế nào thì nói tên việc của thế đó. Kính lúp mở thì dấu cũng bị phóng to và che mất chỗ đang ngắm, nên ẩn đi như lúc vòng mở. Chuột phải và ba ngón ra việc ngay nên chỉ cần hình.
     const action = jobOf(config, sign ?? (touch === 'middle' ? touch : act));
     overlays.showHud(isRunning && config.showHud ? {
-      type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase, touch, act, scroll,
+      type: 'hud', language: config.language, status: controller.status, camera: controller.camera.status, phase: isMagnified ? 'choosing' : phase, touch, act, scroll,
       action, name: sign && action ? nameOf(action) : '', holdMs: waitMs(config, sign),
     } : null);
   };
@@ -125,6 +130,8 @@ function main(): void {
 
   const controller: Controller = new Controller({
     input, metrics, config: () => config, saveConfig: (next) => applyConfig(next), displays: () => displays, bound: () => bound, now: () => performance.now(),
+    lens: platform.hasLens ? new Lens(warn) : null,
+    focus: platform.hasSight ? new Focus(input, () => overlays.marks.map((mark) => convert(mark, toPixels)), warn) : null,
     pointer: () => (process.platform === 'linux' ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : null),
     out: {
       engine: (command) => engine.send(command),

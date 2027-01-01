@@ -19,6 +19,16 @@ NAME = sys.argv[1] if len(sys.argv) > 1 else 'target'
 Gdk.set_program_class(NAME)
 STEPS = {Gdk.ScrollDirection.UP: (0, -1), Gdk.ScrollDirection.DOWN: (0, 1), Gdk.ScrollDirection.LEFT: (-1, 0), Gdk.ScrollDirection.RIGHT: (1, 0)}
 
+# Các nút đang vẽ trên nền trắng, theo toạ độ của cả desktop. Bài thử gửi vào stdin từng dòng "x y rộng cao".
+BOXES, WINDOWS = [], []
+def on_input(source, _):
+    line = source.readline()
+    if not line: return False
+    BOXES.append([float(v) for v in line.split()])
+    for window in WINDOWS: window.queue_draw()
+    return True
+GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, on_input)
+
 def cover(display, index, g):
     window = Gtk.Window(title=f'{NAME}-{index}')
     window.set_decorated(False)
@@ -33,6 +43,15 @@ def cover(display, index, g):
         dx, dy = (dx, dy) if ok else STEPS.get(e.direction, (0, 0))
         emit('scroll', dx=round(dx, 3), dy=round(dy, 3), **at(e))
         return True
+    def on_draw(_, cr):
+        cr.set_source_rgb(1, 1, 1); cr.paint()
+        cr.set_source_rgb(0.1, 0.1, 0.1)
+        for x, y, w, h in BOXES: cr.rectangle(x - g.x, y - g.y, w, h)
+        cr.fill()
+        return True
+    window.set_app_paintable(True)
+    window.connect('draw', on_draw)
+    WINDOWS.append(window)
     window.connect('button-press-event', on_button)
     window.connect('button-release-event', on_button)
     window.connect('scroll-event', on_scroll)

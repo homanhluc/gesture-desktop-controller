@@ -7,6 +7,7 @@ import { existsSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { liveDisplay } from './display.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
@@ -63,7 +64,7 @@ function open(electron, isRecording, args) {
   process.on('SIGINT', () => {});
   // Trên Wayland, cửa sổ app chạy qua XWayland để thanh trạng thái luôn nằm trên cùng; điều khiển chuột vẫn đi qua portal của Wayland.
   const flags = [...(isRecording ? [`--record=${RECORDINGS}`] : []), ...(IS_LINUX ? ['--ozone-platform=x11'] : [])];
-  const { status, error } = spawnSync(electron, ['.', ...flags, ...args], { cwd: APP, stdio: 'inherit' });
+  const { status, error } = spawnSync(electron, ['.', ...flags, ...args], { cwd: APP, stdio: 'inherit', env: IS_LINUX ? liveDisplay() : process.env });
   if (error) fail(`Không mở được app: ${error.message}`);
   if (isRecording && spawnSync(process.execPath, [join(ROOT, 'tooling/analyze.mjs')], { stdio: 'inherit' }).status !== 0) {
     console.error('Không phân tích được dữ liệu, file ghi vẫn nằm trong tooling/recordings.');
