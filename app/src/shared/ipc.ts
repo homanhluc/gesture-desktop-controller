@@ -49,7 +49,7 @@ export interface InputState {
 }
 
 export interface PlatformInfo { os: 'win32' | 'darwin' | 'linux'; session: 'x11' | 'wayland' | null; desktop: string | null; release: string; version: string; /** Máy này mở được kính lúp. */ hasLens: boolean; /** Máy này cho nhìn màn hình để tự động focus. */ hasSight: boolean }
-export type NoticeCode = 'targetLost' | 'configReset' | 'configUpgraded' | 'wheelAdded' | 'modesAdded' | 'screenLocked';
+export type NoticeCode = 'targetLost' | 'configReset' | 'configUpgraded' | 'wheelAdded' | 'modesAdded' | 'screenLocked' | 'screenAccess' | 'zoomShortcut' | 'lensFailed';
 export interface Notice { id: number; code: NoticeCode; detail: string | null }
 
 export interface AppState {

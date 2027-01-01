@@ -62,7 +62,7 @@ export class Sight {
     const stride = strideOf(width);
     const child = spawn('gst-launch-1.0', pipeline(view), { stdio: ['ignore', 'pipe', 'pipe'] });
     this.child = child;
-    child.stdout.on('data', frames(stride * height, (data) => { if (this.child === child) this.picture = { data, width, height, stride }; }));
+    child.stdout.on('data', frames(stride * height, (data) => { if (this.child === child) this.picture = { data, width, height, stride, step: 1 }; }));
     child.stderr.on('data', (text) => this.log(`nhìn màn hình: ${String(text).trim()}`));
     const end = (reason: string) => {
       if (this.child !== child) return;

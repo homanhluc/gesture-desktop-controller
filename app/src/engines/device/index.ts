@@ -6,7 +6,9 @@ import { createPortalAdapter } from './portal';
 
 /** Đưa lệnh tới từng hệ điều hành, và chỉnh phần cứng camera. Chỗ duy nhất biết đang chạy trên Windows, macOS, X11 hay Wayland. */
 export type { InputController } from './controller';
-export { Lens } from './lens';
+export { GnomeLens, HostLens, type Lens } from './lens';
+export type { LensReply } from './lensHost';
+export { isZoomShortcutOn } from './magnifier';
 export { Sight } from './sight';
 export { FREE_FRAME_RATE, holdFrameRate, restoreFrameRate, stepFrameRateHold } from './webcam';
 export { readX11Monitors, type X11Monitor } from './x11';

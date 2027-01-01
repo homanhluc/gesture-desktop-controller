@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { QUALITIES, SPEED, type Quality } from '../../shared/config';
+import { isLensOn, QUALITIES, SPEED, type Quality } from '../../shared/config';
 import { clamp } from '../../shared/geometry';
 import { control, useApp } from './store';
 
@@ -54,6 +54,8 @@ function Speed() {
 
 export function Settings() {
   const { state: { config, displays, camera, platform }, t, update } = useApp();
+  /** Chưa ai thử trên máy Windows hay Mac thật. */
+  const trial = platform.os === 'linux' ? '' : ' (beta)';
   const screens = displays.filter((d) => d.mirrorOf === null).toSorted((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   return (
     <div className="settings">
@@ -63,8 +65,8 @@ export function Settings() {
       <Choice label={t('settings.quality')} note={camera.status === 'running' && t('settings.actual', { width: camera.width, height: camera.height, fps: camera.fps })} value={config.quality} options={QUALITIES.map((q) => [q, t(`quality.${q}`)] as const)} onChange={(quality) => update({ quality: quality as Quality })} />
       <Row label={t('settings.language')}><Segmented label={t('settings.language')} value={config.language} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} onChange={(language) => update({ language })} /></Row>
       <Row label={t('settings.hud')}><Segmented label={t('settings.hud')} value={config.showHud ? 'on' : 'off'} options={[['on', t('settings.shown')], ['off', t('settings.hidden')]]} onChange={(shown) => update({ showHud: shown === 'on' })} /></Row>
-      {platform.hasLens && <Switch label={t('settings.lens')} note={t('settings.lens.how')} isOn={config.lens} onChange={(lens) => update({ lens })} />}
-      {platform.hasSight && <Switch label={t('settings.focus')} note={t('settings.focus.how')} isOn={config.autoFocus} onChange={(autoFocus) => update({ autoFocus })} />}
+      {platform.hasLens && <Switch label={`${t('settings.lens')}${trial}`} note={t('settings.lens.how')} isOn={isLensOn(config, platform.os)} onChange={(lens) => update({ lens })} />}
+      {platform.hasSight && <Switch label={`${t('settings.focus')}${trial}`} note={t('settings.focus.how')} isOn={config.autoFocus} onChange={(autoFocus) => update({ autoFocus })} />}
       {screens.length > 1 && (
         <Choice label={t('settings.display')} value={config.displayId} options={[['', t('settings.allDisplays')], ...screens.map((d) => [d.id, d.isPrimary ? t('settings.primary', { name: d.name }) : d.name] as const)]} onChange={(displayId) => update({ displayId })} />
       )}

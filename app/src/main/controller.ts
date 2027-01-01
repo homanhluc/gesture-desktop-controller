@@ -40,7 +40,9 @@ export interface ControllerDeps {
   pointer: () => Point | null;
   now: () => number;
   /** Kính lúp của máy, null là máy này không có. */
-  lens: Pick<Lens, 'show'> | null;
+  lens: Lens | null;
+  /** Người dùng đang bật kính lúp, và máy chưa từ chối mở nó. */
+  isLensOn: () => boolean;
   /** Nút hay chữ ở gần một điểm, null là máy này không cho nhìn màn hình. */
   focus: Pick<Focus, 'targetAt' | 'stop'> | null;
   out: Outputs;
@@ -290,7 +292,7 @@ export class Controller {
   private aids(): Pick<SessionContext, 'hasLens' | 'targetAt'> {
     const { lens, focus } = this.deps;
     const config = this.deps.config();
-    return { hasLens: config.lens && lens !== null, ...(config.autoFocus && focus && { targetAt: (at: Point) => focus.targetAt(at) }) };
+    return { hasLens: lens !== null && this.deps.isLensOn(), ...(config.autoFocus && focus && { targetAt: (at: Point) => focus.targetAt(at) }) };
   }
 
   /** Không có tay thì người dùng có thể đang dùng chuột thật: nhớ chỗ con trỏ đang đứng, để lúc tay trở lại còn biết mà gửi lệnh di. */

@@ -69,7 +69,7 @@ describe('viền focus', () => {
     const data = new Uint8Array(width * height).fill(255);
     const fill = (x: number, y: number, w: number, h: number, shade: number) => { for (let row = y; row < y + h; row++) data.fill(shade, row * width + x, row * width + x + w); };
     const button = { x: 1000, y: 500, width: 24, height: 24 };
-    const look = () => findTarget({ data, width, height, stride: width }, { x: 1040, y: 530 }, frameOf(button));
+    const look = () => findTarget({ data, width, height, stride: width, step: 1 }, { x: 1040, y: 530 }, frameOf(button));
     fill(1000, 500, 24, 24, 0);
     const before = look();
     expect(before).not.toBeNull();

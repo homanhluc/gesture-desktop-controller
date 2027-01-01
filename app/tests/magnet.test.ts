@@ -9,7 +9,7 @@ const SIZE = { width: 1920, height: 1080 };
 function paint(...rects: readonly Rect[]): Picture {
   const data = new Uint8Array(SIZE.width * SIZE.height).fill(255);
   for (const { x, y, width, height } of rects) for (let row = y; row < y + height; row++) data.fill(0, row * SIZE.width + x, row * SIZE.width + x + width);
-  return { data, ...SIZE, stride: SIZE.width };
+  return { data, ...SIZE, stride: SIZE.width, step: 1 };
 }
 const box = (x: number, y: number, width = 24, height = 24): Rect => ({ x, y, width, height });
 /** Khung rỗng nét 1 px. */
@@ -44,6 +44,12 @@ describe('[F1] tìm vật gần con trỏ nhất', () => {
   it('đường kẻ và hình do chính app vẽ không phải là vật', () => {
     expect(findTarget(paint(box(1000, 500, 60, 1)), { x: 1020, y: 512 })).toBeNull();
     expect(findTarget(paint(BUTTON), { x: 985, y: 512 }, [box(996, 496, 32, 32)])).toBeNull();
+  });
+  it('hình màu đọc một kênh cũng ra đúng vật đó', () => {
+    const gray = paint(BUTTON);
+    const color = new Uint8Array(gray.data.length * 4).fill(7);
+    gray.data.forEach((shade, i) => { color[i * 4 + 1] = shade; });
+    near(findTarget({ ...SIZE, data: color.subarray(1), stride: SIZE.width * 4, step: 4 }, { x: 985, y: 512 }), BUTTON);
   });
   it('sát góc màn hình vẫn chạy', () => { for (const at of [{ x: 0, y: 0 }, { x: 1919, y: 1079 }]) expect(findTarget(paint(BUTTON), at)).toBeNull(); });
   it('bấm vào giữa nút vuông; nút dài thì chỉ vào vừa đủ sâu, không kéo sang đầu kia', () => {

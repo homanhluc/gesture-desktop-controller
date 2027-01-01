@@ -1,7 +1,7 @@
 import { clamp, contains, type Point, type Rect } from '../../shared/geometry';
 
-/** Hình một màn hình, mỗi điểm ảnh một byte sáng tối. `stride` là số byte của một hàng. */
-export interface Picture { data: Uint8Array; width: number; height: number; stride: number }
+/** Hình một màn hình. `stride` là số byte của một hàng, `step` là số byte của một điểm ảnh: hình màu thì chỉ đọc một kênh. */
+export interface Picture { data: Uint8Array; width: number; height: number; stride: number; step: number }
 
 /** Mọi kích thước tính theo cạnh ngắn của màn hình, vì màn nét gấp đôi thì nút cũng to gấp đôi. Trên màn cao 1080: tìm trong 32 px, vật to nhất 220×64, chữ cách nhau 7 px là cùng một vật. */
 const SHARE = { reach: 0.03, width: 0.204, height: 0.06, least: 0.006, gap: 0.0065 };
@@ -32,13 +32,13 @@ export const distanceTo = ({ x, y, width, height }: Rect, p: Point): number => M
 interface Blob extends Rect { /** Chạm mép vùng đang xét: còn kéo dài ra ngoài nên không biết to bao nhiêu. */ isCut: boolean; /** Điểm gần con trỏ nhất của nó cách bao xa. */ near: number }
 
 /** Điểm nào là mép của một vật. `ignored` là hình do chính app vẽ lên màn. */
-function edgesOf({ data, stride }: Picture, area: Rect, ignored: readonly Rect[]): Uint8Array {
+function edgesOf({ data, stride, step }: Picture, area: Rect, ignored: readonly Rect[]): Uint8Array {
   const edges = new Uint8Array(area.width * area.height);
   const own = ignored.filter((r) => r.x < area.x + area.width && r.x + r.width > area.x && r.y < area.y + area.height && r.y + r.height > area.y);
   for (let y = 0; y < area.height - 1; y++) for (let x = 0; x < area.width - 1; x++) {
-    const at = (area.y + y) * stride + area.x + x;
+    const at = (area.y + y) * stride + (area.x + x) * step;
     const here = data[at]!;
-    if (Math.abs(here - data[at + 1]!) <= EDGE && Math.abs(here - data[at + stride]!) <= EDGE) continue;
+    if (Math.abs(here - data[at + step]!) <= EDGE && Math.abs(here - data[at + stride]!) <= EDGE) continue;
     const p = { x: area.x + x, y: area.y + y };
     if (!own.some((r) => contains(r, p))) edges[y * area.width + x] = 1;
   }

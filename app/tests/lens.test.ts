@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TAP_MS } from '../src/engines/action/interaction';
-import { Lens } from '../src/engines/device/lens';
+import { GnomeLens } from '../src/engines/device/lens';
 import { LENS_ZOOM } from '../src/shared/config';
 import { Desk } from './desk';
 import type { Player } from './player';
@@ -90,7 +90,7 @@ describe.skipIf(process.platform === 'win32')('[L2] kính lúp của GNOME', () 
   afterEach(() => { vi.unstubAllEnvs(); rmSync(folder, { recursive: true, force: true }); });
 
   it('mở thì phóng cả màn và không hỏi cây trợ năng; đóng thì trả lại đúng cài đặt cũ', async () => {
-    const lens = new Lens((message) => { throw new Error(message); });
+    const lens = new GnomeLens((message) => { throw new Error(message); });
     lens.show(true);
     await vi.waitFor(() => expect(isOn()).toBe(true));
     expect(settings()).toMatchObject({ 'focus-tracking': 'none', 'caret-tracking': 'none', 'screen-position': 'full-screen', 'mag-factor': String(LENS_ZOOM) });
@@ -98,7 +98,7 @@ describe.skipIf(process.platform === 'win32')('[L2] kính lúp của GNOME', () 
     await vi.waitFor(isRestored);
   });
   it('đóng rồi mở lại ngay lúc còn đang trả cài đặt: cuối cùng vẫn mở, và vẫn nhớ đúng cài đặt cũ', async () => {
-    const lens = new Lens(() => {});
+    const lens = new GnomeLens(() => {});
     lens.show(true);
     await vi.waitFor(() => expect(isOn()).toBe(true));
     lens.show(false);
@@ -110,7 +110,7 @@ describe.skipIf(process.platform === 'win32')('[L2] kính lúp của GNOME', () 
   });
   it('người dùng đang tự bật kính lúp thì để nguyên', async () => {
     writeFileSync(join(folder, 'set', 'screen-magnifier-enabled'), 'true');
-    const lens = new Lens(() => {});
+    const lens = new GnomeLens(() => {});
     lens.show(true);
     await new Promise((resolve) => { setTimeout(resolve, 200); });
     lens.show(false);

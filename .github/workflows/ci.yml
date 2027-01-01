@@ -26,3 +26,8 @@ jobs:
           node-version: 24
       # --stop: app nạp hết code và thư viện gốc rồi tự thoát.
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node installs/run.mjs --stop
+      - run: npm --prefix app test
+      # Kính lúp và nhìn màn hình thì chỉ hệ điều hành thật mới trả lời được.
+      - if: runner.os != 'Linux'
+        timeout-minutes: 5
+        run: node tooling/native/run.mjs

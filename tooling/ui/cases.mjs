@@ -113,7 +113,7 @@ const DRILL = { type: 'drill', cue: 'index', n: 7, of: 36, ms: 1700 };
 const CUES = ['index', 'middle', 'drag', 'move', 'rest', 'chin', 'head'];
 const RECORDING = { recording: '/home/ban/recordings' };
 const NEEDS_SETUP = { shortcuts: { toggle: 'needsSetup', stop: 'needsSetup' } };
-const NOTICES = { targetLost: 'HDMI-1', configReset: '/home/ban/.config/gesture-desktop-controller/config.json.hong-1798650000000', configUpgraded: '/home/ban/.config/gesture-desktop-controller/config.json.v5', wheelAdded: '/home/ban/.config/gesture-desktop-controller/config.json.v6', modesAdded: '/home/ban/.config/gesture-desktop-controller/config.json.v7', screenLocked: null };
+const NOTICES = { targetLost: 'HDMI-1', configReset: '/home/ban/.config/gesture-desktop-controller/config.json.hong-1798650000000', configUpgraded: '/home/ban/.config/gesture-desktop-controller/config.json.v5', wheelAdded: '/home/ban/.config/gesture-desktop-controller/config.json.v6', modesAdded: '/home/ban/.config/gesture-desktop-controller/config.json.v7', screenLocked: null, screenAccess: null, zoomShortcut: null, lensFailed: null };
 /** Đặt cửa sổ vào một trạng thái, kèm hình tay khớp với nó. */
 async function enter({ ui, stub }, name) {
   const [state, change] = STATES[name];
@@ -312,6 +312,16 @@ export const CASES = [
         check(`nhiều màn, nhiều camera ${language} ${size[0]} px`, found.length === 0, found);
         await shot(`settings-many-${language}-${size[0]}`);
       }
+      // Windows và macOS: cả hai tính năng đều ghi là bản thử, và phải tự bật.
+      await stub('set', { platform: { os: 'darwin', session: null, desktop: null, release: '25.0', version: '1.5.0', hasLens: true, hasSight: true } });
+      for (const language of LANGUAGES) {
+        await config({ language });
+        await pause(ui);
+        const found = await flaws(ui);
+        check(`máy Mac, cửa sổ nhỏ nhất, ${language}`, found.length === 0, found);
+        await shot(`settings-mac-${language}`);
+      }
+      check('chưa chọn thì kính lúp đang tắt', saved().lens === null && await ui.getByRole('radiogroup', { name: 'Magnifier (beta)' }).getByText('Off').evaluate((text) => text.previousElementSibling.checked), saved().lens);
     },
   },
   {

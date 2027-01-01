@@ -88,8 +88,8 @@ export const configSchema = z.object({
   quality: z.enum(QUALITIES).default('low'),
   /** Hiện dấu trạng thái cạnh con trỏ lúc điều khiển. */
   showHud: z.boolean().default(true),
-  /** Giữ ngón giữa để phóng to quanh con trỏ. */
-  lens: z.boolean().default(true),
+  /** Giữ ngón giữa để phóng to quanh con trỏ. null là người dùng chưa chọn, xem `isLensOn`. */
+  lens: z.boolean().nullable().default(null),
   /** Con trỏ dừng gần một nút thì cú bấm rơi vào nút đó. Nhìn hình để đoán nên có lúc đoán sai: ai cần thì bật. */
   autoFocus: z.boolean().default(false),
   /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
@@ -131,5 +131,8 @@ export function waitMs(config: Jobs, id: string | null): number | null {
   }
   return isCloseApp(action) ? CLOSE_HOLD_MS : null;
 }
+
+/** Kính lúp bật sẵn trên Linux. Windows và macOS chưa được thử trên máy thật nên người dùng phải tự bật. */
+export const isLensOn = ({ lens }: Pick<Config, 'lens'>, os: string): boolean => lens ?? os === 'linux';
 
 export const defaultConfig = (): Config => configSchema.parse({ version: CONFIG_VERSION });

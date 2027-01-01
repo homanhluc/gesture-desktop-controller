@@ -1,5 +1,9 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { fork, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { LENS_ZOOM } from '../../shared/config';
+import type { LensReply } from './lensHost';
+
+/** Mở và đóng kính lúp của hệ điều hành. Gọi bao nhiêu lần cũng được, chỉ lúc đổi mới có việc. */
+export interface Lens { show(isOn: boolean): void }
 
 /** Người dùng đang tự bật kính lúp của GNOME: không đụng vào. */
 const ALREADY_ON = 3;
@@ -21,8 +25,8 @@ cat >/dev/null
 gsettings set $A screen-magnifier-enabled false
 eval "$undo"`;
 
-/** Mở và đóng kính lúp của hệ điều hành. Gọi bao nhiêu lần cũng được, chỉ lúc đổi mới có việc. */
-export class Lens {
+/** Kính lúp của GNOME. */
+export class GnomeLens implements Lens {
   private child: ChildProcessWithoutNullStreams | null = null;
   private isWanted = false;
   constructor(private readonly log: (message: string) => void) {}
@@ -46,5 +50,31 @@ export class Lens {
       this.child = null;
       if (code === 0 && this.isWanted) this.open();
     });
+  }
+}
+
+/** Kính lúp của Windows và macOS, do tiến trình `file` giữ. Không mở được thì báo `onFail`, lần sau vẫn thử lại được. */
+export class HostLens implements Lens {
+  private child: ChildProcess | null = null;
+  private isWanted = false;
+  constructor(private readonly file: string, private readonly onFail: (reply: LensReply) => void) {}
+
+  show(isOn: boolean): void {
+    if (isOn === this.isWanted) return;
+    this.isWanted = isOn;
+    if (isOn) this.child ??= this.start();
+    if (this.child?.connected) this.child.send(isOn);
+  }
+
+  private start(): ChildProcess {
+    // Nhóm tiến trình riêng, như tiến trình canh chừng: Ctrl+C trong terminal không giết nó trước khi nó kịp thu màn hình lại.
+    const child = fork(this.file, [], { detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+    child.on('message', (reply) => this.onFail(reply as LensReply));
+    child.on('error', (error) => this.onFail({ error: error.message }));
+    child.on('exit', (code) => {
+      this.child = null;
+      if (code !== 0) this.onFail({ error: `mã ${code}` });
+    });
+    return child;
   }
 }

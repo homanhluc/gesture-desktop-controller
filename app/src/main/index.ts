@@ -2,10 +2,10 @@ import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, powerMonitor, screen, shell, systemPreferences } from 'electron';
-import { createInput, FREE_FRAME_RATE, holdFrameRate, Lens, restoreFrameRate, stepFrameRateHold, type InputController } from '../engines/device';
+import { createInput, FREE_FRAME_RATE, GnomeLens, holdFrameRate, HostLens, restoreFrameRate, stepFrameRateHold, type InputController, type LensReply } from '../engines/device';
 import { layoutSignature, targetOf, type Display } from '../engines/pointer';
 import { actionName, isCloseApp, ringOf, type Action } from '../shared/actions';
-import { jobOf, slotsOf, waitMs, type Config, type ShortcutName } from '../shared/config';
+import { isLensOn, jobOf, slotsOf, waitMs, type Config, type ShortcutName } from '../shared/config';
 import { SWAPPABLE } from '../shared/gestures';
 import { translate } from '../shared/i18n';
 import type { AppState, ControlMode, EngineFrame, Live, Notice, NoticeCode, ShownSlot } from '../shared/ipc';
@@ -15,7 +15,8 @@ import { MODES, type RingId } from '../shared/wheel';
 import { parseConfig, serveApi, serveEngine, serveOverlay, type Handlers } from './api';
 import { restrictPermissions, serveAssets } from './assets';
 import { Controller } from './controller';
-import { Focus } from './focus';
+import { needsOf, openPage } from './darwin';
+import { Focus, shotEyes, streamEyes } from './focus';
 import { isUnplugged, readDisplays, watchDisplays } from './displays';
 import { createLog } from './log';
 import { MetricsWindow } from './metrics';
@@ -90,8 +91,9 @@ function main(): void {
     refresh();
   };
 
-  const toDip = (p: Point) => screen.screenToDipPoint(p);
-  const toPixels = (p: Point) => screen.dipToScreenPoint(p);
+  // macOS dùng một hệ toạ độ cho cả chuột lẫn cửa sổ, và Electron ở đó không có hai hàm đổi này.
+  const toDip = (p: Point) => (platform.os === 'darwin' ? p : screen.screenToDipPoint(p));
+  const toPixels = (p: Point) => (platform.os === 'darwin' ? p : screen.dipToScreenPoint(p));
   const target = () => targetOf(displays, config.displayId);
   const nameOf = (action: Action) => actionName(action, config.language, platform.os);
   /** Ô nào máy này không làm được việc của nó thì không vẽ. */
@@ -128,10 +130,20 @@ function main(): void {
     controller.onEngineCrash(engineCrashes.length <= MAX_ENGINE_RESTARTS);
   });
 
+  /** Máy không mở được kính lúp thì thôi thử, kẻo con trỏ chậm lại mà màn hình không phóng. Người dùng tắt bật lại trong Cài đặt thì thử lại. */
+  let isLensRefused = false;
+  const onLensFail = (reply: LensReply) => {
+    isLensRefused = true;
+    if (reply === 'shortcutOff') return notify('zoomShortcut');
+    warn(`kính lúp lỗi: ${reply.error}`);
+    notify('lensFailed');
+  };
+
   const controller: Controller = new Controller({
     input, metrics, config: () => config, saveConfig: (next) => applyConfig(next), displays: () => displays, bound: () => bound, now: () => performance.now(),
-    lens: platform.hasLens ? new Lens(warn) : null,
-    focus: platform.hasSight ? new Focus(input, () => overlays.marks.map((mark) => convert(mark, toPixels)), warn) : null,
+    lens: !platform.hasLens ? null : platform.os === 'linux' ? new GnomeLens(warn) : new HostLens(join(import.meta.dirname, 'lens.js'), onLensFail),
+    isLensOn: () => isLensOn(config, platform.os) && !isLensRefused,
+    focus: platform.hasSight ? new Focus(platform.session === 'wayland' ? streamEyes(input, warn) : shotEyes(() => displays, warn), () => overlays.marks.map((mark) => convert(mark, toPixels))) : null,
     pointer: () => (process.platform === 'linux' ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : null),
     out: {
       engine: (command) => engine.send(command),
@@ -162,7 +174,21 @@ function main(): void {
     recorder?.write({ type: 'config', config });
     saveConfig(configFile, next);
     controller.configChanged(before, next);
+    if (before.lens !== next.lens) isLensRefused = false;
     refresh();
+    if (platform.os === 'darwin') askDarwin(before, next);
+  }
+
+  /** macOS còn đòi người dùng bật thêm gì thì nói rõ và mở đúng trang đó. */
+  function askDarwin(before: Config, next: Config): void {
+    try {
+      for (const need of needsOf(before, next)) {
+        notify(need);
+        void openPage(need);
+      }
+    } catch (error) {
+      warn(`không hỏi được quyền của macOS: ${String(error)}`);
+    }
   }
 
   const updateDisplays = () => {

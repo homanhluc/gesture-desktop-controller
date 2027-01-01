@@ -181,25 +181,29 @@ export const CASES = [
     },
   },
   {
-    name: 'focus', rig: 'wayland', title: 'tự động focus: dừng cạnh một nút thì nút có viền, cú bấm rơi vào giữa nút; viền không bị tưởng là nút', video: 'focus',
+    name: 'focus', title: 'tự động focus: dừng cạnh một nút thì nút có viền, cú bấm rơi vào giữa nút; viền không bị tưởng là nút', video: 'focus',
     async run({ desk, target, check }) {
-      await desk.configure({ autoFocus: true });
+      // Rig X11 không có bộ trộn hình nên cửa sổ trong suốt thành ô đen: bỏ dấu cạnh con trỏ, và không xét được viền có đứng yên không.
+      const isMixed = process.env.GDC_RIG === 'wayland';
+      await desk.configure({ autoFocus: true, showHud: isMixed });
       await start(desk);
-      const isStill = () => { const last = target.of('motion').at(-1); return last && Date.now() - last.at > 900 && last; };
+      // Con trỏ sát mép trên là tay mới dẫn xong đoạn đầu, chưa tới chỗ sẽ dừng lại.
+      const isStill = () => { const last = target.of('motion').at(-1); return last && last.y > 60 && Date.now() - last.at > 900 && last; };
       await until(async () => (await desk.lives()).filter((l) => l.phase === 'move').length > 60, 15000);
-      const at = await until(isStill, 5000);
-      // Bên phải phía dưới là chỗ của dấu cạnh con trỏ, nên nút nằm bên trái; con trỏ sát mép trên thì nút nằm thấp xuống.
-      const button = { x: Math.round(at.x) - 38, y: Math.round(at.y) + (at.y < 60 ? 14 : -30), width: 24, height: 24 };
+      const at = await until(isStill, 8000);
+      // Bên phải phía dưới là chỗ của dấu cạnh con trỏ, nên nút nằm bên trái.
+      const button = { x: Math.round(at.x) - 38, y: Math.round(at.y) - 30, width: 24, height: 24 };
       check('chưa có nút nào thì không có viền', (await desk.lives()).every((l) => l.focus === null));
       target.draw(button);
       const seen = await until(async () => (await desk.lives()).at(-1).focus, 3000);
-      check('thấy nút', seen && Math.abs(seen.x - button.x) <= 2 && Math.abs(seen.y - button.y) <= 2 && Math.abs(seen.width - 24) <= 3, JSON.stringify({ at: [at.x, at.y], button, seen }));
+      check('thấy nút', seen && Math.abs(seen.x - button.x) <= 2 && Math.abs(seen.y - button.y) <= 2 && Math.abs(seen.width - 24) <= 3, JSON.stringify({ at: [at.x, at.y], button, seen }) + (seen ? '' : spawnSync('sh', ['-c', `tail -n 5 '${desk.data}'/logs/*`], { encoding: 'utf8' }).stdout));
       await sleep(700);
       screenshot(join(RECORDINGS, 'focus.png'));
       const since = (await desk.lives()).slice(-20).map((l) => l.focus && [l.focus.x, l.focus.y, l.focus.width, l.focus.height].join());
-      check('viền đứng yên quanh nút, không nhấp nháy', new Set(since).size === 1, [...new Set(since)].join(' | '));
+      if (isMixed) check('viền đứng yên quanh nút, không nhấp nháy', new Set(since).size === 1, [...new Set(since)].join(' | '));
       const press = await until(() => target.of('press')[0], 15000);
       check('bấm trúng nút', press && inside(press, button), JSON.stringify(press));
+      if (!isMixed) return;
       await desk.control('pause');
       check('tạm dừng thì thôi nhìn màn hình', await until(() => spawnSync('pgrep', ['-f', '^gst-launch-1.0 -q pipewiresrc']).status !== 0, 2000));
     },

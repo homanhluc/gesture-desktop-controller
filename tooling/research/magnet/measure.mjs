@@ -23,7 +23,7 @@ const has = (r, p) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.width && p.y < r
 
 const toGray = (png) => {
   const { stdout } = spawnSync('python3', ['-c', 'import sys,io; from PIL import Image; sys.stdout.buffer.write(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("L").tobytes())'], { input: png, maxBuffer: 1e8 });
-  return { data: new Uint8Array(stdout), ...SIZE, stride: SIZE.width };
+  return { data: new Uint8Array(stdout), ...SIZE, stride: SIZE.width, step: 1 };
 };
 
 /** Ngón để yên vẫn run quanh một chỗ: viền đổi bao nhiêu lần, khi theo thẳng từng khung hình và khi bám vật cũ. */
