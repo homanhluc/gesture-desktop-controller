@@ -9,8 +9,8 @@
 | Ubuntu, X11 | XTEST | không gì cả | e2e trong Xorg ảo, 3 màn |
 | Ubuntu, GNOME Wayland | portal RemoteDesktop | hộp thoại: chọn mọi màn, bật Allow Remote Interaction, Share. Lần sau dùng lại token; token cũ thiếu màn đang cần thì hỏi lại | e2e trong GNOME 46 ảo, 3 màn |
 | KDE và Wayland khác | cũng portal đó, nếu desktop có | như trên | **Not tested** |
-| Windows | SendInput | không gì cả. Cửa sổ chạy quyền admin thì Windows chặn | **Not tested** |
-| macOS | CGEvent | cho phép Camera và Accessibility | **Not tested** |
+| Windows | SendInput | không gì cả. Cửa sổ chạy quyền admin thì Windows chặn | **Not tested** với tay thật. Kính lúp và nhìn màn hình: đạt trên máy GitHub |
+| macOS | CGEvent | cho phép Camera và Accessibility; tự động focus cần thêm Ghi màn hình, kính lúp cần bật phím tắt thu phóng | **Not tested** với tay thật. Nhìn màn hình: đạt trên máy GitHub. Kính lúp: mới thấy nó từ chối đúng lúc |
 | bộ cài `.deb` | | | bản giải nén chạy e2e X11: 15/17 ca, hai ca `apps` và `close` còn chờ cử chỉ cũ |
 | bộ cài `.exe`, `.dmg`; scale khác 100% | | | **Not tested** |
 
@@ -58,5 +58,11 @@ Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để 
 - **GNOME khởi động lại là đổi mã vào màn hình**, còn terminal mở từ trước vẫn giữ mã cũ: app chết ngay với "Invalid MIT-MAGIC-COOKIE-1". `installs/display.mjs` lấy mã của phiên đang chạy từ systemd.
 - **Kính lúp (`lens.ts`) là kính lúp có sẵn của GNOME, bật bằng gsettings.** Một tiến trình `sh` tách riêng nhớ cài đặt cũ và trả lại khi app đóng stdin, nên app bị giết vẫn trả. Mất điện đúng lúc kính mở thì chưa trả được.
   Theo bàn phím và con trỏ chữ phải để `none`, vì hai thứ đó dùng AT-SPI.
+- **Kính lúp của Windows và macOS (`magnifier.ts`) chạy trong tiến trình riêng `lensHost.ts`**, đường nối với app đứt là nó thu màn hình lại. Người dùng đang tự phóng to thì để nguyên.
+  Windows: Magnification API, chỉ phóng đúng vùng được bảo nên phải tự dời theo con trỏ mỗi 10 ms. Cần app 64 bit.
+  macOS: không có hàm nào để app phóng to, chỉ có phím tắt ⌥⌘8 và phải bật trước trong Trợ năng. Đây là chỗ duy nhất gửi phím ngoài `InputController`: nhấn rồi nhả ngay trong một lần gọi, không giữ gì.
+  Máy từ chối thì `isLensRefused` trong `main/index.ts` coi như không có kính, để con trỏ không chậm lại vô ích.
+- **Nhìn màn hình ở Windows, macOS và X11 (`main/shots.ts`) là chụp từng tấm bằng `desktopCapturer`**, 5 hình/giây, chỉ lúc tay đang ngắm. Ba màn trên X11: 48–62 ms một tấm. macOS chưa cho quyền thì chụp hỏng, 5 giây sau mới thử lại.
+- **Thử hai thứ đó trên hệ điều hành thật: `tooling/native/run.mjs`**, CI chạy mỗi lần đẩy code. Nó phóng to màn hình thật, đừng chạy trên máy đang có người dùng.
 - **`videorate` của GStreamer abort với luồng hình của GNOME** (assertion: hình không ghi dài bao lâu), thêm `do-timestamp` cũng vậy. `sight.ts` xin nhịp thẳng GNOME bằng `max-framerate`: 9,8 hình/giây, trễ chừng 70 ms, 4,5% một nhân khi màn hình đổi liên tục.
 - **Hình màn hình có cả viền và dấu của chính app.** `marks` trong `windows.ts` là phần phải bỏ qua. Nó phủ tới sát mép vật thì vật bị thấy nhỏ đi 1 px mỗi vòng, viền co lại rồi nhảy.

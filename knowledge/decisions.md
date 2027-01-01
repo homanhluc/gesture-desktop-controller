@@ -2,7 +2,21 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
-## 01/01/2027: kính lúp và tự động focus
+## 01/01/2027: kính lúp và tự động focus trên Windows, macOS, và focus trên X11
+
+Người dùng muốn có ở đó dù chưa ai thử bằng tay. Vì vậy cả hai mặc định tắt và ghi beta; `lens` là null khi người dùng chưa chọn (`isLensOn`).
+
+| | Windows | macOS | Đã kiểm thật |
+|---|---|---|---|
+| Kính lúp | Magnification API | phím tắt ⌥⌘8 | Windows của GitHub: mở 2,5 lần, đóng, mở lại, app bị giết thì về 1 |
+| Nhìn màn hình | `desktopCapturer` | `desktopCapturer` | nút 24 px tìm trúng từng px trên Windows, macOS, X11; thêm e2e `focus` trên X11 |
+
+Đã bỏ: `MagSetInputTransform` (cần quyền UIAccess, chỉ cho bút và cảm ứng); ctrl và cuộn giả trên macOS (không mở được thu phóng); `CGWindowListCreateImage` (Apple đã bỏ);
+giữ luồng hình liên tục (chụp không nghỉ tốn 74% một nhân với ba màn).
+
+Chưa biết: bấm lúc đang phóng trên Windows có đúng chỗ không, ⌥⌘8 gửi bằng CGEvent có được macOS nhận không, màn Retina và scale khác 100%. Xem lại khi có người dùng máy đó báo về.
+
+## 01/01/2027: kính lúp và tự động focus trên GNOME
 
 Người dùng yêu cầu cả hai, có chỗ bật tắt. Kính lúp mặc định bật, tự động focus mặc định tắt.
 

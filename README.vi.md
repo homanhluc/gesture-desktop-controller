@@ -26,7 +26,7 @@
 |:-:|---|---|
 | <img src="docs/hand-move.svg" width="84" alt="Ngón trỏ duỗi thẳng"> | Duỗi thẳng ngón trỏ rồi nhích ngón hay cổ tay | Con trỏ đi theo |
 | <img src="docs/hand-index.svg" width="84" alt="Ngón cái chạm ngón trỏ"> | Ngón cái chạm ngón trỏ | Chuột trái. Chạm hai lần là bấm đúp, chạm giữ rồi đưa tay là kéo |
-| <img src="docs/hand-middle.svg" width="84" alt="Ngón cái chạm ngón giữa"> | Ngón cái chạm ngón giữa rồi thả | Chuột phải. Giữ gần một giây thì phóng to màn hình (Linux dùng GNOME) |
+| <img src="docs/hand-middle.svg" width="84" alt="Ngón cái chạm ngón giữa"> | Ngón cái chạm ngón giữa rồi thả | Chuột phải. Giữ gần một giây thì phóng to màn hình |
 | <img src="docs/hand-scroll.svg" width="84" alt="Nắm tay chìa ngón cái, có mũi tên cong quanh đầu ngón"> | Nắm tay, chìa ngón cái ra, dừng một nhịp rồi lắc cổ tay | Cuộn. Ngón cái lên thì cuộn xuống, xuống thì cuộn lên. Lắc chậm thì trang đi theo, lắc nhanh thì trang trôi tiếp. Đưa ngón về thì trang không lùi. Muốn đổi chiều thì dừng nửa giây |
 | <img src="docs/hand-victory.svg" width="84" alt="Chữ V bằng ngón trỏ và ngón giữa, có vòng sáu chấm"> | Giơ chữ V: ngón trỏ và ngón giữa thẳng, tách rộng, ngón cái gập vào, giữ yên hơn một giây | Mở **vòng chọn nhanh** quanh con trỏ. Chỉ về một ô rồi bấm như chuột trái là lấy, hạ tay là thôi |
 | <img src="docs/hand-four.svg" width="84" alt="Bốn ngón giơ thẳng, ngón cái gập vào"> | Giơ thẳng bốn ngón, ngón cái gập vào lòng bàn tay | Mở ngay **vòng chế độ** |
@@ -41,9 +41,17 @@
 
 **Vòng chế độ** có sáu chế độ: Cửa sổ, Thuyết trình, Media, Đọc, Soạn thảo, Trình duyệt. Chọn một chế độ thì sáu việc của nó hiện ra ngay, chọn một việc nữa là xong và app về lại bình thường. Ở ô âm lượng hay phóng to thì giữ ngón là làm tiếp. Các ô cũng đổi được bằng nút **Đổi**.
 
-**Kính lúp** giúp bấm trúng nút nhỏ. Giữ ngón cái trên ngón giữa đến khi cả màn hình phóng to 2,5 lần, con trỏ cũng chậm lại theo. Bấm một cái là màn hình tự thu lại. Giữ lần nữa, nắm tay hay hạ tay cũng đóng. App dùng kính lúp có sẵn của GNOME và trả lại đúng cài đặt kính lúp cũ của bạn. Chỉ có trên Linux dùng GNOME, mặc định bật.
+**Kính lúp** giúp bấm trúng nút nhỏ. Giữ ngón cái trên ngón giữa đến khi cả màn hình phóng to 2,5 lần, con trỏ cũng chậm lại theo. Bấm một cái là màn hình tự thu lại. Giữ lần nữa, nắm tay hay hạ tay cũng đóng. App dùng kính lúp có sẵn của máy:
 
-**Tự động focus (thử nghiệm)**: khi bạn đưa chậm lại, nút hay chữ gần con trỏ nhất có viền đỏ, và cú chạm nhanh sẽ rơi vào đó. Giữ hay kéo thì vẫn bắt đầu đúng chỗ con trỏ. Thử trên năm trang mẫu, tay ngắm lệch khoảng 8 px: số cú bấm trúng tăng từ 70% lên 86%. Nếu các nút nằm sát nhau và tay lệch nhiều hơn thì nó cũng chọn nhầm nhiều hơn một chút, nên mặc định tắt, bạn bật trong **Cài đặt**. Nó nhìn màn hình mà bạn đã chia sẻ với app, chỉ trong bộ nhớ và chỉ trên máy bạn. Chỉ có trên GNOME Wayland; nếu không thấy trong Cài đặt thì chạy `sudo apt install gstreamer1.0-tools gstreamer1.0-pipewire` rồi mở lại app.
+- **Linux dùng GNOME**: mặc định bật. App trả lại đúng cài đặt kính lúp cũ của bạn.
+- **Windows (beta)**: mặc định tắt, bạn bật trong **Cài đặt**.
+- **macOS (beta)**: mặc định tắt, bạn bật trong **Cài đặt**. Trước đó vào Cài đặt hệ thống, Trợ năng, Thu phóng, bật phím tắt để thu phóng. Phóng to mấy lần là do macOS quyết định.
+
+**Tự động focus (thử nghiệm)**: khi bạn đưa chậm lại, nút hay chữ gần con trỏ nhất có viền đỏ, và cú chạm nhanh sẽ rơi vào đó. Giữ hay kéo thì vẫn bắt đầu đúng chỗ con trỏ. Thử trên năm trang mẫu, tay ngắm lệch khoảng 8 px: số cú bấm trúng tăng từ 70% lên 86%. Nếu các nút nằm sát nhau và tay lệch nhiều hơn thì nó cũng chọn nhầm nhiều hơn một chút, nên mặc định tắt, bạn bật trong **Cài đặt**. Nó nhìn màn hình của bạn, chỉ trong bộ nhớ và chỉ trên máy bạn.
+
+- **Windows, và Linux dùng X11**: không phải cài gì thêm.
+- **macOS**: cần quyền Ghi màn hình. App mở sẵn đúng trang đó, cho phép xong thì mở lại app.
+- **Linux, GNOME Wayland**: nếu không thấy trong Cài đặt thì chạy `sudo apt install gstreamer1.0-tools gstreamer1.0-pipewire` rồi mở lại app. Các desktop Wayland khác chưa có.
 
 **Đổi thao tác có sẵn.** Chuột phải, Chọn ứng dụng, Vòng chọn nhanh và Đổi chế độ đều có nút **Đổi**. Bạn gán việc khác cho thế tay đó, hoặc giữ nguyên việc và giơ một thế tay mới ba lần. Lúc nào cũng có nút đưa về như ban đầu.
 
@@ -147,7 +155,8 @@ Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một
 |---|---|
 | Ubuntu 24.04, GNOME 46, Wayland | Đã dùng trên một máy thật có ba màn hình, và thử trong desktop ảo |
 | Ubuntu 24.04, X11 | Đã thử trong desktop ảo có ba màn hình |
-| Windows, macOS | **Chưa thử trên máy thật.** Mới chỉ có unit test |
+| Windows | **Chưa ai dùng bằng tay thật.** Trên máy Windows của GitHub: app mở được, kính lúp mở và đóng đúng, tự động focus tìm ra nút |
+| macOS | **Chưa ai dùng bằng tay thật.** Trên máy Mac của GitHub: app mở được, tự động focus tìm ra nút. Kính lúp thì chưa thấy chạy lần nào |
 | KDE và Wayland khác, màn hình phóng to khác 100% | **Chưa thử** |
 
 Bạn có máy thuộc nhóm chưa thử? [Kể chúng tôi nghe](https://github.com/homanhluc/gesture-desktop-controller/issues), chạy được hay không đều quý. Lúc này đó là cách giúp nhiều nhất.
