@@ -10,7 +10,7 @@ Màu, cỡ chữ, bo góc dùng chung ở `ui/tokens.css`. Lời văn ở `app/s
 | `Hand.tsx` | hình minh hoạ, vẽ từ toạ độ khớp ngón nên đổi thế tay chỉ là đổi vài con số |
 | `Guide.tsx`, `Signs.tsx`, `Settings.tsx` | ba trang bên phải: cách dùng, cử chỉ riêng, cài đặt |
 | `Swap.tsx` | mở từ nút Đổi trong Cách dùng: đổi việc hoặc đổi thế tay của một thao tác có sẵn |
-| `Wheel.tsx`, `wheel.ts` | bày các ô của vòng chọn nhanh và vòng chế độ; `wheel.ts` là hình học của vòng, lớp phủ dùng chung |
+| `WheelEditor.tsx`, `wheel.ts` | bày các ô của vòng chọn nhanh và vòng chế độ; `wheel.ts` là hình học của vòng, lớp phủ dùng chung |
 | `icons.ts`, `IconMark.tsx` | hình của từng việc. Thêm việc vào `PRESETS` thì typecheck đòi vẽ thêm hình ở đây |
 | `Brush.tsx`, `ink.ts` | vòng bút lông của logo, hiện khi camera chưa chạy |
 

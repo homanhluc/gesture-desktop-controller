@@ -5,7 +5,7 @@ import { CLOSE_HOLD_MS, CLOSE_HOLD, isPosed, type Swappable } from '../../shared
 import { CurrentHand } from './Hand';
 import { Picker } from './Signs';
 import { useApp } from './store';
-import { WheelEditor } from './Wheel';
+import { WheelEditor } from './WheelEditor';
 
 /** Cách làm một thao tác đổi được, theo thế tay và việc đang gán cho nó. */
 export function useHow(): (id: Swappable) => string {
