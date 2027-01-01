@@ -73,6 +73,8 @@ describe('[L1] kính lúp trong cả phiên', () => {
 /** Một gsettings giả, mỗi khoá là một file, để không đụng tới máy đang chạy test. */
 const FAKE = '#!/bin/sh\nf="$FAKE_SETTINGS/$3"\nif [ "$1" = get ]; then cat "$f"; else printf "%s" "$4" > "$f"; echo "$3 $4" >> "$FAKE_SETTINGS/log"; fi\n';
 describe.skipIf(process.platform === 'win32')('[L2] kính lúp của GNOME', () => {
+  /** Máy dựng bộ cài có lúc chậm gấp bốn, mà mỗi lần mở kính là hơn chục tiến trình con. */
+  const SLOW_MS = 20_000;
   const BEFORE = { 'focus-tracking': "'proportional'", 'caret-tracking': "'centered'", 'mouse-tracking': "'push'", 'screen-position': "'top-half'", 'lens-mode': 'true', 'mag-factor': '3.5', 'screen-magnifier-enabled': 'false' };
   let folder = '';
   const settings = () => Object.fromEntries(Object.keys(BEFORE).map((key) => [key, readFileSync(join(folder, 'set', key), 'utf8')]));
@@ -92,21 +94,21 @@ describe.skipIf(process.platform === 'win32')('[L2] kính lúp của GNOME', () 
   it('mở thì phóng cả màn và không hỏi cây trợ năng; đóng thì trả lại đúng cài đặt cũ', async () => {
     const lens = new GnomeLens((message) => { throw new Error(message); });
     lens.show(true);
-    await vi.waitFor(() => expect(isOn()).toBe(true));
+    await vi.waitFor(() => expect(isOn()).toBe(true), SLOW_MS);
     expect(settings()).toMatchObject({ 'focus-tracking': 'none', 'caret-tracking': 'none', 'screen-position': 'full-screen', 'mag-factor': String(LENS_ZOOM) });
     lens.show(false);
-    await vi.waitFor(isRestored);
+    await vi.waitFor(isRestored, SLOW_MS);
   });
   it('đóng rồi mở lại ngay lúc còn đang trả cài đặt: cuối cùng vẫn mở, và vẫn nhớ đúng cài đặt cũ', async () => {
     const lens = new GnomeLens(() => {});
     lens.show(true);
-    await vi.waitFor(() => expect(isOn()).toBe(true));
+    await vi.waitFor(() => expect(isOn()).toBe(true), SLOW_MS);
     lens.show(false);
     lens.show(true);
     const switches = () => readFileSync(join(folder, 'set/log'), 'utf8').split('\n').filter((line) => line.startsWith('screen-magnifier')).map((line) => line.split(' ')[1]);
-    await vi.waitFor(() => expect(switches()).toEqual(['true', 'false', 'true']));
+    await vi.waitFor(() => expect(switches()).toEqual(['true', 'false', 'true']), SLOW_MS);
     lens.show(false);
-    await vi.waitFor(isRestored);
+    await vi.waitFor(isRestored, SLOW_MS);
   });
   it('người dùng đang tự bật kính lúp thì để nguyên', async () => {
     writeFileSync(join(folder, 'set', 'screen-magnifier-enabled'), 'true');
@@ -120,8 +122,8 @@ describe.skipIf(process.platform === 'win32')('[L2] kính lúp của GNOME', () 
     const script = `const { spawn } = require('node:child_process'); spawn('sh', ['-c', process.argv[1]], { detached: true }); setInterval(() => {}, 1000);`;
     const source = readFileSync(join(import.meta.dirname, '../src/engines/device/lens.ts'), 'utf8').match(/const SCRIPT = `([\s\S]*?)`;/)![1]!;
     const app = spawn(process.execPath, ['-e', script, source.replaceAll('\\\\', '\\').replace('${ALREADY_ON}', '3').replace('${LENS_ZOOM}', String(LENS_ZOOM))]);
-    await vi.waitFor(() => expect(isOn()).toBe(true), 5000);
+    await vi.waitFor(() => expect(isOn()).toBe(true), SLOW_MS);
     app.kill('SIGKILL');
-    await vi.waitFor(isRestored, 5000);
+    await vi.waitFor(isRestored, SLOW_MS);
   });
 });

@@ -89,10 +89,10 @@ describe('[L5] tiến trình giữ kính lúp', () => {
     const replies: unknown[] = [];
     const lens = new HostLens(file, (reply) => replies.push(reply));
     for (const isOn of [false, true, true, false, false]) lens.show(isOn);
-    await vi.waitFor(() => expect(readFileSync(`${file}.log`, 'utf8').trim().split('\n')).toEqual(['true', 'false']), 5000);
-    await vi.waitFor(() => expect(replies).toEqual(['shortcutOff']), 5000);
+    await vi.waitFor(() => expect(readFileSync(`${file}.log`, 'utf8').trim().split('\n')).toEqual(['true', 'false']), 20_000);
+    await vi.waitFor(() => expect(replies).toEqual(['shortcutOff']), 20_000);
     (lens as unknown as { child: { disconnect(): void } }).child.disconnect();
-    await vi.waitFor(() => expect(readFileSync(`${file}.log`, 'utf8')).toContain('đứt'), 5000);
+    await vi.waitFor(() => expect(readFileSync(`${file}.log`, 'utf8')).toContain('đứt'), 20_000);
     rmSync(folder, { recursive: true, force: true });
   });
   it('bật sẵn trên Linux, còn Windows và macOS thì người dùng phải tự bật', () => {
