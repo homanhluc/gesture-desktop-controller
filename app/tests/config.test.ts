@@ -8,7 +8,7 @@ const parse = (change: object) => configSchema.safeParse({ ...defaultConfig(), .
 
 describe('[D1] cấu hình', () => {
   it('mặc định: tiếng Việt, tay phải, tốc độ 1, màn chính, camera mặc định, hiện dấu cạnh con trỏ, chưa chọn kính lúp, chưa tự động focus, chưa đo tầm tay, vòng nào cũng có đủ sáu việc khác nhau', () => {
-    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, quality: 'low', showHud: true, lens: null, autoFocus: false, range: null, signs: [], gestures: GESTURES, wheel: USUAL_WHEEL, modes: USUAL_MODES });
+    expect(defaultConfig()).toEqual({ version: CONFIG_VERSION, language: 'vi', hand: 'right', speed: 1, displayId: null, cameraId: null, quality: 'low', showHud: true, lens: null, autoFocus: false, range: null, postures: [], signs: [], gestures: GESTURES, wheel: USUAL_WHEEL, modes: USUAL_MODES });
     for (const slots of [USUAL_WHEEL, ...MODES.map((mode) => USUAL_MODES[mode])]) expect(new Set(slots.map((action) => JSON.stringify(action))).size).toBe(WHEEL_SLOTS);
     expect(configSchema.parse({ version: CONFIG_VERSION })).toEqual(defaultConfig());
   });

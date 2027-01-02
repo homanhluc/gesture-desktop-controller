@@ -60,7 +60,7 @@ export function Settings() {
   return (
     <div className="settings">
       <Speed />
-      <Row label={t('settings.reach')} note={t(config.range ? 'calibration.measured' : 'calibration.common')}><button type="button" onClick={control('calibrate')}>{t('calibration.start')}</button></Row>
+      <Row label={t('settings.reach')} note={config.postures.length > 1 ? t('calibration.postures', { count: config.postures.length }) : t(config.range ? 'calibration.measured' : 'calibration.common')}><button type="button" onClick={control('calibrate')}>{t('calibration.start')}</button></Row>
       <Row label={t('settings.hand')}><Segmented label={t('settings.hand')} value={config.hand} options={[['left', t('settings.left')], ['right', t('settings.right')]]} onChange={(hand) => update({ hand })} /></Row>
       <Choice label={t('settings.quality')} note={camera.status === 'running' && t('settings.actual', { width: camera.width, height: camera.height, fps: camera.fps })} value={config.quality} options={QUALITIES.map((q) => [q, t(`quality.${q}`)] as const)} onChange={(quality) => update({ quality: quality as Quality })} />
       <Row label={t('settings.language')}><Segmented label={t('settings.language')} value={config.language} options={[['vi', 'Tiếng Việt'], ['en', 'English']]} onChange={(language) => update({ language })} /></Row>

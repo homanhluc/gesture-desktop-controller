@@ -314,6 +314,8 @@ export const CASES = [
       }
       // Windows và macOS: cả hai tính năng đều ghi là bản thử, và phải tự bật.
       await stub('set', { platform: { os: 'darwin', session: null, desktop: null, release: '25.0', version: '1.5.0', hasLens: true, hasSight: true } });
+      const { range } = saved();
+      await config({ postures: [{ head: { x: 0.9, y: 0.5 }, range }, { head: { x: 1.4, y: 0.2 }, range }] });
       for (const language of LANGUAGES) {
         await config({ language });
         await pause(ui);

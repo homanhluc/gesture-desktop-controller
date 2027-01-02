@@ -42,6 +42,9 @@ const range = z.object({
   lean: z.number().min(-10).max(10).optional(),
 }).refine(isUsableRange, 'range.unusable');
 export type Range = z.infer<typeof range>;
+/** Một tầm tay và chỗ của đầu trong hình lúc đo nó, theo chiều cao khung hình: nằm và ngồi thì đầu ở hai chỗ khác nhau. */
+const posture = z.object({ head: vector, range });
+export type Posture = z.infer<typeof posture>;
 
 /** Số trong một mẫu thế tay: 20 khớp và hai hướng của lòng bàn tay, mỗi thứ ba toạ độ. */
 export const SHAPE_LENGTH = 66;
@@ -94,8 +97,10 @@ export const configSchema = z.object({
   lens: z.boolean().nullable().default(null),
   /** Con trỏ dừng gần một nút thì cú bấm rơi vào nút đó. Nhìn hình để đoán nên có lúc đoán sai: ai cần thì bật. */
   autoFocus: z.boolean().default(false),
-  /** Tầm tay đo lúc hiệu chỉnh, null là chưa đo. */
+  /** Tầm tay đang dùng, null là chưa đo. */
   range: range.nullable().default(null),
+  /** Tầm tay đã đo ở từng tư thế, lần mới nhất đứng đầu. Đổi tư thế thì app tự lấy lại tầm tay ở đây. */
+  postures: z.array(posture).default([]),
   signs: z.array(signSchema).max(MAX_SIGNS).default([]),
   gestures: z.object({ middle: swappable(USUAL.middle), burst: swappable(USUAL.burst), victory: swappable(USUAL.victory), four: swappable(USUAL.four) }).prefault({}),
   /** Việc của từng ô trong vòng chọn nhanh, null là ô để trống. */

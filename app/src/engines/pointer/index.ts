@@ -3,6 +3,7 @@ export { CALIBRATION_STEPS, calibrationStep, startCalibration, stepCalibration, 
 export { handZone, initialCursor, stepCursor, type CursorContext, type CursorState } from './cursor';
 export { distanceTo, findTarget, landOn, NO_AIM, reachOn, stepAim, type Aim } from './magnet';
 export { objectsAround, unitOf, type Picture, type Seen } from './objects';
+export { headAt, rangeFor, remember } from './posture';
 export { DEFAULT_RANGE, evened } from './range';
 export { initialLean, LEAN_HOLD_MS, LEAN_SLACK, stepLean, type LeanState } from './lean';
 export { isClosing, isExtending, isOpening, isReaching, isTapping, settle, TRAIL_MS, type Shift, type Trail } from './settle';

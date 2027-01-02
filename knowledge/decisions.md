@@ -2,6 +2,60 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 02/01/2027: nắm lỏng rồi bung cũng mở chọn ứng dụng, và mở được cả khi menu của GNOME đang mở
+
+Người dùng đánh dấu sai hai lần trong bản ghi 07-44-53, cả hai đều là bung tay mà không ra gì, nhưng do hai nguyên nhân khác nhau.
+
+| Mốc | chuyện đã xảy ra | sửa |
+|---|---|---|
+| 00:24 | nắm lỏng nửa giây (ngón duỗi nhất 0,78–0,84) rồi bung, hụt hai lần liền. Chưa dưới 0,78 thì không thành thế nghỉ, mà bung chỉ tính từ thế nghỉ | nhận cả nắm lỏng: mọi ngón dưới 0,86 ít nhất 80 ms, không chạm gì (`gripped`) |
+| 03:01 | 6 lần bung được nhận mà không mở được gì, xen giữa một lần hụt vì nắm lỏng. Trước đó họ bấm vào góc có menu cài đặt nhanh. Trong GNOME 46 ảo, menu đó đang mở thì Super vô tác dụng | mở thẳng Activities qua D-Bus, không gõ Super nữa |
+
+- Trên 742 phút ghi thật: chọn ứng dụng 127 → 136, không mất lần nào, mọi việc khác y nguyên. Đã soi cả 9 lần thêm: lần nào cũng là nắm rồi bung, có chỗ 4 lần liền vì hụt.
+- Mức nghỉ (`FIST.on`) giữ nguyên, vì thế nghỉ bỏ mọi cú chạm: nới nó thì cú bấm bằng ngón cong có thể mất theo. Chữ V cũng không dùng `gripped`, để khỏi ra sớm hơn.
+- **Không gửi Esc để đóng menu trước**: lúc không có menu nào thì Esc thoát toàn màn hình hoặc huỷ hộp thoại.
+- Chọn cửa sổ trong Activities xong thì menu cũ tự đóng, không mất cú bấm nào.
+- Menu lúc 03:01 là suy ra từ chỗ bấm, vì bản ghi không có hình. Lỗi GNOME thì tái hiện được lần nào cũng thế: ca `appsMenu` của e2e Wayland.
+
+**Xem lại khi** Activities tự mở lúc chỉ duỗi tay (bớt `FIST.off` cho riêng `gripped`), hoặc người dùng phiên X11 gặp đúng lỗi menu này.
+
+## 02/01/2027: năm lỗi Codex tìm ra ở bản 1.6.0
+
+Báo cáo: `tooling/results/review-v1.6.0.md`. Cả năm đều tái hiện được trước khi sửa, bằng `review-v1.6.0.mjs` và ca `unshared` của e2e Wayland.
+
+| Lỗi | trước | nay |
+|---|---|---|
+| Wayland, chọn màn chưa chia sẻ | cú bấm rơi ở màn cũ | coi như tạm dừng, không gửi cú bấm nào |
+| đang giữ ô đóng ứng dụng mà mất dấu tay | vẫn đóng, chậm nhất 132 ms sau khi mất | chỉ lấy ô ở khung hình thấy tay. Hụt một khung rồi thấy lại thì vẫn tính tiếp |
+| vừa sang ô trống đã bấm | ra việc của ô trước, do `SEEN_MS` | sang ô trống là quên ô trước |
+| đưa 0,1 lòng bàn tay trong 1,3 giây rồi bấm | bấm cách chỗ ngắm 14 px | dưới 1 px, vì so theo pixel đã làm tròn |
+| hiệu chỉnh kiểu ngả tay, cỡ tay đổi 15% rồi mở vòng | ô sáng mà bấm không ăn | bấm được, hạ tay vẫn thôi |
+
+- **Còn chịu**: đang ở ô có việc mà cú chụm kéo ngón sang ô trống bên cạnh thì cú bấm đó mất. Chọn sót thay vì nhầm.
+- Báo cáo còn nhắc 5 lần chữ V phải giữ mới mở vòng và số đo con trỏ sau bấm. Đó là chuyện cân nhắc, chưa đổi gì.
+
+**Xem lại khi** người dùng bỏ trống nhiều ô và thấy bấm hay hụt (`seen` trong `action/wheel.ts`).
+
+## 02/01/2027: nhớ tầm tay theo tư thế, nằm hay ngồi thì tự đổi
+
+Người dùng lúc nằm lúc ngồi, và phải bấm Hiệu chỉnh tầm tay mỗi lần đổi. Nay mỗi tư thế chỉ đo một lần: app nhớ tầm tay kèm chỗ của đầu, đầu về chỗ nào thì lấy lại tầm tay của chỗ đó.
+
+- **Nhìn đầu, không nhìn tay.** Trong một lượt ngồi, chỗ tay, hướng tay và cỡ tay đổi liên tục (phiên 31/12 23-34: tay cao 0,35 tới 0,66 khung hình), còn đầu chủ yếu xê dịch 0,1–0,15. Bản ghi có hai chỗ đầu rõ rệt, cách nhau 0,6.
+- **Không tự suy ra tầm tay từ hình bàn tay.** Tám lần hiệu chỉnh thật ra ngang 0,97–3,09 và dọc 0,42–1,80 lòng bàn tay, không đi theo cỡ hay hướng của tay.
+- **Không tự co giãn theo quãng tay đang đi.** Tầm tay hẹp lại thì tay đi ít hơn, app lại tưởng phải hẹp nữa. Chưa thử, bỏ từ lúc nghĩ.
+
+Giả định hai tư thế rồi phát lại 171 phút đã ghi, đếm số lần tự đổi:
+
+| Hai chỗ đầu cách nhau | số lần đổi |
+|---|---|
+| 0,60 | 8, đều là lúc đầu dời hẳn |
+| 0,30 | 16 |
+| 0,22 | 14 |
+
+- **Còn chịu**: bản ghi không có nhãn nằm hay ngồi, nên chưa biết hai tư thế của người dùng cách nhau bao xa. Dưới `SAME` thì lần đo sau thay lần trước, tức là như cũ. Dời camera thì phải đo lại.
+
+**Xem lại khi** đã đo cả hai tư thế mà Cài đặt không ghi "Nhớ 2 tư thế" (giảm `SAME`), hoặc ngồi yên mà tốc độ con trỏ tự đổi (tăng `CLEARER`).
+
 ## 01/01/2027: chọn ô trong vòng tròn bớt sáng nhầm, bớt lấy nhầm
 
 Người dùng thấy chọn trong vòng tròn chưa tốt. Trong bản ghi của họ, vòng mở 151 lần thì 43 lần bỏ giữa chừng; lần nào lấy được thì cũng mất chừng 3,2 giây và ô sáng đổi 4 lần. Ba lỗi, đều là đầu ngón đi mà người dùng không chỉ gì:

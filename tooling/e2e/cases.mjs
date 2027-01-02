@@ -257,6 +257,24 @@ export const CASES = [
     },
   },
   {
+    // GNOME không nhận phím Super lúc menu trên thanh trên cùng đang mở: người dùng từng bung tay 6 lần liền mà không ra gì.
+    name: 'appsMenu', rig: 'wayland', title: 'menu cài đặt nhanh của GNOME đang mở thì bung ba ngón vẫn ra Activities', video: 'apps',
+    async run({ desk, target, check }) {
+      const isOpen = () => shellEval('Main.overview.visible');
+      const menu = 'Main.panel.statusArea.quickSettings.menu';
+      try {
+        await start(desk);
+        shellEval(`${menu}.open(); 1`);
+        check('menu đang mở, Activities chưa mở', await until(() => shellEval(`${menu}.isOpen`), 2000) && !isOpen());
+        check('Activities mở', await until(isOpen, lengthOf('apps')));
+        check('bung lần nữa thì đóng', await until(() => !isOpen(), lengthOf('apps')));
+        check('không bấm chuột', clicks(target) === '', clicks(target));
+      } finally {
+        shellEval(`${menu}.close(); Main.overview.hide(); 1`);
+      }
+    },
+  },
+  {
     name: 'close', rig: 'x11', title: 'chữ V gán đóng ứng dụng, giơ yên hai giây: Alt+F4 đúng một lần lúc tay còn giơ, không phím nào bị giữ', video: 'close',
     async run({ desk, target, check }) {
       await letVClose(desk);
@@ -574,6 +592,28 @@ export const CASES = [
       await desk.control('stop');
       await desk.control('start');
       check('từ đó bật lại không bị hỏi nữa', (await desk.state()).input.missingDisplays.length === 0);
+    },
+  },
+  {
+    name: 'unshared', rig: 'wayland', title: '[C7] chọn màn chưa được chia sẻ: tay bấm gì cũng không rơi vào màn cũ, chọn lại màn đã chia sẻ thì bấm được', video: 'basics',
+    async run({ desk, target, check }) {
+      const isStarted = desk.control('start');
+      isStarted.catch(() => undefined);
+      await consent(1);
+      await isStarted;
+      const { input: { missingDisplays }, displays } = await desk.state();
+      const shared = displays.find((d) => !missingDisplays.includes(d.id));
+      const { x, y, width, height } = shared.pixels;
+      focus('target');
+      await desk.configure({ displayId: missingDisplays[0] });
+      clickAt(x + Math.floor(width / 2), y + Math.floor(height / 2));
+      await sleep(200);
+      target.clear();
+      await sleep(lengthOf('basics') + TAIL_MS);
+      check('cả một lượt bấm, kéo, chuột phải mà cửa sổ ở màn cũ không nhận gì', clicks(target) === '', clicks(target));
+      await desk.configure({ displayId: shared.id });
+      check('chọn lại màn đã chia sẻ thì bấm được', await until(() => target.of('press').length > 0, lengthOf('basics') + TAIL_MS).then(() => true, () => false));
+      await desk.control('stop');
     },
   },
   {

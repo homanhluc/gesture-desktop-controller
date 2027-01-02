@@ -1,6 +1,6 @@
 import type { NativeId } from '../shared/actions';
 import { LENS_ZOOM, type Button, type Config } from '../shared/config';
-import { clampToRect, distance, palmsBetween, type Point, type Rect } from '../shared/geometry';
+import { clampToRect, palmsBetween, type Point, type Rect } from '../shared/geometry';
 import { AT_ONCE, WHEEL_HOLD, type Swappable, type Touch } from '../shared/gestures';
 import type { Key } from '../shared/keys';
 import type { RingId } from '../shared/wheel';
@@ -206,6 +206,9 @@ function stepFocus(was: Aim, { gesture: { hand, resting }, interaction: { phase,
 /** Phần chung của mọi khung hình, trước khi biết vòng chọn nhanh có đang mở không. */
 type Desk = Omit<SessionResult, 'commands'> & { jobs: Job[]; intents: readonly Intent[] };
 
+/** Ngả cẳng tay thì bàn tay được tính là lên xuống thêm chừng này, theo chiều cao khung hình. */
+const liftOf = ({ steady, unit }: LeanState, { range }: SessionContext['config']): number => steady * unit * (range?.lean ?? 0);
+
 /** Cú chạm, rồi ý định của chuột, rồi con trỏ. */
 function stepDesk(state: SessionState, hands: readonly HandSample[], t: number, ctx: SessionContext): Desk {
   const now = ctx.now ?? (() => 0);
@@ -231,7 +234,7 @@ function stepDesk(state: SessionState, hands: readonly HandSample[], t: number, 
   const isSeen = hand !== null && frame.state.lastSeen === t;
   const recent = base.trail.filter((p) => t - p.t <= TRAIL_MS);
   const lean = isSeen && config.range?.lean ? stepLean(base.lean, hand.palm.y, t, slackOf(base.interaction, frame, isClosing(recent, hand.gaps) && hand.index.reach / hand.index.bones < CURLED_REACH, t)) : base.lean;
-  const lift = hand ? lean.steady * lean.unit * (config.range?.lean ?? 0) : 0;
+  const lift = liftOf(lean, config);
   const lifted = (p: Point): Point => ({ x: p.x, y: p.y + lift });
   // Ai đã đặt thế bốn ngón cho một cử chỉ riêng từ trước thì việc của họ được giữ, thế có sẵn nhường.
   const holds = signed.held ? { ...jobs.holds, four: null } : jobs.holds;
@@ -273,7 +276,8 @@ function stepDesk(state: SessionState, hands: readonly HandSample[], t: number, 
 
   const next: CursorState = { ...cursor, position, held: settled && cursor.held ? { ...cursor.held, at: settled.steady } : cursor.held };
   const previous = base.cursor.position;
-  const hasMoved = position !== null && (previous === null || distance(position, previous) >= 0.5);
+  // So theo pixel đã làm tròn. So quãng của từng khung hình thì nhích thật chậm không bao giờ đủ nửa pixel, và cú bấm rơi cách chỗ ngắm cả chục pixel.
+  const hasMoved = position !== null && (previous === null || Math.round(position.x) !== Math.round(previous.x) || Math.round(position.y) !== Math.round(previous.y));
   const zone = cursorCtx && handZone(next, cursorCtx);
   marks.push(now());
   return {
@@ -329,9 +333,11 @@ const PRESSED_PALMS = 0.25;
 const REPEAT_PALMS = 0.5;
 
 /** Cú chạm đang dùng để lấy ô, null là không có hoặc đã bỏ. */
-function pressIn({ interaction: { contact }, gesture: { hand, resting } }: SessionState, { openedAt }: OpenWheel, palms: number): InteractionState['contact'] {
+function pressIn({ interaction: { contact }, gesture: { hand, resting }, lean }: SessionState, { openedAt }: OpenWheel, palms: number, config: SessionContext['config']): InteractionState['contact'] {
   if (!contact || !hand || contact.stage === 'done' || contact.touch === 'both' || resting.isOn || contact.since - openedAt < UNREAD_MS) return null;
-  return palmsBetween(contact.origin, hand.center, hand.palm) <= palms ? contact : null;
+  // Chỗ bắt đầu chạm đã cộng phần ngả tay, nên chỗ đang đứng cũng phải cộng.
+  const at = { x: hand.center.x, y: hand.center.y + liftOf(lean, config) };
+  return palmsBetween(contact.origin, at, hand.palm) <= palms ? contact : null;
 }
 const isClick = (intent: Intent): boolean => intent.type === 'click' || intent.type === 'press' || (intent.type === 'job' && intent.gesture === 'middle');
 
@@ -360,20 +366,23 @@ function repeatSlot(desk: OpenDesk, open: OpenWheel, { slot, at }: NonNullable<O
 }
 
 /** Vòng đang mở: mọi thứ tay làm chỉ để chọn, không lệnh nào ra ngoài cho tới lúc lấy một ô. */
-function stepOpenWheel({ jobs: _, intents, ...given }: Desk, was: OpenWheel, t: number, { rings = {}, isPaused }: SessionContext): SessionResult {
+function stepOpenWheel({ jobs: _, intents, ...given }: Desk, was: OpenWheel, t: number, { rings = {}, isPaused, config }: SessionContext): SessionResult {
   const { gesture, interaction } = given.state;
-  const press = pressIn(given.state, was, was.repeat ? REPEAT_PALMS : PRESSED_PALMS);
+  const press = pressIn(given.state, was, was.repeat ? REPEAT_PALMS : PRESSED_PALMS, config);
   // Cú chạm không dùng để lấy được thì bỏ hẳn, để lúc nhấc ngón nó không thành bấm.
   const desk: OpenDesk = { ...given, state: { ...placed(given.state, was.from), interaction: press ? interaction : settledTouch(interaction) } };
   const shut = (): SessionResult => ({ ...desk, state: turnedTo(desk.state, was, null), commands: [], view: { ...desk.view, act: null, sign: null } });
   const slots = rings[was.ring] ?? [];
   if (isPaused || !gesture.hand) return shut();
+  // Khung hình này không thấy tay thì không biết ngón còn giữ hay không: vòng vẫn mở, nhưng không lấy ô nào và không làm lại việc nào.
+  const isSeen = gesture.lastSeen === t;
+  if (was.repeat && press && !isSeen) return choosing(desk, desk.state, was, true);
   if (was.repeat) return press ? repeatSlot(desk, was, was.repeat, slots[was.repeat.slot]?.jobs ?? [], t) : shut();
-  const hand = gesture.lastSeen === t ? handAt(desk.state, desk.view.touch !== null) : null;
+  const hand = isSeen ? handAt(desk.state, desk.view.touch !== null) : null;
   const stick = hand ? stepStick(was.stick, hand) : was.stick;
   const open = { ...was, stick };
   const { wheel, picked } = stepWheel(open, {
-    t, pull: hand && !isStickHeld(stick) ? stick.pull : null, isClicked: intents.some(isClick), pressedSince: press?.since ?? null,
+    t, pull: hand && !isStickHeld(stick) ? stick.pull : null, isClicked: intents.some(isClick), pressedSince: isSeen && press ? press.since : null,
     isFist: gesture.resting.isOn, isLowered: !gesture.hand.isRaised, slots: slots.map((slot) => slot && slot.holdMs),
   });
   if (picked !== null) return take(desk, open, picked, slots[picked]!, press !== null, t);

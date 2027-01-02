@@ -6,7 +6,7 @@ import { displayAt, type Display } from '../src/engines/pointer/topology';
 import { Controller, STALL_MS } from '../src/main/controller';
 import { MetricsWindow } from '../src/main/metrics';
 import { defaultConfig, type Config, type Range } from '../src/shared/config';
-import type { Point } from '../src/shared/geometry';
+import type { Point, Rect } from '../src/shared/geometry';
 import type { CalibrationView, EngineCommand, Live } from '../src/shared/ipc';
 import { layout, LAYOUTS } from './displays';
 import { shape } from './player';
@@ -61,6 +61,10 @@ class Rig {
   displays: readonly Display[] = REAL;
   mouse: Point = { x: 960, y: 2200 };
   isBroken = false;
+  /** Màn mà người dùng chưa chia sẻ trong hộp thoại của Wayland. */
+  missing: string[] = [];
+  /** Khuôn mặt camera đang thấy. Để trống là chưa dò. */
+  head: Rect | undefined;
   isMagnified = false;
   grant: Promise<void> = Promise.resolve();
   readonly input: InputController;
@@ -71,7 +75,7 @@ class Rig {
 
   constructor() {
     const adapter: InputAdapter = {
-      backend: 'x11', start: () => this.grant, stop: async () => {}, position: () => this.mouse,
+      backend: 'x11', start: () => this.grant, stop: async () => {}, position: () => this.mouse, missingDisplays: () => this.missing,
       move: (p) => { if (this.isBroken) throw new InputError('error', 'hỏng'); this.mouse = p; this.sent.push('move'); },
       button: (b, isDown) => { this.sent.push(`${b}:${isDown ? 'xuống' : 'lên'}`); },
       scroll: (notches) => { this.sent.push(`cuộn ${notches}`); },
@@ -103,7 +107,7 @@ class Rig {
   private feed(hands: HandSample[]) {
     this.t += FRAME_MS;
     vi.advanceTimersByTime(FRAME_MS);
-    this.controller.onEngine({ type: 'frame', frame: { t: this.t, arrivedAt: Date.now(), aspect: ASPECT, hands, inferenceMs: 10, brightness: null } });
+    this.controller.onEngine({ type: 'frame', frame: { t: this.t, arrivedAt: Date.now(), aspect: ASPECT, hands, head: this.head, inferenceMs: 10, brightness: null } });
   }
   /** Giữ một thế tay, tuỳ chọn vừa giữ vừa đưa tay tới `to`. */
   show(pose: Pose, ms: number, to: Point = this.at) {
@@ -387,6 +391,33 @@ describe('[C3][C4] chọn màn', () => {
   });
 });
 
+describe('[C7] màn đã chọn chưa được chia sẻ trên Wayland', () => {
+  const [shared, other] = REAL.map((d) => d.id) as [string, string];
+
+  it('bật lên thì không gửi cú bấm nào: con trỏ thật còn ở màn cũ. Chọn lại màn đã chia sẻ thì bấm được ngay', async () => {
+    const rig = new Rig();
+    [rig.missing, rig.config] = [[other], { ...rig.config, displayId: other }];
+    (await rig.on()).move({ x: 0.6, y: 0.75 }, 300).tap('index').tap('middle');
+    expect(rig.buttons).toEqual([]);
+    rig.change({ displayId: shared });
+    rig.show('open', 600).tap('index');
+    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+  });
+
+  it('đang kéo mà đổi sang màn đó: nhả nút, rồi không gửi gì thêm', async () => {
+    const rig = new Rig();
+    rig.missing = [other];
+    rig.change({ displayId: shared });
+    (await rig.on()).drag({ x: 0.55, y: 0.75 });
+    rig.change({ displayId: other });
+    rig.hold(300);
+    expect(rig.buttons).toEqual(['left:xuống', 'left:lên']);
+    rig.sent.length = 0;
+    rig.show('open', 400).move({ x: 0.5, y: 0.75 }, 300).tap('index').tap('middle');
+    expect(rig.sent).toEqual([]);
+  });
+});
+
 describe('đổi cài đặt khi đang chạy', () => {
   const RANGE: Range = { right: { x: 1.3, y: 0 }, down: { x: 0, y: 0.5 }, rest: { x: 0.2, y: 0.2 } };
 
@@ -501,6 +532,69 @@ describe('[D3] hiệu chỉnh qua toàn bộ luồng', () => {
     calibrating(rig);
     rig.controller.toggle();
     expect([rig.controller.mode, rig.calibration]).toEqual(['on', null]);
+  });
+});
+
+describe('[D4] đổi tư thế thì tự lấy lại tầm tay đã đo', () => {
+  const faceAt = (x: number, y: number): Rect => ({ x, y, width: 0.13, height: 0.23 });
+  // Cả hai đều cách xa bàn tay, không thì app tưởng đang chống cằm.
+  const [LYING, SITTING] = [faceAt(0.12, 0.45), faceAt(0.25, 0.04)];
+  const spot = (x: number, y: number): Point => ({ x: 0.5 + (x * PALM) / ASPECT, y: 0.75 + y * PALM });
+  const measure = (rig: Rig, head: Rect | undefined, reach: number) => {
+    rig.head = head;
+    rig.lose(3500).controller.calibrate();
+    rig.camera('running');
+    rig.show('open', 600, spot(0, 0)).show('sword', 2500);
+    for (const [x, y] of [[-reach, 0], [reach, 0], [0, -0.4], [0, 0.4]] as const) rig.move(spot(x, y), 400).hold(1100);
+    return rig.hold(3000);
+  };
+  /** Đã đo lúc nằm rồi đo lúc ngồi, nên đang dùng tầm tay lúc ngồi. */
+  const measured = async () => {
+    const rig = measure(measure(await new Rig().on(), LYING, 1), SITTING, 0.5);
+    const [sitting, lying] = rig.config.postures.map(({ range }) => range);
+    expect(rig.config.postures).toHaveLength(2);
+    expect(rig.config.range).toEqual(sitting);
+    return { rig, sitting, lying };
+  };
+
+  it('nằm xuống rồi nghỉ tay: dùng tầm tay lúc nằm; ngồi dậy thì về tầm tay lúc ngồi', async () => {
+    const { rig, sitting, lying } = await measured();
+    rig.head = LYING;
+    rig.lose(5000);
+    expect(rig.config.range).toEqual(lying);
+    rig.head = SITTING;
+    rig.show('fist', 5000);
+    expect(rig.config.range).toEqual(sitting);
+  });
+
+  it('tay còn đang làm việc thì chưa đổi, kể cả lúc đang kéo: không nhả thứ đang giữ', async () => {
+    const { rig, sitting, lying } = await measured();
+    rig.show('open', 600, { x: 0.5, y: 0.75 });
+    rig.sent.length = 0;
+    rig.drag({ x: 0.55, y: 0.75 });
+    rig.head = LYING;
+    rig.hold(6000);
+    expect([rig.buttons, rig.config.range]).toEqual([['left:xuống'], sitting]);
+    rig.show('open', 300).lose(500);
+    expect([rig.buttons, rig.config.range]).toEqual([['left:xuống', 'left:lên'], lying]);
+  });
+
+  it('đầu chỉ thoáng qua chỗ kia thì không đổi', async () => {
+    const { rig, sitting } = await measured();
+    rig.head = LYING;
+    rig.lose(2000);
+    rig.head = SITTING;
+    rig.lose(5000);
+    expect(rig.config.range).toEqual(sitting);
+  });
+
+  it('đo lúc không thấy mặt: dùng đúng số vừa đo, không tự đổi sang số khác', async () => {
+    const { rig } = await measured();
+    const { postures } = measure(rig, undefined, 0.8).config;
+    const { range } = rig.config;
+    rig.head = LYING;
+    rig.lose(6000);
+    expect([rig.config.range, postures.length]).toEqual([range, 2]);
   });
 });
 

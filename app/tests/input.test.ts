@@ -14,7 +14,7 @@ import type { Point } from '../src/shared/geometry';
 import { layout, LAYOUTS } from './displays';
 
 /** Portal giả: cấp quyền ngay, còn mỗi lệnh điều khiển thì chờ tới khi bài kiểm tra cho trả lời. */
-const portal = vi.hoisted(() => ({ sent: [] as string[], replies: [] as ((error?: object) => void)[], sessions: 0, empty: 0 }));
+const portal = vi.hoisted(() => ({ sent: [] as string[], replies: [] as ((error?: object) => void)[], sessions: 0, empty: 0, /** Activities của GNOME đang mở hay không; null là máy không chạy GNOME. */ overview: null as boolean | null, /** Khác null thì GNOME chưa trả lời, câu trả lời nằm chờ ở đây. */ held: null as (() => void)[] | null }));
 vi.mock('@homebridge/dbus-native', () => ({
   default: {
     createClient: () => {
@@ -28,6 +28,14 @@ vi.mock('@homebridge/dbus-native', () => ({
         connection: { on: (event: string, listener: (message: object) => void) => { if (event === 'message') listeners.push(listener); }, end: () => {} },
         invoke: ({ member, body }: { member: string; body: unknown[] }, done: (error: object | null, ...result: unknown[]) => void) => {
           if (member.startsWith('Notify')) return void (portal.sent.push(`${body[0]} ${member} ${body.slice(2).join()}`), portal.replies.push((error) => done(error ?? null)));
+          if (body[0] === 'org.gnome.Shell') {
+            if (portal.held) return void portal.held.push(() => done({ name: 'org.freedesktop.DBus.Error.ServiceUnknown', message: [] }));
+            if (portal.overview === null) return done({ name: 'org.freedesktop.DBus.Error.ServiceUnknown', message: [] });
+            if (member === 'Get') return done(null, ['b', [portal.overview]]);
+            portal.overview = (body[2] as [string, boolean])[1];
+            portal.sent.push(`Activities ${portal.overview ? 'mở' : 'đóng'}`);
+            return done(null);
+          }
           done(null, 2);
           const token = (body.at(-1) as [string, [string, string]][])[0]?.[1]?.[1];
           if (!token?.startsWith('gdc')) return;
@@ -462,6 +470,57 @@ describe('[E4] mở chỗ chọn ứng dụng: nhấn và nhả trọn vẹn tr�
       await settle();
       expect(portal.sent).toEqual([keysym(session, 1), keysym(session, 0)]);
       expect(errors).toHaveLength(1);
+    });
+
+    it('máy không chạy GNOME: Super vẫn đi trước lệnh gửi sau nó', async () => {
+      const { adapter, session } = await openPortal();
+      adapter.openApps();
+      adapter.scroll(1);
+      for (let i = 0; i < 3; i++) { await settle(); portal.replies[i]?.(); }
+      expect(portal.sent).toEqual([keysym(session, 1), keysym(session, 0), `${session} NotifyPointerAxis 0,10`]);
+    });
+
+    it('chưa kịp gõ Super mà phiên đã đổi thì không gõ vào phiên mới', async () => {
+      const { adapter } = await openPortal();
+      portal.held = [];
+      adapter.openApps();
+      await settle();
+      const [answer] = portal.held;
+      portal.held = null;
+      await adapter.stop();
+      await adapter.start(DISPLAYS);
+      portal.sent.length = 0;
+      answer!();
+      await settle();
+      expect(portal.sent).toEqual([]);
+    });
+
+    // GNOME không nhận phím Super lúc một menu trên thanh trên cùng đang mở.
+    describe('trên GNOME thì mở thẳng Activities, không gõ phím', () => {
+      beforeEach(() => { portal.overview = false; });
+      afterEach(() => { portal.overview = null; });
+
+      it('đang đóng thì mở, đang mở thì đóng, sau khi lệnh trước đã xong', async () => {
+        const errors: string[] = [];
+        const { adapter, session } = await openPortal(errors);
+        adapter.button('left', false, 1, null);
+        adapter.openApps();
+        adapter.openApps();
+        await settle();
+        expect(portal.sent).toEqual([`${session} NotifyPointerButton 272,0`]);
+        portal.replies[0]!();
+        await settle();
+        expect(portal.sent.slice(1)).toEqual(['Activities mở', 'Activities đóng']);
+        expect(errors).toEqual([]);
+      });
+
+      it('phiên đã dừng thì thôi', async () => {
+        const { adapter } = await openPortal();
+        adapter.openApps();
+        await adapter.stop();
+        await settle();
+        expect(portal.sent).toEqual([]);
+      });
     });
   });
 });

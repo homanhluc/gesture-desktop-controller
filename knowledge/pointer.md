@@ -3,6 +3,9 @@
 Con trỏ đi theo đầu ngón trỏ khi ngón duỗi thẳng, trong một vùng phủ vừa màn đang có con trỏ. Mặc định nó đi qua mọi màn: đẩy quá mép `CROSS_PALMS` thì sang màn bên cạnh.
 Vùng nằm ở chỗ tay đặt chứ không cố định trong khung hình, nên nằm, ngồi hay để tay thấp đều dùng được. Mọi thông số tính theo "quãng chuẩn" (`REACH`): đổi tầm tay chỉ đổi phép quy về quãng chuẩn trong `range.ts`.
 
+Nằm và ngồi thì tầm tay khác nhau. Mỗi lần hiệu chỉnh nhớ kèm chỗ của đầu trong hình (`posture.ts`, `config.postures`). Đầu về gần chỗ đã đo và ở yên `POSTURE_MS` thì `main/controller.ts` lấy lại tầm tay của chỗ đó, lúc tay đang nghỉ.
+Đổi xong là lưu như người dùng vừa đo lại, nên bản ghi có một dòng `config` và phát lại vẫn đúng. Tư thế chưa đo lần nào thì giữ tầm tay đang dùng.
+
 Lúc một vòng đang mở thì con trỏ đứng yên và ngón trỏ thành cần gạt: `stick.ts`, luật ở `action.md`.
 
 Người chống khuỷu tay thì ngả cẳng tay thay cho nâng tay: `lean.ts` đổi cỡ bàn tay thành quãng lên xuống rồi cộng vào điểm dẫn, trước cả phần kéo thả. Chỉ chạy khi hiệu chỉnh đã nhận ra kiểu đó (`range.lean`).
@@ -65,6 +68,7 @@ Hạ cả ngón để trỏ xuống khác cong ngón để bấm ở khớp gi�
 | con trỏ đi chệch hướng tay, dọc nhạy hơn ngang | `EVENNESS` trong `range.ts` |
 | lỡ sang màn khác, hoặc phải đẩy mạnh mới sang | `CROSS_PALMS` trong `cursor.ts` |
 | phải với tay, mỏi cổ tay | hiệu chỉnh lại, chỉ dùng ngón và cổ tay: tầm đo bằng cả cánh tay thì lúc dùng cũng phải đưa cả cánh tay. Rồi mới tới `range.ts`, `PRECISION`, `EASE` trong `calibration.ts` |
+| đổi tư thế mà tầm tay không đổi theo, hoặc ngồi yên mà tầm tay tự đổi | `SAME`, `NEAR`, `CLEARER` trong `posture.ts`, `POSTURE_MS` trong `main/controller.ts` |
 | sau khi nghỉ con trỏ chạy nhanh hay chậm bất thường | `CATCH_UP`, `LANDING` trong `cursor.ts` |
 
 ## Tự động focus

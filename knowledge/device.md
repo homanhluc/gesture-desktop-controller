@@ -39,6 +39,7 @@ Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để 
 - **Cuộn (`scroll`) chỉ dọc, tính bằng nấc con lăn, số dương là xuống.** X11 (XTEST chỉ có nút 4/5 nguyên nấc), Windows (120 đơn vị một nấc)
   và macOS (40 điểm ảnh một nấc) cộng dồn phần lẻ; portal gửi thẳng số lẻ, 10 đơn vị một nấc. Camera chỉ cho 30 lệnh mỗi giây nên `flow.ts` chia nhỏ mỗi 8 ms cho trang trôi liền.
 - **Mở chỗ chọn ứng dụng (`openApps`) là một cú nhấn rồi nhả ngay**, không giữ phím nào: Super trên Linux và Windows, Ctrl+mũi tên lên trên macOS.
+  Riêng GNOME trên Wayland thì mở thẳng Activities qua D-Bus (`OverviewActive`, `toggleOverview` trong `portal.ts`): GNOME không nhận Super lúc một menu trên thanh trên cùng đang mở. Không có dịch vụ đó thì gõ Super như cũ. Phiên X11 vẫn gõ Super nên vẫn vướng.
 - **Đóng ứng dụng (`closeApp`) là tổ hợp phím của hệ điều hành**: Alt+F4, trên macOS là Cmd+Q. Nhấn lần lượt, nhả ngược lại, nhấn hỏng giữa chừng vẫn nhả đủ. Ứng dụng có việc chưa lưu thì tự nó hỏi lại.
   Nhấn lỗi giữa chừng vẫn phải gửi cú nhả. Trên macOS phím mũi tên kèm thêm cờ Fn như phím thật (**Not tested** trên máy thật).
 - **Phím tắt tự gán (`keys`)** cũng nhấn rồi nhả ngay cả tổ hợp. Có phím không tra được mã thì không gửi gì, để không bấm một nửa. Trên X11, phím nhạc và âm lượng chỉ ra nếu bàn phím đang dùng có gán keysym đó.
@@ -46,6 +47,7 @@ Canh chừng được báo **trước** khi nhấn và **sau** khi nhả, để 
 - **Wayland không cho app đăng ký phím tắt toàn hệ thống.** App thêm phím vào cài đặt bàn phím của GNOME khi người dùng bấm nút, không tự làm.
 - **Trên Wayland cửa sổ app chạy qua XWayland** (`--ozone-platform=x11`), vì chỉ ở đó nó mới tự đặt vị trí và nằm trên cùng được. Chuột vẫn đi qua portal.
   XWayland giữ mỗi lần vẽ của cửa sổ bị che 1 giây, nên trên Linux cửa sổ được vẽ bằng CPU (`disable-gpu-compositing`), nếu không phần nhận tay đứng theo.
+- **Màn chưa được chia sẻ thì portal bỏ lệnh di mà vẫn nhận lệnh bấm**, nên cú bấm rơi ở màn cũ. Chọn đúng màn đó thì phiên coi như tạm dừng (`isTargetMissing` trong `main/controller.ts`); dùng mọi màn thì con trỏ không sang đó (`reachable`).
 - **Mã quyền cũ của portal cấp lại y nguyên lần trước, kể cả khi màn đó đã rút.** Rút hết các màn từng chọn thì GNOME trả về không màn nào mà không hỏi gì. Dùng tiếp mã đó là bật lại bao nhiêu lần cũng hỏng, nên `portal.ts` bỏ mã và hỏi lại.
 - **Windows chặn camera bằng công tắc quyền riêng tư** ("Camera access", "Let desktop apps access your camera"), không có hộp thoại nào để xin. App mở trang đó khi người dùng bấm nút, và cứ thử lại mỗi giây nên cho phép xong là camera lên.
 - **Con trỏ thật trôi trước đích một chút** (`glide.ts`), nên lao vào mép là lọt quá mép 19 px, sang màn bên cạnh hay vào vùng trống giữa hai màn. Vì vậy `controller.ts` đưa kèm màn chứa đích để nó dừng ở mép.

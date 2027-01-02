@@ -1,3 +1,4 @@
+import { Desk as FullDesk } from './desk';
 import { describe, expect, it } from 'vitest';
 import { initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../src/engines/session';
 import { startCalibration, stepCalibration } from '../src/engines/pointer/calibration';
@@ -253,5 +254,16 @@ describe('[C3][C6] màn hình', () => {
 
   it('không còn màn nào thì không gửi lệnh nào và không lỗi', () => {
     expect(new Desk({}, []).play((p) => p.to('point').hold(500).move({ x: 0.7, y: 0.5 }, 300)).commands).toEqual([]);
+  });
+});
+
+describe('[P10] nhích thật chậm', () => {
+  it('con trỏ thật vẫn tới đúng chỗ: lúc bấm, chỗ gửi đi cách chỗ đang ngắm không quá 1 px', () => {
+    for (const x of [0.025, 0.05, 0.1]) for (const way of [1, -1]) {
+      const desk = new FullDesk([]).play((p) => p.to('point').hold(800).sway({ x: x * way, y: 0 }, 1320).hold(700));
+      const sent = desk.commands.findLast((c) => c.type === 'move')!.at;
+      const aimed = desk.state.cursor.position!;
+      expect(Math.hypot(sent.x - aimed.x, sent.y - aimed.y), `${x * way}`).toBeLessThan(1);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIT, openedWheel, stepWheel, type Wheel, type WheelInput, type WheelStep } from '../src/engines/action';
+import { DEFAULT_RANGE } from '../src/engines/pointer';
 import { CLOSE_GRIP_MS, WHEEL_HOLD } from '../src/shared/gestures';
 import { SLOTS, slotAngle } from '../src/shared/wheel';
 import { Desk } from './desk';
@@ -60,6 +61,15 @@ describe('[W1] chọn ô theo hướng ngón trỏ', () => {
     expect(press(at(0, 1.5).wheel!, 150)).toEqual([2, 2]);
   });
 
+  it('vừa sang ô trống mà bấm thì không lấy lại ô trước, dù đi qua mấy ô', () => {
+    const slots = SLOTS.map((slot) => (slot === 3 ? null : 0));
+    const press = (wheel: Wheel, t: number) => step(step(wheel, { t, pressedSince: t, slots }).wheel!, { t: t + 60, isClicked: true, slots });
+    const empty = at(slotAngle(3), 1.5, litOn(2), { t: 1000, slots }).wheel!;
+    for (const t of [1066, 1132, 1300]) expect(press(empty, t), `${t}`).toMatchObject({ wheel: { lit: null }, picked: null });
+    const passing = at(slotAngle(2), 1.5, litOn(1), { t: 1000, slots }).wheel!;
+    expect(press(at(slotAngle(3), 1.5, passing, { t: 1066, slots }).wheel!, 1132)).toMatchObject({ wheel: { lit: null }, picked: null });
+  });
+
   it('ô phải giữ thì bấm nhanh chưa lấy, giữ đủ lâu mới lấy', () => {
     const slots = SLOTS.map((slot) => (slot === 1 ? CLOSE_GRIP_MS : 0));
     expect(step(litOn(1), { slots, isClicked: true })).toMatchObject({ wheel: { lit: 1 }, picked: null });
@@ -114,6 +124,34 @@ describe('[W2] vòng chọn nhanh trong cả phiên', () => {
     expect([grazed.done, isOpen(grazed)]).toEqual([[], true]);
     expect(aimed().play((p) => p.to('pinch', 90).hold(CLOSE_GRIP_MS + 300)).done).toEqual(['close']);
     const lowered = aimed().play((p) => p.to('pinch', 90).hold(300).move({ x: 0.5, y: 0.75 }, 250).to('fist', 130).hold(1500));
+    expect([lowered.done, isOpen(lowered)]).toEqual([[], false]);
+  });
+
+  it('đang giữ ô đóng ứng dụng mà mất dấu tay: không đóng trong lúc không thấy tay, dù chỉ còn thiếu một khung hình', () => {
+    for (let held = CLOSE_GRIP_MS - 250; held < CLOSE_GRIP_MS; held += 33) {
+      const desk = opened().play(point(slotAngle(1))).play((p) => p.to('pinch', 90).hold(held));
+      if (desk.done.length > 0) break;
+      expect(desk.play((p) => p.lose(600)).done, `giữ ${held} ms`).toEqual([]);
+    }
+  });
+
+  it('đang giữ mà hụt một khung hình rồi thấy lại thì vẫn đóng, không phải làm lại', () => {
+    const desk = opened().play(point(slotAngle(1))).play((p) => p.to('pinch', 90).hold(CLOSE_GRIP_MS / 2).lose(33).hold(CLOSE_GRIP_MS / 2 + 200));
+    expect(desk.done).toEqual(['close']);
+  });
+
+  it('đã hiệu chỉnh kiểu ngả tay, tay gần hay xa camera hơn trước khi mở vòng: bấm tại chỗ vẫn lấy, hạ tay vẫn thôi', () => {
+    for (const lean of [4, -4]) for (const scale of [0.86, 1.15]) {
+      const desk = new Desk([]);
+      desk.range = { ...DEFAULT_RANGE, lean };
+      desk.play((p) => p.to('point').hold(500));
+      desk.scale = scale;
+      desk.play((p) => p.hold(700)).play(openByV).play(point(slotAngle(2)));
+      expect(desk.play(tap).done, `${lean} ${scale}`).toEqual(['Enter']);
+    }
+    const lowered = new Desk([]);
+    lowered.range = { ...DEFAULT_RANGE, lean: 4 };
+    lowered.play(openByV).play(point(slotAngle(1))).play((p) => p.to('pinch', 90).hold(300).move({ x: 0.5, y: 0.75 }, 250).to('fist', 130).hold(1500));
     expect([lowered.done, isOpen(lowered)]).toEqual([[], false]);
   });
 

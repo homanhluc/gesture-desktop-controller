@@ -89,7 +89,11 @@ describe('chỉ ngón trỏ duỗi thẳng mới dẫn con trỏ', () => {
 
 describe('đang nghỉ thì bung ba ngón để chọn ứng dụng', () => {
   interface Sample { name: string; landmarks: number[][]; world: number[][] }
-  const sample = (name: string) => (samples as Sample[]).find((s) => s.name === name)!;
+  const stored = (name: string) => (samples as Sample[]).find((s) => s.name === name)!;
+  /** Nắm lỏng: ngón duỗi nhất ở 0,83, giữa hai ngưỡng của thế nghỉ, nên engine không coi là nghỉ. */
+  const loosened = (key: 'landmarks' | 'world') => stored('fist')[key].map((p, i) => p.map((v, n) => v + (stored('burst')[key][i]![n]! - v) * 0.25));
+  const LOOSE: Sample = { name: 'loose', landmarks: loosened('landmarks'), world: loosened('world') };
+  const sample = (name: string) => (name === LOOSE.name ? LOOSE : stored(name));
   /** Trộn hai thế tay: 0 là `a`, 1 là `b`. */
   const blend = (a: Sample, b: Sample, k: number): HandSample => {
     const mix = (from: number[][], to: number[][]) => from.map((p, i) => { const [x, y, z] = p.map((v, n) => v + (to[i]![n]! - v) * k); return { x: x!, y: y!, z: z! }; });
@@ -109,6 +113,14 @@ describe('đang nghỉ thì bung ba ngón để chọn ứng dụng', () => {
     expect(perform(['fist', 700], ['burst', 3000])).toEqual(['burst']);
     expect(perform(['fist', 700], ['burst', 500], ['fist', 500], ['burst', 500])).toEqual(['burst', 'burst']);
   });
+  // Ngày 02/01 người dùng đánh dấu sai: nắm lỏng nửa giây rồi bung, hai lần liền không ra gì.
+  it('nắm lỏng rồi bung cũng tính, đúng một lần', () => {
+    expect(perform(['point', 700], ['loose', 300], ['burst', 3000])).toEqual(['burst']);
+    expect(perform(['point', 700], ['loose', 300], ['burst', 500], ['loose', 300], ['burst', 500])).toEqual(['burst', 'burst']);
+  });
+  it('ngón chỉ lướt qua thế nắm lỏng thì không tính', () => { expect(perform(['point', 700], ['loose', 0, 66], ['burst', 2000, 66])).toEqual([]); });
+  it('nắm lỏng rồi giơ chữ V thì vẫn là chữ V', () => { expect(perform(['loose', 700], ['victory', 1000])).toEqual(['victory']); });
+  it('vừa bấm xong, ngón còn cong mà mở tay ra thì không phải bung', () => { expect(perform(['ready', 700], ['pinch', 66], ['loose', 150], ['burst', 1000])).toEqual(['left']); });
   it.each(['ready', 'point', 'pinch'])('từ %s bung ra thì không tính, vì chưa nghỉ', (from) => { expect(perform([from, 700], ['burst', 2000])).not.toContain('burst'); });
   it('nghỉ xong mở cả bàn tay ra, hay giơ chữ V, thì không phải bung', () => {
     expect(perform(['fist', 700], ['palm', 2000])).toEqual([]);

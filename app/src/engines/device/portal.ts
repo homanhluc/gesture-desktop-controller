@@ -11,6 +11,9 @@ const DESTINATION = 'org.freedesktop.portal.Desktop';
 const PATH = '/org/freedesktop/portal/desktop';
 const REMOTE = 'org.freedesktop.portal.RemoteDesktop';
 const SCREENCAST = 'org.freedesktop.portal.ScreenCast';
+const SHELL = 'org.gnome.Shell';
+const SHELL_PATH = '/org/gnome/Shell';
+const PROPERTIES = 'org.freedesktop.DBus.Properties';
 /** Mã nút theo linux/input-event-codes.h */
 const BUTTONS: Record<Button, number> = { left: 0x110, right: 0x111 };
 const KEYBOARD_AND_POINTER = 3;
@@ -62,16 +65,36 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
    * Bên gọi không phải chờ; lỗi thì ghi lại chứ không làm đứng vòng lặp. Portal xử lý mỗi lời gọi ở một luồng riêng nên
    * hai lệnh gửi liền nhau có thể tới ngược thứ tự và làm kẹt phím: lệnh trước xong mới gửi lệnh sau.
    */
-  const notify = (member: string, signature: string, ...args: unknown[]) => {
+  const enqueue = (act: (handle: string) => Promise<unknown>) => {
     const handle = session;
-    if (!handle) return;
-    queue = queue.then(() => (handle === session ? call(REMOTE, member, signature, [handle, [], ...args]) : undefined)).catch((error: Error) => onError(error.message));
+    if (handle) queue = queue.then(() => act(handle));
   };
+  /** Phiên đã đổi thì thôi, để lệnh cũ không lọt sang phiên mới. */
+  const send = async (handle: string, member: string, signature: string, args: readonly unknown[]) => {
+    if (handle !== session) return;
+    await call(REMOTE, member, signature, [handle, [], ...args]).catch((error: Error) => onError(error.message));
+  };
+  const notify = (member: string, signature: string, ...args: unknown[]) => enqueue((handle) => send(handle, member, signature, args));
 
   const chord = (...keysyms: readonly number[]) => {
     for (const keysym of keysyms) notify('NotifyKeyboardKeysym', 'oa{sv}iu', keysym, 1);
     for (const keysym of keysyms.toReversed()) notify('NotifyKeyboardKeysym', 'oa{sv}iu', keysym, 0);
   };
+
+  /**
+   * GNOME không nhận phím Super lúc một menu trên thanh trên cùng đang mở, nên bung tay bao nhiêu lần cũng không ra gì. Vì vậy mở thẳng Activities.
+   * Máy không chạy GNOME thì không có dịch vụ này: gõ Super.
+   */
+  const toggleOverview = () => enqueue(async (handle) => {
+    if (handle !== session) return;
+    try {
+      const [active] = await call(PROPERTIES, 'Get', 'ss', [SHELL, 'OverviewActive'], SHELL, SHELL_PATH) as [[signature: unknown, value: [boolean]]];
+      if (handle !== session) return;
+      await call(PROPERTIES, 'Set', 'ssv', [SHELL, 'OverviewActive', ['b', !active[1][0]]], SHELL, SHELL_PATH);
+    } catch {
+      for (const isDown of [1, 0]) await send(handle, 'NotifyKeyboardKeysym', 'oa{sv}iu', [SUPER_KEYSYM, isDown]);
+    }
+  });
 
   async function request(iface: string, member: string, signature: string, args: unknown[], options: Option[]): Promise<Dict> {
     const token = `gdc${++requests}`;
@@ -162,7 +185,7 @@ export function createPortalAdapter(tokenFile: string, onError: (message: string
     },
     button: (button, isDown) => notify('NotifyPointerButton', 'oa{sv}iu', BUTTONS[button], isDown ? 1 : 0),
     scroll: (notches) => notify('NotifyPointerAxis', 'oa{sv}dd', 0, notches * UNITS_PER_NOTCH),
-    openApps: () => chord(SUPER_KEYSYM),
+    openApps: toggleOverview,
     closeApp: () => chord(...CLOSE_KEYSYMS),
     keys: (keys) => chord(...codesOf(keys, (code) => code.keysym)),
     updateDisplays(current) {

@@ -78,6 +78,7 @@ export function stepWheel(wheel: Wheel, { t, pull, isClicked, pressedSince, isFi
   const isLeaving = restsSince !== null && t - restsSince >= LEAVE_MS[isLowered ? 'lowered' : 'fist'];
   const lit = pull && restsSince === null ? litBy(pull, was.lit, slots) : was.lit;
   const usedAt = lit !== was.lit || pressedSince !== null ? t : was.usedAt;
-  const change = lit === was.lit ? {} : { litAt: t, seen: t - was.litAt >= SEEN_MS ? was.lit : was.seen };
+  // Đã sang ô trống thì quên ô trước: bấm ở chỗ trống phải là không làm gì.
+  const change = lit === was.lit ? {} : { litAt: t, seen: lit === null ? null : t - was.litAt >= SEEN_MS ? was.lit : was.seen };
   return { wheel: isLeaving || t - usedAt >= IDLE_MS ? null : { ...was, lit, ...change, usedAt, restsSince }, picked: null };
 }

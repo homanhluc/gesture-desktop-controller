@@ -1,6 +1,6 @@
 import type { InputController, Lens } from '../engines/device';
 import { SAMPLE_TAKES, shapeOf, startSampling, stepSampling, type HandSample, type Sampling } from '../engines/gesture';
-import { NO_AIM, calibrationStep, initialCursor, initialLean, startCalibration, stepCalibration, type CalibrationState, type Display } from '../engines/pointer';
+import { NO_AIM, calibrationStep, headAt, initialCursor, initialLean, rangeFor, remember, startCalibration, stepCalibration, targetOf, type CalibrationState, type Display } from '../engines/pointer';
 import { closeWheel, initialSession, stepSession, type Command, type SessionContext, type SessionResult, type SessionState } from '../engines/session';
 import type { Action } from '../shared/actions';
 import { MAX_SIGNS, type Config, type Range } from '../shared/config';
@@ -17,6 +17,8 @@ import type { Bound } from './signs';
 export const STALL_MS = 250;
 const TICK_MS = 50;
 const CALIBRATION_DONE_MS = 2500;
+/** Đầu phải ở yên chỗ mới chừng này mới tính là đã đổi tư thế: cúi xuống một chút, hay model bắt nhầm khuôn mặt khác thì ngắn hơn. */
+const POSTURE_MS = 4000;
 const CAMERA_FAILED = new Set(['denied', 'missing', 'busy', 'error']);
 
 export interface Outputs {
@@ -62,6 +64,8 @@ export class Controller {
   private view: SessionResult['view'] | null = null;
   private calibration: { state: CalibrationState; returnTo: ControlMode; doneAt: number | null } | null = null;
   private task: Task | null = null;
+  /** Tầm tay của tư thế đầu vừa chuyển tới, và từ lúc nào. */
+  private nextRange: { range: Range; since: number } | null = null;
   /** Tăng mỗi lần dừng, để lần bật đang chờ người dùng đồng ý không tự chạy sau khi đã bấm dừng. */
   private stops = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -272,9 +276,16 @@ export class Controller {
     return this.deps.config().displayId === null && missingDisplays.length > 0 ? displays.filter((d) => !missingDisplays.includes(d.id)) : displays;
   }
 
+  /** Màn đang chọn chưa được chia sẻ: Wayland bỏ lệnh di tới đó nhưng vẫn nhận lệnh bấm, nên cú bấm sẽ rơi ở màn cũ. Không gửi gì cho tới khi được chia sẻ. */
+  private get isTargetMissing(): boolean {
+    const { displayId } = this.deps.config();
+    const target = displayId === null ? undefined : targetOf(this.deps.displays(), displayId);
+    return target !== undefined && this.deps.input.state.missingDisplays.includes(target.id);
+  }
+
   private step(hands: readonly HandSample[], t: number, aspect: number, head?: Rect | null): Pick<SessionResult, 'commands' | 'times'> & { deviceMs: number } {
     const { now } = this.deps;
-    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on', ...this.deps.bound(), head, now, ...this.aids() });
+    const result = stepSession(this.followMouse(), hands, t, { config: this.modeNow === 'calibrating' ? { ...this.deps.config(), range: null } : this.deps.config(), displays: this.reachable(), aspect, isPaused: this.modeNow !== 'on' || this.isTargetMissing, ...this.deps.bound(), head, now, ...this.aids() });
     const statusBefore = this.status;
     this.session = result.state;
     this.view = result.view;
@@ -282,7 +293,8 @@ export class Controller {
     if (this.modeNow === 'on') this.deps.input.execute(result.commands);
     this.deps.lens?.show(result.state.isMagnified);
     const deviceMs = now() - sentAt;
-    if (this.modeNow === 'calibrating') this.stepCalibration(t);
+    if (this.modeNow === 'calibrating') this.stepCalibration(t, aspect);
+    if (this.modeNow === 'on' || this.modeNow === 'paused') this.stepPosture(aspect);
     if (this.task?.type === 'sample') this.stepSample(this.task, hands, t);
     if (statusBefore !== this.status) this.deps.out.stateChanged();
     return { commands: result.commands, times: result.times, deviceMs };
@@ -351,7 +363,21 @@ export class Controller {
     else this.setMode(mode === 'on' && !this.deps.input.isReady ? 'paused' : mode);
   }
 
-  private stepCalibration(t: number): void {
+  /** Đổi tư thế thì dùng lại tầm tay đã đo ở tư thế đó. Chờ tới lúc tay nghỉ mới đổi, để con trỏ không đổi tốc độ giữa chừng. */
+  private stepPosture(aspect: number): void {
+    const { presence: { head }, gesture: { hand, resting }, interaction } = this.session;
+    const { postures, range: current } = this.deps.config();
+    const range = head && rangeFor(postures, current, headAt(head.box, aspect));
+    if (!range) { this.nextRange = null; return; }
+    const now = this.deps.now();
+    if (this.nextRange?.range !== range) this.nextRange = { range, since: now };
+    const isResting = (!hand || resting.isOn) && interaction.phase !== 'dragging' && interaction.phase !== 'pressed';
+    if (!isResting || now - this.nextRange.since < POSTURE_MS) return;
+    this.nextRange = null;
+    this.saveRange(range);
+  }
+
+  private stepCalibration(t: number, aspect: number): void {
     if (!this.calibration || this.calibration.doneAt) return;
     const { hand, aiming, lastSeen, contact } = this.session.gesture;
     // Chụm ba đầu ngón là thôi, để người đang nằm khỏi phải với tới bàn phím.
@@ -361,13 +387,17 @@ export class Controller {
     const at = hand && control && aiming.isOn && lastSeen === t ? { control, palm: hand.palm } : null;
     const state = stepCalibration(this.calibration.state, at, t);
     this.calibration = { ...this.calibration, state, doneAt: state.range ? this.deps.now() : null };
-    if (state.range) this.saveRange(state.range);
+    if (state.range) {
+      const { head } = this.session.presence;
+      const { postures } = this.deps.config();
+      this.saveRange(state.range, head ? remember(postures, { head: headAt(head.box, aspect), range: state.range }) : postures);
+    }
     this.showCalibration();
   }
 
-  private saveRange(range: Range): void {
-    this.deps.saveConfig({ ...this.deps.config(), range });
-    this.deps.out.log(`đã hiệu chỉnh tầm tay: ngang ${Math.hypot(range.right.x, range.right.y).toFixed(2)}, dọc ${Math.hypot(range.down.x, range.down.y).toFixed(2)} lòng bàn tay`);
+  private saveRange(range: Range, postures = this.deps.config().postures): void {
+    this.deps.saveConfig({ ...this.deps.config(), range, postures });
+    this.deps.out.log(`tầm tay: ngang ${Math.hypot(range.right.x, range.right.y).toFixed(2)}, dọc ${Math.hypot(range.down.x, range.down.y).toFixed(2)} lòng bàn tay`);
   }
 
   private showCalibration(): void {
