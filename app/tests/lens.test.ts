@@ -70,8 +70,8 @@ describe('[L1] kính lúp trong cả phiên', () => {
   });
 });
 
-/** Một gsettings giả, mỗi khoá là một file, để không đụng tới máy đang chạy test. */
-const FAKE = '#!/bin/sh\nf="$FAKE_SETTINGS/$3"\nif [ "$1" = get ]; then cat "$f"; else printf "%s" "$4" > "$f"; echo "$3 $4" >> "$FAKE_SETTINGS/log"; fi\n';
+/** Một gsettings giả, mỗi khoá là một file, để không đụng tới máy đang chạy test. Ghi giá trị sau cùng: thấy giá trị là test xoá thư mục ngay. */
+const FAKE = '#!/bin/sh\nf="$FAKE_SETTINGS/$3"\nif [ "$1" = get ]; then cat "$f"; else echo "$3 $4" >> "$FAKE_SETTINGS/log"; printf "%s" "$4" > "$f"; fi\n';
 describe.skipIf(process.platform === 'win32')('[L2] kính lúp của GNOME', () => {
   /** Máy dựng bộ cài có lúc chậm gấp bốn, mà mỗi lần mở kính là hơn chục tiến trình con. */
   const SLOW_MS = 20_000;
