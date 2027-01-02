@@ -83,7 +83,7 @@ const swappable = (usual: Action) => z.object({ action: actionSchema.nullable().
 /** Chỉ giữ những gì mỗi người mỗi khác. Thứ gì đo được một mức hợp cho mọi người thì là hằng số trong engine, không thành cài đặt. */
 export const configSchema = z.object({
   version: z.literal(CONFIG_VERSION),
-  language: z.enum(['vi', 'en']).default('vi'),
+  language: z.enum(['vi', 'en']).default('en'),
   hand: z.enum(['left', 'right']).default('right'),
   speed: z.number().min(SPEED.min).max(SPEED.max).default(1),
   /** Màn được điều khiển, null là mọi màn: con trỏ đi qua mép như chuột thật. */

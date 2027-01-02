@@ -2,6 +2,13 @@
 
 Mục mới ghi lên đầu: đổi gì, vì sao, số trước và sau, khi nào xem lại. Số lấy từ `node tooling/score.mjs`, trừ khi ghi khác.
 
+## 02/01/2027: mặc định là tiếng Anh, thay cho tiếng Việt
+
+Người dùng yêu cầu. Ai đã có file cài đặt thì giữ ngôn ngữ đang dùng, nên `CONFIG_VERSION` không đổi. Ai chưa đổi cài đặt nào thì chưa có file, cập nhật xong sẽ thấy tiếng Anh.
+E2e tìm nút theo `en.json`. Bài thử giao diện vẫn mở bằng tiếng Việt (`tooling/ui/stub.ts`), và các ca chụp ảnh thì chạy cả hai tiếng.
+
+**Xem lại khi** cần tự chọn theo ngôn ngữ của máy.
+
 ## 02/01/2027: nắm lỏng rồi bung cũng mở chọn ứng dụng, và mở được cả khi menu của GNOME đang mở
 
 Người dùng đánh dấu sai hai lần trong bản ghi 07-44-53, cả hai đều là bung tay mà không ra gì, nhưng do hai nguyên nhân khác nhau.

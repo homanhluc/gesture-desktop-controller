@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, type BrowserWindowConstructorOptions } from 'electron';
 import { ORIGIN, restrictPermissions, serveAssets } from '../../app/src/main/assets';
 import { loadConfig, saveConfig } from '../../app/src/main/store';
-import { configSchema } from '../../app/src/shared/config';
+import { configSchema, type Config } from '../../app/src/shared/config';
 import type { AppState, Live, OverlayView } from '../../app/src/shared/ipc';
 
 const FILE = join(app.getPath('userData'), 'config.json');
@@ -12,7 +12,8 @@ const display = (id: string, name: string, x: number, y: number, width: number, 
   id, name, isPrimary: id === 'laptop', isInternal: id === 'laptop', pixels: { x, y, width, height }, bounds: { x, y, width, height }, scale: 1, mirrorOf: null, rotation: 0,
 });
 
-let { config } = loadConfig(FILE);
+/** Các ca tìm nút bằng lời tiếng Việt, nên không theo ngôn ngữ mặc định của app. */
+let config: Config = { ...loadConfig(FILE).config, language: 'vi' };
 /** Máy thường gặp nhất: một màn, một camera. Nhiều hơn thì ca thử tự cắm thêm bằng `plug`. */
 let state: Omit<AppState, 'config'> = {
   mode: 'off', status: 'ready', targetId: 'laptop', notices: [], recording: null, lesson: null,

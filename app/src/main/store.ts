@@ -23,7 +23,7 @@ const oldProfile = z.object({
 
 /** Phần của bản 1 tới bản 5 còn ý nghĩa. Chỗ nào thiếu hay sai thì chỉ mất đúng chỗ đó. */
 const oldSchema = z.object({
-  language: configSchema.shape.language.catch('vi'),
+  language: configSchema.shape.language.catch('en'),
   hand: configSchema.shape.hand.catch('right'),
   camera: z.object({ id: configSchema.shape.cameraId }).catch({ id: null }),
   profileId: z.string().catch(''),

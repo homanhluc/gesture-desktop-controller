@@ -91,7 +91,7 @@ Quit the app, download the new file from the same link and install it over the o
 
 **On Wayland**, the system asks for permission when you turn the app on. Select every screen, enable **Allow Remote Interaction**, then press **Share**. X11 asks for nothing.
 
-The app starts in Vietnamese. For English, open the **Cài đặt** tab and change **Ngôn ngữ**.
+The app starts in English. For Vietnamese, open the **Settings** tab and change **Language**.
 
 ## Run from source
 
@@ -124,7 +124,7 @@ It pulls the new code, then installs and builds it. If you changed a file that t
 
 - **Light your hand from the front.** In a dark room most webcams slow down and the pointer gets choppy. Avoid a bright window behind you.
 - **Keep your palm facing the camera** and out of the way of your face.
-- **Calibrate once.** Settings → Calibrate my reach. It takes a few seconds. Keep your arm resting and move only your finger and wrist: from then on that much movement covers the whole screen. If you prop your elbow, lean your forearm back for up and forward for down: the app learns that instead.
+- **Calibrate once per posture.** Settings → Calibrate my reach, once sitting up and once lying down, for example. The app remembers up to six postures and switches by itself when your head moves to the other spot. It takes a few seconds. Keep your arm resting and move only your finger and wrist: from then on that much movement covers the whole screen. If you prop your elbow, lean your forearm back for up and forward for down: the app learns that instead.
 - **Hand far away or pointer shaky?** Settings → Picture → Sharp asks for a 1920×1080 image. Smooth asks for 60 frames per second, which helps only if your webcam can do it.
 - **Watch the mark next to the pointer.** It is one small red drop while you move, and grows into a large stamp with a picture of what is happening, easy to read from across the room. You can hide it in Settings.
 

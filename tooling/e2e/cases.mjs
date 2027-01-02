@@ -721,7 +721,7 @@ export const CASES = [
       await desk.control('stop');
       const child = desk.app.process();
       // Cửa sổ biến mất ngay giữa cú bấm, nên bước thu nhỏ lại sau đó có thể báo lỗi.
-      await desk.inUi((ui) => ui.getByRole('button', { name: 'Thoát app', exact: true }).click()).catch(() => undefined);
+      await desk.inUi((ui) => ui.getByRole('button', { name: words['action.quit'], exact: true }).click()).catch(() => undefined);
       check('tiến trình đã thoát, mã 0', await until(() => child.exitCode !== null || child.signalCode !== null, 5000) && child.exitCode === 0, `mã ${child.exitCode} ${child.signalCode ?? ''}`);
     },
   },

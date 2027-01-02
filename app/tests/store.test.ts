@@ -16,7 +16,7 @@ afterEach(() => rmSync(folder, { recursive: true, force: true }));
 describe('[D1] lưu và đọc cấu hình', () => {
   it('chưa có file thì dùng mặc định; ghi rồi đọc lại đúng như cũ', () => {
     expect(loadConfig(file)).toEqual({ config: defaultConfig(), backup: null, upgradedFrom: null });
-    const changed = { ...defaultConfig(), language: 'en' as const, hand: 'left' as const, speed: 1.5, displayId: 'DP-1', cameraId: 'cam' };
+    const changed = { ...defaultConfig(), language: 'vi' as const, hand: 'left' as const, speed: 1.5, displayId: 'DP-1', cameraId: 'cam' };
     saveConfig(file, changed);
     expect(loadConfig(file)).toEqual({ config: changed, backup: null, upgradedFrom: null });
     expect(readdirSync(folder)).toEqual(['config.json']);
@@ -42,7 +42,7 @@ const PER_SCREEN = { scope: 'eDP-1', cameraId: 'cam', aspect: 16 / 9, layout: 'x
 const profile = (id: string, sensitivity = 1.7, displays: object = { mode: 'single', target: 'DP-1', gap: 'nearest' }) =>
   ({ id, name: id, kind: 'custom', pointer: { enabled: true, mode: 'absolute', sensitivity }, mappings: [], displays });
 const old = (version: number, change: object = {}) => ({
-  version, language: 'en', hand: 'left', onboarded: true, camera: { id: 'cam-1', width: 1280, height: 720, fps: 30 },
+  version, language: 'vi', hand: 'left', onboarded: true, camera: { id: 'cam-1', width: 1280, height: 720, fps: 30 },
   profileId: 'media', profiles: [profile('airMouse', 0.6, { mode: 'unified', target: null }), profile('media')],
   calibrations: version < 3 ? [PER_SCREEN] : [measured('thumb'), measured('palm')], ...change,
 });
@@ -50,7 +50,7 @@ const upgrade = (raw: object) => {
   writeFileSync(file, JSON.stringify(raw));
   return loadConfig(file);
 };
-const KEPT = { version: CONFIG_VERSION, language: 'en', hand: 'left', quality: 'low', showHud: true, lens: null, autoFocus: false, postures: [], signs: [], gestures: defaultConfig().gestures, wheel: defaultConfig().wheel, modes: defaultConfig().modes, cameraId: 'cam-1', displayId: 'DP-1' };
+const KEPT = { version: CONFIG_VERSION, language: 'vi', hand: 'left', quality: 'low', showHud: true, lens: null, autoFocus: false, postures: [], signs: [], gestures: defaultConfig().gestures, wheel: defaultConfig().wheel, modes: defaultConfig().modes, cameraId: 'cam-1', displayId: 'DP-1' };
 
 describe('nâng cấp cấu hình cũ', () => {
   it.each([
@@ -70,7 +70,7 @@ describe('nâng cấp cấu hình cũ', () => {
 
   /** Bản 7 chưa có vòng chế độ và thế bốn ngón, bản 6 thì chưa có cả vòng chọn nhanh. */
   const { modes, gestures: { four, ...older }, ...rest } = defaultConfig();
-  const seventh = { ...rest, version: 7, language: 'en', speed: 1.4, range: RANGE, gestures: older, signs: [{ id: 'a', action: { preset: 'copy' }, takes: [Array.from({ length: 66 }, () => 0)] }] };
+  const seventh = { ...rest, version: 7, language: 'vi', speed: 1.4, range: RANGE, gestures: older, signs: [{ id: 'a', action: { preset: 'copy' }, takes: [Array.from({ length: 66 }, () => 0)] }] };
   const { wheel, ...sixth } = { ...seventh, version: 6 };
   const ADDED = { version: CONFIG_VERSION, modes };
   const CLOSE = { action: { preset: 'closeApp' }, takes: null };
@@ -129,7 +129,7 @@ describe('nâng cấp cấu hình cũ', () => {
   });
 
   it.each([
-    ['ngôn ngữ', { language: 'fr' }, { language: 'vi' }],
+    ['ngôn ngữ', { language: 'fr' }, { language: 'en' }],
     ['tay', { hand: 7 }, { hand: 'right' }],
     ['camera', { camera: { id: 7 } }, { cameraId: null }],
     ['cả danh sách chế độ', { profiles: 'x' }, { speed: 1, displayId: null }],

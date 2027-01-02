@@ -25,7 +25,7 @@ export function buildApp() {
 }
 
 /** Lời văn trên giao diện, để tìm nút theo đúng chữ người dùng thấy. */
-export const words = JSON.parse(readFileSync(join(SOURCE, 'src/shared/locales/vi.json'), 'utf8'));
+export const words = JSON.parse(readFileSync(join(SOURCE, 'src/shared/locales/en.json'), 'utf8'));
 
 export const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export async function until(check, ms = 10000) {

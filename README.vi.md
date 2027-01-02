@@ -66,6 +66,8 @@ Trên GNOME Wayland, hai phím này có sau khi bạn bấm **Thêm phím tắt*
 
 Tải một file rồi mở ra là cài. Không cần Git, Node.js hay thứ gì khác, chỉ cần webcam.
 
+Lần đầu app mở bằng tiếng Anh. Muốn dùng tiếng Việt thì mở thẻ **Settings**, đổi **Language**.
+
 | Máy của bạn | Tải về | Lần đầu mở |
 |---|---|---|
 | Windows | **[.exe](https://github.com/homanhluc/gesture-desktop-controller/releases/latest/download/Gesture-Desktop-Controller-win-x64.exe)** | Mở file. Nếu hiện cửa sổ xanh "Windows protected your PC" thì bấm **More info**, rồi **Run anyway** |
@@ -122,7 +124,7 @@ Lệnh này tải code mới, cài và build lại. Nếu bạn đã sửa một
 
 - **Có ánh sáng phía trước mặt.** Phòng tối thì phần lớn webcam tự chạy chậm lại và con trỏ sẽ giật. Tránh ngồi quay lưng vào cửa sổ sáng.
 - **Lòng bàn tay hướng về camera**, đừng che mặt.
-- **Hiệu chỉnh một lần.** Cài đặt → Hiệu chỉnh tầm tay. Mất vài giây. Cánh tay cứ tựa yên, chỉ đưa ngón trỏ và cổ tay: từ đó chừng ấy cử động là đi hết màn hình. Hay chống khuỷu tay thì ở bước lên, xuống cứ ngả cẳng tay ra sau, tới trước: app sẽ nhận kiểu đó.
+- **Hiệu chỉnh mỗi tư thế một lần.** Cài đặt → Hiệu chỉnh tầm tay, chẳng hạn một lần lúc ngồi, một lần lúc nằm. App nhớ tối đa sáu tư thế và tự đổi khi đầu bạn sang chỗ kia. Mất vài giây. Cánh tay cứ tựa yên, chỉ đưa ngón trỏ và cổ tay: từ đó chừng ấy cử động là đi hết màn hình. Hay chống khuỷu tay thì ở bước lên, xuống cứ ngả cẳng tay ra sau, tới trước: app sẽ nhận kiểu đó.
 - **Tay ở xa hay con trỏ rung?** Vào Cài đặt → Hình camera, chọn Nét để xin hình 1920×1080. Mượt thì xin 60 hình mỗi giây, chỉ có ích khi webcam làm được.
 - **Nhìn dấu cạnh con trỏ.** Đang đưa tay thì chỉ có một giọt son nhỏ. Có việc thì nó nở thành con dấu to mang hình của việc đó, nhìn từ xa vẫn rõ. Không thích thì ẩn đi trong Cài đặt.
 
